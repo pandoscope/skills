@@ -165,6 +165,146 @@ MD
   grep -q '"hooks": {}' "$CLAUDE_SETTINGS"
 }
 
+# --- check.sh registration through the reinset dispatcher (skills#302)
+
+# dispatcher_settings: a managed settings.json that registers only the
+# reinset dispatcher, once for SessionStart (matcher compact) and once
+# for PreCompact, as meta's setup.sh writes it.
+dispatcher_settings() {
+  cat > "$CLAUDE_SETTINGS" <<'JSON'
+{
+    "managedBy": "meta/environment/setup.sh",
+    "hooks": {
+        "SessionStart": [
+            {"matcher": "compact",
+             "hooks": [{"type": "command", "command": "~/.claude/reinset-hook.sh SessionStart"}]}
+        ],
+        "PreCompact": [
+            {"hooks": [{"type": "command", "command": "~/.claude/reinset-hook.sh PreCompact"}]}
+        ]
+    }
+}
+JSON
+}
+
+# hooks_file <path> <SessionStart command> <PreCompact command>: a
+# composed hooks file in the dispatcher's format; an empty command
+# leaves its event without an entry.
+hooks_file() {
+  local session_start="[]" pre_compact="[]"
+  if [ -n "$2" ]; then
+    session_start="[{\"matcher\": \"compact\", \"command\": \"$2\"}]"
+  fi
+  if [ -n "$3" ]; then
+    pre_compact="[{\"command\": \"$3\"}]"
+  fi
+  mkdir -p "$(dirname "$1")"
+  printf '{"gate": {"role": "implementer"}, "SessionStart": %s, "PreCompact": %s}\n' \
+    "$session_start" "$pre_compact" > "$1"
+}
+
+@test "check counts both hooks reached through the dispatcher and completes" {
+  dispatcher_settings
+  export REINSET_HOOKS="$TMP/reinset/hooks.json"
+  hooks_file "$REINSET_HOOKS" "/x/skills/handing-off/verify.sh" "/x/skills/handing-off/guard.sh"
+  cp "$CLAUDE_SETTINGS" "$TMP/settings.before"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"hooks registered: verify.sh + guard.sh reachable"* ]]
+  [[ "$output" == *"$REINSET_HOOKS"* ]]
+  [[ "$output" != *"NOT REGISTERED"* ]]
+  grep -q '"phase":"complete"' "$HANDOFF_STATE"
+  cmp "$CLAUDE_SETTINGS" "$TMP/settings.before"
+}
+
+@test "check reads the dispatcher's default hooks file when REINSET_HOOKS is unset" {
+  dispatcher_settings
+  unset REINSET_HOOKS
+  hooks_file "$HOME/.claude/reinset/hooks.json" \
+    "/x/skills/handing-off/verify.sh" "/x/skills/handing-off/guard.sh"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"hooks registered: verify.sh + guard.sh reachable"* ]]
+  [[ "$output" == *"$HOME/.claude/reinset/hooks.json"* ]]
+  grep -q '"phase":"complete"' "$HANDOFF_STATE"
+}
+
+@test "check names the missing guard entry and the hooks file it belongs in" {
+  dispatcher_settings
+  export REINSET_HOOKS="$TMP/reinset/hooks.json"
+  hooks_file "$REINSET_HOOKS" "/x/skills/handing-off/verify.sh" ""
+  cp "$CLAUDE_SETTINGS" "$TMP/settings.before"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"NOT IN THE REINSET HOOKS FILE"* ]]
+  [[ "$output" == *"$REINSET_HOOKS"* ]]
+  [[ "$output" == *"PreCompact += "*"handing-off/guard.sh"* ]]
+  [[ "$output" != *"SessionStart += "* ]]
+  ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+  cmp "$CLAUDE_SETTINGS" "$TMP/settings.before"
+}
+
+@test "check names the missing verify entry and the hooks file it belongs in" {
+  dispatcher_settings
+  export REINSET_HOOKS="$TMP/reinset/hooks.json"
+  hooks_file "$REINSET_HOOKS" "" "/x/skills/handing-off/guard.sh"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"NOT IN THE REINSET HOOKS FILE"* ]]
+  [[ "$output" == *"$REINSET_HOOKS"* ]]
+  [[ "$output" == *"SessionStart += "*"handing-off/verify.sh"* ]]
+  [[ "$output" != *"PreCompact += "* ]]
+  ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+}
+
+@test "check does not count a hook the hooks file lists under another event" {
+  dispatcher_settings
+  export REINSET_HOOKS="$TMP/reinset/hooks.json"
+  hooks_file "$REINSET_HOOKS" "/x/skills/handing-off/guard.sh" "/x/skills/handing-off/verify.sh"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"NOT IN THE REINSET HOOKS FILE"* ]]
+  [[ "$output" == *"SessionStart += "*"handing-off/verify.sh"* ]]
+  [[ "$output" == *"PreCompact += "*"handing-off/guard.sh"* ]]
+}
+
+@test "check fails naming an absent hooks file the dispatcher would read" {
+  dispatcher_settings
+  export REINSET_HOOKS="$TMP/reinset/absent.json"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$REINSET_HOOKS"* ]]
+  [[ "$output" == *"handing-off/verify.sh"* ]]
+  [[ "$output" == *"handing-off/guard.sh"* ]]
+  ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+}
+
+@test "check fails naming a hooks file that does not parse" {
+  dispatcher_settings
+  export REINSET_HOOKS="$TMP/reinset/hooks.json"
+  mkdir -p "$TMP/reinset"
+  echo '{"PreCompact": [' > "$REINSET_HOOKS"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"does not parse"* ]]
+  [[ "$output" == *"$REINSET_HOOKS"* ]]
+  ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+}
+
 # --- mark.sh path handling (skills#174) ---------------------------
 
 @test "a relative handoff path is stored absolute, so verify reads it from any cwd" {

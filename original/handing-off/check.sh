@@ -13,6 +13,8 @@ skill_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$skill_dir/state.sh"
 # shellcheck source=original/handing-off/store.sh
 . "$skill_dir/store.sh"
+# shellcheck source=original/handing-off/composed.sh
+. "$skill_dir/composed.sh"
 # With HANDOFF_STATE set, the marker needs no session, and the lookup
 # would only print its newest-transcript warning.
 session=""
@@ -44,6 +46,25 @@ if [ -f "$settings" ]; then
     grep -q 'handing-off/verify\.sh' "$settings" && need_verify=0
     grep -q 'handing-off/guard\.sh' "$settings" && need_guard=0
 fi
+
+# --- Registration through the reinset dispatcher (skills#302): a
+# composed session's settings.json reaches the hooks through
+# reinset-hook.sh and the role's hooks file (composed.sh).
+# DECISION:FALLBACK — missing: REINSET_HOOKS, which session.env pins
+# for the dispatcher but a Bash tool shell does not read. In its place:
+# the dispatcher's own default path, the file it reads then. The
+# session is told: the pass line and every failure name the file read.
+# Test: "check reads the dispatcher's default hooks file when
+# REINSET_HOOKS is unset" (tests/original/handing-off/hooks.bats).
+reinset_hooks=${REINSET_HOOKS:-$HOME/.claude/reinset/hooks.json}
+if ! composed=$(handoff_composed_registration \
+        "$settings" "$reinset_hooks" "$skill_dir" "$need_verify" "$need_guard"); then
+    mapfile -t reason <<< "$composed"
+    fail "${reason[@]}"
+fi
+[[ " $composed " == *" verify "* ]] && need_verify=0
+[[ " $composed " == *" guard "* ]] && need_guard=0
+
 if [ "$need_verify" = 1 ] || [ "$need_guard" = 1 ]; then
     if [ -f "$settings" ] && grep -q '"managedBy"' "$settings"; then
         fail "HOOKS NOT REGISTERED UNDER A MANAGED settings.json" \
@@ -74,6 +95,9 @@ PY
          "CLI STARTUP, so it protects the NEXT session: the compaction" \
          "this handoff prepares still runs without gate or verification." \
          "Tell the user."
+elif [ -n "$composed" ]; then
+    echo "hooks registered: verify.sh + guard.sh reachable from $settings," \
+         "through reinset-hook.sh and its hooks file $reinset_hooks"
 else
     echo "hooks registered: verify.sh + guard.sh reachable from $settings"
 fi
