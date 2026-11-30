@@ -112,6 +112,28 @@ describe("gh in a review session", () => {
     deny("GH_PAGER='sh -c id' gh issue view 307 --repo pandoscope/skills", "GH_PAGER", "assignment");
     deny("GH_HOST=example.test gh api repos/pandoscope/skills/issues/307", "GH_HOST", "assignment");
   });
+  it("refuses a gh word the shell rewrites before gh reads it (finding 0 of skills#309)", () => {
+    const word = (/** @type {string} */ w) => w.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+    deny("gh api --\\method DELETE repos/pandoscope/skills/issues/comments/1", word("`--\\method`"), "plain");
+    deny("gh api repos/pandoscope/skills/issues/307/comments --\\field body=x", word("`--\\field`"), "plain");
+    deny("gh api repos/pandoscope/skills/issues/307/comments --\\input=body.json", word("`--\\input=body.json`"), "plain");
+    deny("gh api $'--method' DELETE repos/pandoscope/skills/issues/comments/1", word("`$'--method'`"), "plain");
+    deny('gh api $"--method" DELETE repos/pandoscope/skills/issues/comments/1', word('`$"--method"`'), "plain");
+    deny("gh api repos/pandoscope/skills/issues/comments/1 {-X,DELETE}", word("`{-X,DELETE}`"), "plain");
+    deny("gh api repos/pandoscope/skills/issues/307/comments --m*d=POST", word("`--m*d=POST`"), "plain");
+    deny('gh api repos/pandoscope/skills/issues/307/comments "--\\field" body=x', word('`"--\\field"`'), "plain");
+    deny("gh issue view 307 -R pandoscope/skills & gh issue comment 307 -R pandoscope/skills --body x", "`&`", "plain");
+  });
+  it("allows the plain gh words, quoted or not", () => {
+    allow("gh api 'repos/pandoscope/skills/issues/307/comments?per_page=100'");
+    allow('gh api "repos/pandoscope/skills/issues/307" --jq ".title"');
+    allow("gh api repos/pandoscope/skills/issues/307/comments --jq '.[] | \"\\(.user.login): \\(.body)\" | select(. != $x)'");
+    allow('gh issue view 307 --repo "pandoscope/skills" --json title,body');
+    allow("gh api -X 'GET' repos/pandoscope/skills/issues/307 2>/dev/null");
+    allow("gh api --method=GET repos/pandoscope/skills/issues/307 -H 'Accept: application/vnd.github+json'");
+    allow("cd /home/user/skills && gh issue view 307 -R pandoscope/skills --comments");
+    allow("gh pr view https://github.com/pandoscope/skills/pull/309 --json body,headRefOid");
+  });
   it("judges gh where it stands in a pipeline or a substitution", () => {
     deny("gh issue view 307 --repo pandoscope/skills && gh issue comment 307 --body x", "gh issue comment");
     deny("echo $(gh api -X POST repos/pandoscope/skills/issues/307/comments)", "POST");

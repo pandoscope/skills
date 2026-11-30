@@ -13,6 +13,11 @@
 // A flag this parser does not know is read as one without a value,
 // so an argument after it is still judged as a flag:
 // an unknown flag can only make the policy refuse more, never less.
+//
+// The parser judges each word as it is spelt, which is what gh receives only for a plain word.
+// The shell rewrites a backslash, `$`, a backtick, a glob or a brace before gh runs,
+// so `--\method` reaches gh as `--method` (skills#309).
+// Rather than follow the shell through each of those forms, a review passes gh plain words only.
 
 /** @typedef {{ name: string, value: string | null }} Flag */
 
@@ -38,6 +43,35 @@ const API_METHOD = new Set(["-X", "--method"]);
 // A request body makes gh send POST, and is the payload of every write.
 const API_BODY = new Set(["-f", "-F", "--field", "--raw-field", "--input"]);
 const API_HEADER = new Set(["-H", "--header"]);
+
+// DECISION:SCOPE — the characters an unquoted word may hold, as an allowlist.
+// Each one reaches gh as typed; a parenthesis groups commands and reaches gh as nothing.
+// Text in single quotes is literal to the shell and passes whatever it holds,
+// so a jq filter with `$` or `\(` stands in single quotes.
+// Text in double quotes still expands `$`, a backtick and a backslash, and passes without them.
+const PLAIN = /^[\w./:=,@%+()-]*$/;
+const DOUBLE_QUOTED_LIVE = /[$`\\]/;
+
+/**
+ * Why the shell may hand gh a word other than the one the command shows, or null when gh receives it as shown.
+ * @param {string[]} parts the word's parts in order: unquoted text, or a quoted string with its quotes
+ * @returns {string | null} the reason, naming the word as typed
+ */
+export function wordWhy(parts) {
+  const live = parts.some((part) => {
+    if (part.startsWith("'") && part.endsWith("'") && part.length > 1) return false;
+    if (part.startsWith('"') && part.endsWith('"') && part.length > 1) {
+      return DOUBLE_QUOTED_LIVE.test(part.slice(1, -1));
+    }
+    return !PLAIN.test(part);
+  });
+  if (!live) return null;
+  return (
+    `\`${parts.join("")}\` is not a plain word: the shell rewrites a backslash, \`$\`, a backtick, ` +
+    "a glob, a brace or an operator before gh reads the word, so this policy cannot tell what gh receives. " +
+    "Spell the word plainly, or put it in single quotes."
+  );
+}
 
 /**
  * gh's flags and positional arguments, parsed as pflag parses them.

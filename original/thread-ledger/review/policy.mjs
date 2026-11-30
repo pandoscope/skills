@@ -15,7 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { ghTicketRead, ghWhy } from "./gh.mjs";
+import { ghTicketRead, ghWhy, wordWhy } from "./gh.mjs";
 import { schemaProblems } from "./schema.mjs";
 
 /**
@@ -301,6 +301,9 @@ export function bashVerdict(command, run) {
       if (why) return deny(why);
     }
   }
+  // After the checks of each command, so a refusal for a write names the write.
+  const unplain = ghWordsWhy(body);
+  if (unplain) return deny(unplain);
   return { allow: true };
 }
 
@@ -522,6 +525,39 @@ function tokens(segment, quoted) {
   if (words[0] === "<<HEREDOC") return [];
   if (words[0]?.startsWith("<<")) words.shift();
   return words;
+}
+
+/**
+ * Why a command hands gh a word other than the one it shows, or null (skills#309).
+ * @param {string} body the command with its heredocs stripped
+ * @returns {string | null} the reason of the first word that is not plain
+ */
+function ghWordsWhy(body) {
+  /** @type {string[]} */
+  const quoted = [];
+  for (const segment of segments(body, quoted)) {
+    const words = tokens(segment, quoted);
+    if (blankQuoted(words[0] ?? "", quoted) !== "gh") continue;
+    for (const word of words.slice(1)) {
+      const why = wordWhy(wordParts(word, quoted));
+      if (why) return why;
+    }
+  }
+  return null;
+}
+
+/**
+ * A word's parts in order: unquoted text, and each quoted string restored with its quotes.
+ * @param {string} word @param {string[]} quoted @returns {string[]}
+ */
+function wordParts(word, quoted) {
+  return word
+    .split(/(\u0001\d+\u0002)/)
+    .filter(Boolean)
+    .map((part) => {
+      const m = /^\u0001(\d+)\u0002$/.exec(part);
+      return m ? quoted[Number(m[1])] : part;
+    });
 }
 
 /**
