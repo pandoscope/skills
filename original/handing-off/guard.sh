@@ -29,6 +29,18 @@ set -u
 input=$(cat)
 # shellcheck source=original/handing-off/state.sh
 . "$(dirname "${BASH_SOURCE[0]}")/state.sh"
+# shellcheck source=original/handing-off/store-lookup.sh
+. "$(dirname "${BASH_SOURCE[0]}")/store-lookup.sh"
+# meta#209: a session whose session-memory store is off has nowhere to
+# write a handoff that outlives the container, so the guard lets the
+# compaction run and says so once. PreCompact shows the user a
+# systemMessage at exit 0; plain stdout reaches nobody.
+if handoff_store_off; then
+    said=$(handoff_say_store_off_once guard "The compaction guard lets \
+every compaction run without a handoff.")
+    [ -z "$said" ] || printf '{"systemMessage": "%s"}\n' "$(handoff_json_escape "$said")"
+    exit 0
+fi
 state=$(handoff_marker_to_read "$(handoff_session_of_hook_input "$input")")
 block() { echo "$1" >&2; exit 2; }
 if ! handoff_has_marker "$state"; then
