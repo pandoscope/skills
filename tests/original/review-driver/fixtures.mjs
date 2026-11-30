@@ -171,3 +171,14 @@ export function issueRead(id, owner, repo, n, error = false) {
     `${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: error, content: [{ type: "text", text: "{\"number\":1}" }] }] } })}\n`
   );
 }
+
+/**
+ * One Bash call and its result, as the transcript records them (skills#307).
+ * @param {string} id @param {string} command @param {boolean} [error]
+ */
+export function bashRead(id, command, error = false) {
+  return (
+    `${JSON.stringify({ type: "assistant", message: { role: "assistant", model: "m", content: [{ type: "tool_use", id, name: "Bash", input: { command } }] } })}\n` +
+    `${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: error, content: [{ type: "text", text: "{\"number\":1}" }] }] } })}\n`
+  );
+}
