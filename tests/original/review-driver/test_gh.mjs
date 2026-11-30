@@ -124,6 +124,21 @@ describe("gh in a review session", () => {
     deny('gh api repos/pandoscope/skills/issues/307/comments "--\\field" body=x', word('`"--\\field"`'), "plain");
     deny("gh issue view 307 -R pandoscope/skills & gh issue comment 307 -R pandoscope/skills --body x", "`&`", "plain");
   });
+  it("refuses gh where a substitution or a variable supplies a word (finding 1 of skills#309)", () => {
+    const path = "repos/pandoscope/skills/issues/307/comments";
+    deny(`gh api ${path} $(echo -f body=x)`, "`\\$\\(echo`", "plain");
+    deny(`F='-f body=x'; gh api ${path} $F`, "`\\$F`", "plain");
+    deny(`gh api ${path} \`echo -f body=x\``, "``echo`", "plain");
+    deny(`gh api ${path} "$(echo -f)" body=x`, "plain");
+    deny(`gh api $(echo ${path}) -f body=x`, "`\\$\\(echo`", "plain");
+    deny(`gh api ${path} -$(echo f) body=x`, "`-\\$\\(echo`", "plain");
+    deny(`x=$(echo) gh api ${path} -f body=x`, "`x=\\$\\(echo\\)`", "plain");
+  });
+  it("judges words the shell rewrites only in the command that runs gh", () => {
+    allow("echo $HOME && gh issue view 307 -R pandoscope/skills");
+    allow("gh pr diff 309 -R pandoscope/skills | grep -c \"$x\"");
+    allow("(cd /home/user/skills && gh issue view 307 -R pandoscope/skills)");
+  });
   it("allows the plain gh words, quoted or not", () => {
     allow("gh api 'repos/pandoscope/skills/issues/307/comments?per_page=100'");
     allow('gh api "repos/pandoscope/skills/issues/307" --jq ".title"');

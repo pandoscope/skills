@@ -469,6 +469,13 @@ function dropQuoted(text) {
   return text.replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""');
 }
 
+// A quoted string, quotes included.
+const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
+// The operators that end a command.
+const CONTROL = /&&|\|\||;|\||\n/;
+// A redirect and its target.
+const REDIRECT = /\d?(?:>>?|&>)&?\s*\S*/g;
+
 /**
  * The command's segments, with each quoted string replaced by a marker that indexes `quoted`,
  * so a check can still read the quoted text.
@@ -481,11 +488,11 @@ function segments(body, quoted) {
   // a `$(python ...)` inside an allowed command is still python running.
   const mark = (/** @type {string} */ q) => `\u0001${quoted.push(q) - 1}\u0002`;
   return body
-    .replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, mark)
+    .replace(QUOTED, mark)
     .replace(/\$\(/g, "; ")
     .replace(/`/g, "; ")
     .replace(/[()]/g, " ")
-    .split(/&&|\|\||;|\||\n/);
+    .split(CONTROL);
 }
 
 const MARKER = /\u0001(\d+)\u0002/g;
@@ -514,7 +521,7 @@ function tokens(segment, quoted) {
   // and leaving it in made `git push … 2>&1` read as a push naming a branch called "2>&1"
   // (measured, skills#195).
   const words = segment
-    .replace(/\d?(?:>>?|&>)&?\s*\S*/g, " ")
+    .replace(REDIRECT, " ")
     .trim()
     .split(/\s+/)
     .filter(Boolean);
@@ -527,18 +534,29 @@ function tokens(segment, quoted) {
   return words;
 }
 
+// gh as a word of a command, where a subshell or a substitution may start it.
+const RUNS_GH = /(?:^|[\s(`])gh(?=$|[\s)`])/;
+
 /**
  * Why a command hands gh a word other than the one it shows, or null (skills#309).
+ *
+ * The words judged are those of the whole command that runs gh, up to the next `&&`, `||`, `;`, `|` or newline.
+ * segments() cuts a substitution out as a command of its own, so judged per segment,
+ * `gh api <path> $(echo -f body=x)` would show gh no `-f`, though gh receives one at run time;
+ * judged per command, the word `$(echo` is refused.
+ * A command that names gh only as an argument, as `echo gh`, is judged too: that refuses more, never less.
  * @param {string} body the command with its heredocs stripped
  * @returns {string | null} the reason of the first word that is not plain
  */
 function ghWordsWhy(body) {
   /** @type {string[]} */
   const quoted = [];
-  for (const segment of segments(body, quoted)) {
-    const words = tokens(segment, quoted);
-    if (blankQuoted(words[0] ?? "", quoted) !== "gh") continue;
-    for (const word of words.slice(1)) {
+  const masked = body.replace(QUOTED, (q) => `\u0001${quoted.push(q) - 1}\u0002`);
+  for (const command of masked.split(CONTROL)) {
+    if (!RUNS_GH.test(command)) continue;
+    // Leading assignments stay: `x=$(echo -f) gh api …` runs gh, though segments() shows echo.
+    const words = command.replace(REDIRECT, " ").trim().split(/\s+/);
+    for (const word of words) {
       const why = wordWhy(wordParts(word, quoted));
       if (why) return why;
     }
