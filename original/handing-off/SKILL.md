@@ -156,6 +156,8 @@ When the guard blocks, rerun the handoff.
 Where a manager owns `settings.json` (a `managedBy` marker), its template must carry both entries, and `check.sh` prints them.
 Relay the printed entries to the principal.
 Everywhere else `check.sh` installs them.
+Where `settings.json` registers the reinset dispatcher `reinset-hook.sh` for an event, `check.sh` looks for the hook in the hooks file that `REINSET_HOOKS` names, under that event.
+A missing entry belongs in that file, and `check.sh` names it with the file.
 
 The per-session state holds the phase, the draft's path and the marker.
 `state.sh` documents how each script finds its session.
