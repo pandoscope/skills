@@ -23,6 +23,13 @@ input=""
 . "$(dirname "${BASH_SOURCE[0]}")/store.sh"
 session=$(handoff_session_of_hook_input "$input")
 state=$(handoff_marker_to_read "$session")
+# meta#209: with the session-memory store off, the guard let this
+# compaction run without a handoff; the model hears that once.
+if handoff_store_off; then
+    handoff_say_store_off_once verify "The compaction guard let \
+compactions run without a handoff, so state from before a compaction \
+exists only in its summary. Tell the user at the start of your reply."
+fi
 
 # The run records its store in the state (store.sh); a hook does not
 # see a HANDOFF_STORE set only in the run's shell.
