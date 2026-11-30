@@ -489,7 +489,8 @@ The driver finds the order at `waybill/orders/<name>.yml` from the `order/<name>
 In a review session, two hooks replace the heartbeat.
 
 On `PreToolUse`, `review-driver.mjs` denies every call outside the read-only policy in `review/policy.mjs`.
-The policy allows read commands, git read subcommands and writes to the result file.
+The policy allows read commands, git read subcommands, the read forms of gh in `review/gh.mjs` and writes to the result file.
+With gh a session reads its tickets and the pull request when no GitHub connector gives it the MCP read tools (skills#307).
 It denies every git write and every forge write.
 
 The session's one output is the result file `results/<order id>.json` in the clone of the waybill,
@@ -498,7 +499,8 @@ The result holds the order's id and the findings.
 `review/findings.schema.json` defines the result contract.
 Its top level admits fields that the contract does not name yet, so the result can grow.
 
-On `Stop`, the driver refuses to end the session until the session has read every ticket the order names.
+On `Stop`, the driver refuses to end the session until the session has read every ticket the order names,
+with the issue read tool or with `gh issue view <n> --repo <owner>/<repo>`.
 It then refuses until the result file validates against the contract.
 Once the file validates, the driver commits that one file and pushes it on the order's branch `order/<order id>` of the waybill.
 A Stop whose push did not land is refused, with a reason that names the waybill and the branch.

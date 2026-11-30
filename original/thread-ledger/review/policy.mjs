@@ -15,6 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { ghTicketRead, ghWhy } from "./gh.mjs";
 import { schemaProblems } from "./schema.mjs";
 
 /**
@@ -272,6 +273,13 @@ export function bashVerdict(command, run) {
       if (why) return deny(why);
       continue;
     }
+    // gh is judged on its arguments with their quotes removed,
+    // since a method or a header can stand in quotes (skills#307).
+    if (cmd === "gh") {
+      const why = ghWhy(script, assignments(segment));
+      if (why) return deny(why);
+      continue;
+    }
     if (!READ_COMMANDS.has(cmd)) {
       return deny(
         `\`${cmd}\` is not a read command. A ${run.pass} review reads the code and does not run it: ` +
@@ -516,6 +524,21 @@ function tokens(segment, quoted) {
   return words;
 }
 
+/**
+ * The names of the variables a segment assigns before its command.
+ * @param {string} segment @returns {string[]}
+ */
+function assignments(segment) {
+  /** @type {string[]} */
+  const names = [];
+  for (const word of segment.trim().split(/\s+/)) {
+    const m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word);
+    if (!m) break;
+    names.push(m[1]);
+  }
+  return names;
+}
+
 /** @param {string} command @returns {string} */
 function trim(command) {
   const one = command.replace(/\s+/g, " ").trim();
@@ -588,13 +611,14 @@ export function orderTickets(orderText) {
 }
 
 /**
- * The tickets the session read, from its transcript:
- * every issue read call whose result came back without an error, as `owner/repo#n`, lowercase.
+ * The tickets the session read, from its transcript, as `owner/repo#n`, lowercase:
+ * every issue read call, and every Bash call that reads a ticket with gh (skills#307),
+ * whose result came back without an error.
  * @param {string} transcriptText
  * @returns {Set<string>}
  */
 export function ticketsRead(transcriptText) {
-  /** @type {Map<string, string>} */
+  /** @type {Map<string, string[]>} */
   const calls = new Map();
   /** @type {Set<string>} */
   const read = new Set();
@@ -611,12 +635,43 @@ export function ticketsRead(transcriptText) {
       if (b?.type === "tool_use" && /(^|__)issue_read$/.test(b.name ?? "")) {
         const i = b.input ?? {};
         if ((i.method ?? "get") !== "get" || !i.owner || !i.repo || !i.issue_number) continue;
-        calls.set(b.id, `${i.owner}/${i.repo}#${i.issue_number}`.toLowerCase());
+        calls.set(b.id, [`${i.owner}/${i.repo}#${i.issue_number}`.toLowerCase()]);
+      }
+      if (b?.type === "tool_use" && b.name === "Bash") {
+        const reads = ghReadsIn(String(b.input?.command ?? ""));
+        if (reads.length) calls.set(b.id, reads);
       }
       if (b?.type === "tool_result" && calls.has(b.tool_use_id) && b.is_error !== true) {
-        read.add(/** @type {string} */ (calls.get(b.tool_use_id)));
+        for (const ticket of calls.get(b.tool_use_id) ?? []) read.add(ticket);
       }
     }
   }
   return read;
+}
+
+/**
+ * The tickets a Bash command reads with gh, as `owner/repo#n`, lowercase.
+ *
+ * A clean result shows that a read succeeded only when the command's exit status is the read's own.
+ * DECISION:SCOPE — so only a chain of simple commands joined by `&&` counts:
+ * a pipe, `;`, `||`, `&`, a subshell or a substitution lets the command exit 0 after a failed read,
+ * and such a command counts no ticket. The Stop reason names the plain command, which counts.
+ * @param {string} command
+ * @returns {string[]} empty when the command reads no ticket, or hides a read's exit status
+ */
+function ghReadsIn(command) {
+  /** @type {string[]} */
+  const quoted = [];
+  const masked = stripHeredocs(command.trim()).replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => `\u0001${quoted.push(q) - 1}\u0002`);
+  const operators = masked.replace(/\d?(?:>>?|&>)&?\s*\S*/g, " ").replace(/&&/g, " ");
+  if (/[|;&\n`()]/.test(operators)) return [];
+  /** @type {string[]} */
+  const out = [];
+  for (const segment of masked.split("&&")) {
+    const marked = tokens(segment, quoted);
+    if (!marked.length || blankQuoted(marked[0], quoted) !== "gh" || assignments(segment).length) continue;
+    const ticket = ghTicketRead(marked.slice(1).map((w) => unquote(w, quoted)));
+    if (ticket) out.push(ticket);
+  }
+  return out;
 }
