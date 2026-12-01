@@ -138,6 +138,16 @@ export function traceOf(text) {
 // --------------------------------------------------------------- stop
 
 /**
+ * The gh command that reads a ticket, the form the Stop check counts (skills#307).
+ * @param {string} ticket `owner/repo#n`
+ * @returns {string}
+ */
+function ghRead(ticket) {
+  const at = ticket.lastIndexOf("#");
+  return `gh issue view ${ticket.slice(at + 1)} --repo ${ticket.slice(0, at)}`;
+}
+
+/**
  * The first unmet completion criterion, or null when the review is complete.
  * Each failure carries the check name, the evidence, and the reason with its command.
  * Once the result validates, the driver writes the trace into the session and publishes the result.
@@ -155,8 +165,8 @@ export function stopVerdict(run, ctx) {
         detail: `unread: ${missing.join(", ")}`,
         reason: [
           "The review is not complete until every ticket the order names was read: the tickets are the specification.",
-          "Read each with the GitHub issue read tool, method get:",
-          ...missing.map((t) => `  ${t}`),
+          "Read each with the GitHub issue read tool, method get, or with the gh command beside it:",
+          ...missing.map((t) => `  ${t}  ${ghRead(t)}`),
         ].join("\n"),
       };
     }
