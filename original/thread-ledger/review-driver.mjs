@@ -1,8 +1,18 @@
 #!/usr/bin/env node
-// The review driver — the hooks that make a waybill-fired session a review session (skills#195).
+// The review driver — the hooks that make a waybill-fired session a review session (skills#195),
+// and the session start of every session a waybill order fired (skills#319).
 //
-// Registered for `PreToolUse` and `Stop`.
+// Registered for `SessionStart`, `PreToolUse` and `Stop`.
 // Reads the hook's JSON on stdin.
+//
+// On `SessionStart` of a session that any waybill order fired, whatever its role,
+// the driver pushes the result file with the session's id on the order's branch
+// and posts the id on the order's pull request: `order/start.mjs`.
+//
+//     SessionStart exit 0                 done, or no order fired the session
+//                  exit 1 + stdout        a step failed; the session goes on,
+//                                         and stdout names the failure
+//
 // When the waybill order that fired the session names `role: reviewer` with its pass and model tier,
 // the session is a review session.
 // Otherwise every event exits 0 untouched, and the ledger heartbeat keeps the session.
@@ -27,23 +37,28 @@
 //
 // The session's one output is the result file results/<id>.json in the clone of the waybill,
 // beside the order file orders/<id>.yml.
-// At Stop the driver commits that one file and pushes it on the order's branch order/<id>.
+// At Stop the driver completes that file with the session start's fields and the state `complete`,
+// commits it and pushes it on the order's branch order/<id>.
 // It creates no branch and no commit in the reviewed repository (skills#292).
 //
 //     HEARTBEAT_REPO_ROOT   directory holding the session's clones
+//     CLAUDE_CODE_REMOTE_SESSION_ID  the session, cse_<id>: the result and
+//                           the comment name it session_<id>
+//     CCR_TRIGGER_REPO, CCR_TRIGGER_PR_NUMBER  the order's pull request
 //     CCR_TRIGGER_HEAD_REF  the order branch, order/<name>; its order
 //                           file waybill/orders/<name>.yml names the
 //                           tickets the review must read
 //     --is-review           exit 0 when the order makes the session a review,
 //                           1 otherwise — the sentinel's skip test
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { git } from "./order/git.mjs";
+import { committedStart, completeResult, sessionIdentity, startRecord, startSession } from "./order/start.mjs";
 import { findingsProblems, orderRun, orderTickets, ticketsRead, toolVerdict } from "./review/policy.mjs";
 
 const MAX_BLOCKS = 3;
@@ -67,6 +82,7 @@ const MAX_BLOCKS = 3;
  * @property {string} stateFile         the loop guard's memory
  * @property {string} session
  * @property {string | null} orderFile  the waybill order, when one fired the session
+ * @property {Record<string, string | undefined>} env  the hook's environment
  */
 /** @typedef {{ check: string, detail: string, reason: string }} Failure */
 /** @typedef {{ input: number, output: number, cacheRead: number, cacheCreation: number, messages: number }} Usage */
@@ -74,18 +90,6 @@ const MAX_BLOCKS = 3;
 /** @param {string} name */
 function localFile(name) {
   return path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), name);
-}
-
-/**
- * Runs git in `repo`.
- * @param {string} repo @param {...string} args
- * @returns {{ ok: boolean, out: string, err: string }} the exit, stdout trimmed, and stderr trimmed
- *   (or the spawn error's message when git could not start)
- */
-function git(repo, ...args) {
-  const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
-  const err = (r.stderr ?? "").trim() || (r.error ? r.error.message : "");
-  return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err };
 }
 
 /** @param {string} file @param {Record<string, unknown>} record */
@@ -150,7 +154,8 @@ function ghRead(ticket) {
 /**
  * The first unmet completion criterion, or null when the review is complete.
  * Each failure carries the check name, the evidence, and the reason with its command.
- * Once the result validates, the driver writes the trace into the session and publishes the result.
+ * Once the result validates, the driver completes it with the session start's fields,
+ * writes the trace into the session and publishes the result.
  * @param {ReviewRun} run
  * @param {Ctx} ctx
  * @returns {Failure | null}
@@ -206,6 +211,19 @@ export function stopVerdict(run, ctx) {
       ].join("\n"),
     };
   }
+  const rel = path.relative(run.waybill, file);
+  let start = committedStart(run.waybill, rel);
+  if (!start) {
+    // DECISION:FALLBACK — missing: the session start's commit of the result in the clone of the waybill
+    // (its commit failed, or the session started before the start hook was registered).
+    // In its place the driver builds the start's fields at Stop, from the session's environment and clones.
+    // The session is not told, since it has nothing to do about it; the driver's log records `start: "built at stop"`.
+    // Test: test_start.mjs, "builds the session's fields at Stop when no start commit exists".
+    const root = path.dirname(run.waybill);
+    start = startRecord({ orderId: run.orderId, role: "reviewer", root }, sessionIdentity(ctx.env));
+    appendLog(ctx.logFile, { event: "stop", session: ctx.session, start: "built at stop" });
+  }
+  fs.writeFileSync(file, `${JSON.stringify(completeResult(doc, start), null, 2)}\n`);
   fs.mkdirSync(path.dirname(ctx.traceFile), { recursive: true });
   fs.writeFileSync(ctx.traceFile, `${JSON.stringify(traceOf(ctx.transcriptText), null, 1)}\n`);
   return publish(run);
@@ -305,10 +323,17 @@ function session(input) {
 
 /** @param {HookInput} input @returns {number} */
 export function run(input) {
+  if (input.hook_event_name === "SessionStart") {
+    const logFile = localFile("review-driver.jsonl");
+    const started = startSession(process.env, (record) => appendLog(logFile, { session: input.session_id ?? "unknown", ...record }));
+    process.stdout.write(started.out);
+    return started.code;
+  }
   const { text, orderFile, review } = session(input);
   if (!review) return 0;
   const ctx = {
     orderFile,
+    env: process.env,
     transcriptText: text,
     logFile: localFile("review-driver.jsonl"),
     traceFile: localFile("review-trace.json"),

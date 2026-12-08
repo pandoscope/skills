@@ -15,6 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { orderField } from "../order/order.mjs";
 import { ghTicketRead, ghWhy, wordWhy } from "./gh.mjs";
 import { schemaProblems } from "./schema.mjs";
 
@@ -66,10 +67,7 @@ function runFor(pass, modelTier, orderFile) {
  */
 export function orderRun(orderText, orderFile) {
   /** @param {string} key */
-  const field = (key) => {
-    const m = new RegExp(`^${key}:[ \\t]*(.*)$`, "m").exec(orderText);
-    return m ? m[1].replace(/\s+#.*$/, "").trim().replace(/^["']|["']$/g, "") : "";
-  };
+  const field = (key) => orderField(orderText, key);
   const pass = field("pass");
   const modelTier = field("model_tier");
   if (field("role") !== "reviewer" || !NAME.test(pass) || !NAME.test(modelTier)) return null;
