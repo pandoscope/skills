@@ -14,8 +14,7 @@ import { DRIVER, OLD_ORDER_ID, ORDER, ORDER_ID, ORDER_REF, PROMPT, RESULT, RUN, 
 
 describe("staged session", () => {
   it("blocks Stop until every ticket in the order was read", () => {
-    const s = stage();
-    fs.writeFileSync(s.order, `${ORDER}  - pandoscope/waybill#1\n`);
+    const s = stage(ORDER_ID, `${ORDER}  - pandoscope/waybill#1\n`);
     let stop = fire(s, { hook_event_name: "Stop" });
     assert.equal(stop.code, 2);
     assert.match(stop.err, /not complete until every ticket the order names was read/);
@@ -93,8 +92,8 @@ describe("staged session", () => {
     const none = { CCR_TRIGGER_HEAD_REF: "" };
     assert.equal(fire(s, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "python3 x.py" } }, none).code, 0);
     assert.equal(fire(s, { hook_event_name: "Stop" }, none).code, 0);
-    fs.writeFileSync(s.order, `id: ${ORDER_ID}\nrole: implementer\n`);
-    assert.equal(fire(s, { hook_event_name: "Stop" }).code, 0);
+    const implementer = stage(ORDER_ID, `id: ${ORDER_ID}\nrole: implementer\nsubject: pandoscope/meta#143\n`);
+    assert.equal(fire(implementer, { hook_event_name: "Stop" }).code, 0);
     const r = spawnSync("node", [DRIVER, "--is-review"], {
       input: JSON.stringify({ transcript_path: s.transcript }),
       encoding: "utf8",
