@@ -27,9 +27,9 @@
 set -u
 [ "${PRECOMPACT_GUARD:-on}" = "off" ] && exit 0
 input=$(cat)
-# shellcheck source=original/handing-off/state.sh
+# shellcheck source=original/handoff-persisting/state.sh
 . "$(dirname "${BASH_SOURCE[0]}")/state.sh"
-# shellcheck source=original/handing-off/store-lookup.sh
+# shellcheck source=original/handoff-persisting/store-lookup.sh
 . "$(dirname "${BASH_SOURCE[0]}")/store-lookup.sh"
 # meta#209: a session whose session-memory store is off has nowhere to
 # write a handoff that outlives the container, so the guard lets the
@@ -46,7 +46,7 @@ block() { echo "$1" >&2; exit 2; }
 if ! handoff_has_marker "$state"; then
     where=${state:-"(the hook input names no session)"}
     block "COMPACTION BLOCKED: no handoff marker for this session at \
-$where. Have the session run the handing-off skill, then /compact \
+$where. Have the session run the handoff-persisting skill, then /compact \
 again (PRECOMPACT_GUARD=off overrides)."
 fi
 # DECISION:SCOPE — While the runs are under way the handoff is not
@@ -55,16 +55,16 @@ fi
 phase=$(handoff_json_field phase "$(cat "$state")")
 case "$phase" in
     listed|written)
-        block "COMPACTION BLOCKED: the handing-off runs are in the phase \
+        block "COMPACTION BLOCKED: the handoff runs are in the phase \
 $phase, so the handoff is not complete. Have the session finish the \
-handing-off skill, then /compact again (PRECOMPACT_GUARD=off overrides)." ;;
+handoff-persisting skill, then /compact again (PRECOMPACT_GUARD=off overrides)." ;;
 esac
 transcript=$(handoff_json_field transcript_path "$input")
 [ -f "${transcript:-/nonexistent}" ] \
     || transcript=$(handoff_json_field transcript_path "$(cat "$state")")
 if ! stale=$(handoff_marker_staleness "$state" "$transcript"); then
     block "COMPACTION BLOCKED: the handoff marker $stale. Have the session \
-rerun the handing-off skill, then /compact again (PRECOMPACT_GUARD=off \
+rerun the handoff-persisting skill, then /compact again (PRECOMPACT_GUARD=off \
 overrides)."
 fi
 exit 0

@@ -34,7 +34,7 @@ fi
 # silently (skills#174). No realpath: not every consumer has GNU tools.
 handoff="$(cd "$(dirname "$handoff")" && pwd)/$(basename "$handoff")"
 
-# shellcheck source=original/handing-off/state.sh
+# shellcheck source=original/handoff-persisting/state.sh
 . "$(dirname "${BASH_SOURCE[0]}")/state.sh"
 
 session=$(handoff_own_session)

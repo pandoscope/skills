@@ -14,7 +14,7 @@
 # secret nobody listed passes.
 #
 # Mirrored pair: blocklistTerms in the thread-ledger skill's scan.mjs
-# is the authoritative term list. This copy exists so that handing-off
+# is the authoritative term list. This copy exists so that handoff-persisting
 # works without the ledger; a change to the terms changes both.
 set -euo pipefail
 if [ $# -eq 0 ]; then

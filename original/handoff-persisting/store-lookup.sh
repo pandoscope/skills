@@ -16,7 +16,7 @@
 # copy one writer writes and a copy another reads.
 # Mirrored pair: resolveRoot and verifyOrigin in the thread-ledger
 # skill's store/io.mjs are the authoritative lookup for the
-# session-memory store; this copy lets handing-off find it without the
+# session-memory store; this copy lets handoff-persisting find it without the
 # ledger. A change to either side changes both.
 handoff_store_root() {
     local named origin
@@ -27,12 +27,12 @@ handoff_store_root() {
     [ -n "${SESSION_MEMORY_URL:-}" ] || return 0
     named=$(handoff_session_memory_place)
     if [ ! -d "$named/.git" ]; then
-        echo "handing-off: no session-memory clone at $named" >&2
+        echo "handoff-persisting: no session-memory clone at $named" >&2
         return 0
     fi
     origin=$(git -C "$named" remote get-url origin 2>/dev/null || true)
     if [ "$(handoff_store_tail "$origin")" != "$(handoff_store_tail "$SESSION_MEMORY_URL")" ]; then
-        echo "handing-off: $named has origin $(handoff_store_tail "$origin"), but" \
+        echo "handoff-persisting: $named has origin $(handoff_store_tail "$origin"), but" \
              "SESSION_MEMORY_URL names $(handoff_store_tail "$SESSION_MEMORY_URL");" \
              "refusing the wrong store" >&2
         return 0
@@ -84,7 +84,7 @@ handoff_say_store_off_once() {
     [ ! -e "$said" ] || return 0
     mkdir -p "$(dirname "$said")"
     : > "$said"
-    echo "handing-off: the session-memory store is off: this session has" \
+    echo "handoff-persisting: the session-memory store is off: this session has" \
          "no clone of it at $(handoff_session_memory_place). $2"
 }
 
@@ -114,7 +114,7 @@ handoff_store_branch() {
     [ -n "$target" ] || target=main
     head=$(git -C "$1" symbolic-ref -q --short HEAD 2>/dev/null || true)
     if [ "$head" != "$target" ]; then
-        echo "handing-off: the store clone $1 is on ${head:-a detached HEAD}," \
+        echo "handoff-persisting: the store clone $1 is on ${head:-a detached HEAD}," \
              "not its default branch $target; nothing was pushed" >&2
         return 0
     fi

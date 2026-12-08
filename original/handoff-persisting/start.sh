@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What an invocation of handing-off starts (skills#267).
+# What an invocation of handoff-finishing or handoff-persisting starts (skills#267).
 #
 # Usage: start.sh
 # Env:   HANDOFF_STATE, HANDOFF_TRANSCRIPT as for mark.sh (state.sh)
@@ -24,9 +24,9 @@
 # whether it holds a run.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# shellcheck source=original/handing-off/state.sh
+# shellcheck source=original/handoff-persisting/state.sh
 . "$here/state.sh"
-# shellcheck source=original/handing-off/store.sh
+# shellcheck source=original/handoff-persisting/store.sh
 . "$here/store.sh"
 
 session=$(handoff_own_session)

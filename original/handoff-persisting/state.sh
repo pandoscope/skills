@@ -15,9 +15,9 @@
 # find and cat errors on absent files are discarded, since an absent
 # file is an empty answer.
 
-# shellcheck source=original/handing-off/fields.sh
+# shellcheck source=original/handoff-persisting/fields.sh
 . "$(dirname "${BASH_SOURCE[0]}")/fields.sh"
-# shellcheck source=original/handing-off/marker.sh
+# shellcheck source=original/handoff-persisting/marker.sh
 . "$(dirname "${BASH_SOURCE[0]}")/marker.sh"
 
 # Print the session id a transcript belongs to.
@@ -154,7 +154,7 @@ handoff_own_session() {
     # unmeasured.
     if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
         if [ -n "$pid_session" ] && [ "$pid_session" != "$CLAUDE_CODE_SESSION_ID" ]; then
-            echo "handing-off: CLAUDE_CODE_SESSION_ID=$CLAUDE_CODE_SESSION_ID" \
+            echo "handoff-persisting: CLAUDE_CODE_SESSION_ID=$CLAUDE_CODE_SESSION_ID" \
                  "and sessionId $pid_session in $pid_file disagree;" \
                  "taking CLAUDE_CODE_SESSION_ID" >&2
         fi
@@ -168,7 +168,7 @@ handoff_own_session() {
     local newest
     newest=$(handoff_newest_transcript)
     if [ -n "$newest" ]; then
-        echo "handing-off: no CLAUDE_CODE_SESSION_ID or pid file names" \
+        echo "handoff-persisting: no CLAUDE_CODE_SESSION_ID or pid file names" \
              "this session; taking the newest transcript, $newest —" \
              "set HANDOFF_TRANSCRIPT if that is another session's" >&2
     fi

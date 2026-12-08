@@ -3,7 +3,7 @@
 # guard.sh). stdout on SessionStart(source=compact) lands in the fresh
 # context — the one channel that reaches the model after compaction —
 # so this is where the handoff gets its pointer and its priorities
-# re-stated, and where the phase of the handing-off runs is cleared.
+# re-stated, and where the phase of the handoff runs is cleared.
 # Moved here from the installing project's hooks: this file
 # reads what mark.sh writes and parses the open-state table SKILL.md
 # defines, so every party to the contract ships and versions together.
@@ -17,9 +17,9 @@ set -u
 # in a terminal types none.
 input=""
 [ -t 0 ] || input=$(cat)
-# shellcheck source=original/handing-off/state.sh
+# shellcheck source=original/handoff-persisting/state.sh
 . "$(dirname "${BASH_SOURCE[0]}")/state.sh"
-# shellcheck source=original/handing-off/store.sh
+# shellcheck source=original/handoff-persisting/store.sh
 . "$(dirname "${BASH_SOURCE[0]}")/store.sh"
 session=$(handoff_session_of_hook_input "$input")
 state=$(handoff_marker_to_read "$session")
@@ -73,11 +73,11 @@ if [ -n "$state" ] && [ ! -f "$state" ] && [ -n "$session" ]; then
     restore_log=$(mktemp)
     if bounded --stop "$wait_limit" "$restore_log" \
            handoff_store_pull "$session" "$state" "$(handoff_draft_path "$session")"; then
-        echo "handing-off: restored the state and the draft from the store."
+        echo "handoff-persisting: restored the state and the draft from the store."
     fi
     rm -f "$restore_log"
 fi
-# Every compaction ends the handing-off runs before it (skills#267): the
+# Every compaction ends the handoff runs before it (skills#267): the
 # phase is cleared here, with or without a marker, so the next
 # invocation starts run 1. The cleared state is pushed last, after the
 # context is printed, and only for a bounded time.
@@ -109,11 +109,11 @@ push_cleared_state() {
     log=$(mktemp)
     bounded "$wait_limit" "$log" handoff_store_push "$session" "$state" || status=$?
     if [ "$status" -eq 124 ]; then
-        echo "handing-off: the push of the cleared state ($cleared) did not" \
+        echo "handoff-persisting: the push of the cleared state ($cleared) did not" \
              "finish within ${wait_limit}s; until it lands, a resume into a" \
              "new container restores it."
     elif [ "$status" -ne 0 ]; then
-        echo "handing-off: $cleared is cleared here, but no store" \
+        echo "handoff-persisting: $cleared is cleared here, but no store" \
              "took the cleared state, so a resume into a new container" \
              "restores it. $(tr '\n' ' ' < "$log")"
     fi

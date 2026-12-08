@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The completion check of handing-off's second run: the hooks this
+# The completion check of handoff-persisting: the hooks this
 # skill ships are registered; the marker was written by this run, names
 # a real handoff and is not older than it; the finish-first list is
 # settled (list.sh); the Persisted list has an item; the run recorded
@@ -9,11 +9,11 @@
 set -euo pipefail
 
 skill_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# shellcheck source=original/handing-off/state.sh
+# shellcheck source=original/handoff-persisting/state.sh
 . "$skill_dir/state.sh"
-# shellcheck source=original/handing-off/store.sh
+# shellcheck source=original/handoff-persisting/store.sh
 . "$skill_dir/store.sh"
-# shellcheck source=original/handing-off/composed.sh
+# shellcheck source=original/handoff-persisting/composed.sh
 . "$skill_dir/composed.sh"
 # With HANDOFF_STATE set, the marker needs no session, and the lookup
 # would only print its newest-transcript warning.
@@ -43,8 +43,8 @@ verify_entry="{\"matcher\": \"compact\", \"hooks\": [{\"type\": \"command\", \"c
 guard_entry="{\"hooks\": [{\"type\": \"command\", \"command\": \"$skill_dir/guard.sh\"}]}"
 need_verify=1; need_guard=1
 if [ -f "$settings" ]; then
-    grep -q 'handing-off/verify\.sh' "$settings" && need_verify=0
-    grep -q 'handing-off/guard\.sh' "$settings" && need_guard=0
+    grep -q 'handoff-persisting/verify\.sh' "$settings" && need_verify=0
+    grep -q 'handoff-persisting/guard\.sh' "$settings" && need_guard=0
 fi
 
 # --- Registration through the reinset dispatcher (skills#302): a
@@ -55,7 +55,7 @@ fi
 # the dispatcher's own default path, the file it reads then. The
 # session is told: the pass line and every failure name the file read.
 # Test: "check reads the dispatcher's default hooks file when
-# REINSET_HOOKS is unset" (tests/original/handing-off/hooks.bats).
+# REINSET_HOOKS is unset" (tests/original/handoff-persisting/hooks.bats).
 reinset_hooks=${REINSET_HOOKS:-$HOME/.claude/reinset/hooks.json}
 if ! composed=$(handoff_composed_registration \
         "$settings" "$reinset_hooks" "$skill_dir" "$need_verify" "$need_guard"); then
@@ -113,7 +113,7 @@ if [ -z "$handoff" ] || [ ! -s "$handoff" ]; then
         "rewrite the handoff, then rerun ./mark.sh"
 fi
 
-# Age here means "written by this handing-off run", nothing more —
+# Age here means "written by this run of handoff-persisting", nothing more —
 # growth-based freshness across the session is the hooks' comparison.
 marked=$(handoff_marker_epoch "$state")
 age=$(( $(date +%s) - marked ))
@@ -173,7 +173,7 @@ if ! scan_report=$(handoff_store_scan "$session" "$state" "$draft" 2>&1); then
 fi
 handoff_state_set "$state" phase complete
 if ! handoff_store_push "$session" "$state" "$draft"; then
-    echo "handing-off: no store took this run's state; a resume into a" \
+    echo "handoff-persisting: no store took this run's state; a resume into a" \
          "new container loses this run"
 fi
 

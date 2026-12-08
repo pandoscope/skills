@@ -8,7 +8,7 @@ load store_helper
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
-  SKILL="$REPO_ROOT/original/handing-off"
+  SKILL="$REPO_ROOT/original/handoff-persisting"
   TMP=$(mktemp -d)
   store_isolate
   unset HANDOFF_STATE HANDOFF_TRANSCRIPT CLAUDE_PID CLAUDE_CODE_SESSION_ID

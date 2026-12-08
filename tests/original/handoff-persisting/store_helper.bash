@@ -15,7 +15,7 @@ store_isolate() {
 
 store_setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
-  SKILL="$REPO_ROOT/original/handing-off"
+  SKILL="$REPO_ROOT/original/handoff-persisting"
   TMP=$(mktemp -d)
   store_isolate
   export HANDOFF_TRANSCRIPT="$TMP/s1.jsonl"

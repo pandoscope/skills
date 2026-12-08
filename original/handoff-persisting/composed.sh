@@ -29,9 +29,9 @@ handoff_composed_unusable() {
 }
 
 # handoff_composed_lists <hooks file> <event> <script>: returns 0 when
-# the hooks file lists handing-off's <script> under <event>, 1 otherwise.
+# the hooks file lists handoff-persisting's <script> under <event>, 1 otherwise.
 handoff_composed_lists() {
-    jq -e --arg e "$2" --arg n "handing-off/$3" \
+    jq -e --arg e "$2" --arg n "handoff-persisting/$3" \
         '.[$e] // [] | any(.[]; (.command // "") | endswith($n))' \
         "$1" >/dev/null
 }

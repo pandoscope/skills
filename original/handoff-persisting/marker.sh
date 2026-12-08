@@ -6,8 +6,8 @@
 # Tell whether a state file carries a marker.
 #   $1  state file
 # Returns 0 when the file exists and names a handoff (handoff_path);
-# 1 otherwise. A state that holds only a phase carries no marker: run 1
-# of handing-off writes one, and the hooks must not take it for a
+# 1 otherwise. A state that holds only a phase carries no marker:
+# handoff-finishing writes one, and the hooks must not take it for a
 # handoff (skills#267).
 handoff_has_marker() {
     [ -n "$1" ] && [ -f "$1" ] \

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Record the phase a run of handing-off ends in, and push the run's
+# Record the phase a handoff run ends in, and push the run's
 # state (skills#267).
 #
 # Usage: phase.sh <listed|written>
@@ -16,9 +16,9 @@
 # which case nothing is pushed. Exits 2 on a usage error.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# shellcheck source=original/handing-off/state.sh
+# shellcheck source=original/handoff-persisting/state.sh
 . "$here/state.sh"
-# shellcheck source=original/handing-off/store.sh
+# shellcheck source=original/handoff-persisting/store.sh
 . "$here/store.sh"
 
 phase=${1:-}
@@ -88,7 +88,7 @@ case "$push_status" in
     2) echo "phase.sh: the scan found a blocked term; nothing was pushed." \
             "Remove the term, then rerun phase.sh $phase" >&2
        exit 1 ;;
-    *) echo "handing-off: no store took this run's state; a resume into a" \
+    *) echo "handoff-persisting: no store took this run's state; a resume into a" \
             "new container loses this run" ;;
 esac
 echo "phase $phase recorded in $state"

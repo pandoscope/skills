@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The ledger steps of handing-off (skills#267), for a session that keeps
+# The ledger steps of handoff-persisting (skills#267), for a session that keeps
 # a thread ledger (the thread-ledger skill). The ledger is optional: it
 # counts as available when a read of its state succeeds. A set store
 # variable proves nothing, since a session can lack a clone of the
@@ -72,7 +72,7 @@ trap 'rm -f "$state_file"' EXIT
 if ! reason=$(read_state "$state_file"); then
     # One fixed line for the run to relay; the ledger's own reason goes
     # to stderr.
-    echo "handing-off: no thread ledger available; this run skips its ledger step"
+    echo "handoff-persisting: no thread ledger available; this run skips its ledger step"
     echo "ledger.sh: $reason" >&2
     exit 0
 fi
@@ -80,7 +80,7 @@ fi
 # The ledger refuses to guess the conversation, and the view has no
 # other way to tell this session's threads from the rest of the store.
 if [ -z "$identity" ]; then
-    echo "handing-off: the thread ledger needs this session's identity" \
+    echo "handoff-persisting: the thread ledger needs this session's identity" \
          "(no --session-url, LEDGER_SESSION_URL unset); this run skips its ledger step"
     exit 0
 fi

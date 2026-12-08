@@ -7,7 +7,7 @@ load store_helper
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
-  SKILL="$REPO_ROOT/original/handing-off"
+  SKILL="$REPO_ROOT/original/handoff-persisting"
   TMP=$(mktemp -d)
   store_isolate
   export HANDOFF_STATE="$TMP/state.json"
@@ -134,8 +134,8 @@ MD
   run "$SKILL/check.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"REGISTRATION IS CAPTURED AT CLI STARTUP"* ]]
-  grep -q "handing-off/verify.sh" "$CLAUDE_SETTINGS"
-  grep -q "handing-off/guard.sh" "$CLAUDE_SETTINGS"
+  grep -q "handoff-persisting/verify.sh" "$CLAUDE_SETTINGS"
+  grep -q "handoff-persisting/guard.sh" "$CLAUDE_SETTINGS"
   python3 -c "import json;json.load(open('$CLAUDE_SETTINGS'))"
 }
 
@@ -206,7 +206,7 @@ hooks_file() {
 @test "check counts both hooks reached through the dispatcher and completes" {
   dispatcher_settings
   export REINSET_HOOKS="$TMP/reinset/hooks.json"
-  hooks_file "$REINSET_HOOKS" "/x/skills/handing-off/verify.sh" "/x/skills/handing-off/guard.sh"
+  hooks_file "$REINSET_HOOKS" "/x/skills/handoff-persisting/verify.sh" "/x/skills/handoff-persisting/guard.sh"
   cp "$CLAUDE_SETTINGS" "$TMP/settings.before"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
@@ -223,7 +223,7 @@ hooks_file() {
   dispatcher_settings
   unset REINSET_HOOKS
   hooks_file "$HOME/.claude/reinset/hooks.json" \
-    "/x/skills/handing-off/verify.sh" "/x/skills/handing-off/guard.sh"
+    "/x/skills/handoff-persisting/verify.sh" "/x/skills/handoff-persisting/guard.sh"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
   run "$SKILL/check.sh"
@@ -236,7 +236,7 @@ hooks_file() {
 @test "check names the missing guard entry and the hooks file it belongs in" {
   dispatcher_settings
   export REINSET_HOOKS="$TMP/reinset/hooks.json"
-  hooks_file "$REINSET_HOOKS" "/x/skills/handing-off/verify.sh" ""
+  hooks_file "$REINSET_HOOKS" "/x/skills/handoff-persisting/verify.sh" ""
   cp "$CLAUDE_SETTINGS" "$TMP/settings.before"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
@@ -244,7 +244,7 @@ hooks_file() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"NOT IN THE REINSET HOOKS FILE"* ]]
   [[ "$output" == *"$REINSET_HOOKS"* ]]
-  [[ "$output" == *"PreCompact += "*"handing-off/guard.sh"* ]]
+  [[ "$output" == *"PreCompact += "*"handoff-persisting/guard.sh"* ]]
   [[ "$output" != *"SessionStart += "* ]]
   ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
   cmp "$CLAUDE_SETTINGS" "$TMP/settings.before"
@@ -253,14 +253,14 @@ hooks_file() {
 @test "check names the missing verify entry and the hooks file it belongs in" {
   dispatcher_settings
   export REINSET_HOOKS="$TMP/reinset/hooks.json"
-  hooks_file "$REINSET_HOOKS" "" "/x/skills/handing-off/guard.sh"
+  hooks_file "$REINSET_HOOKS" "" "/x/skills/handoff-persisting/guard.sh"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 1 ]
   [[ "$output" == *"NOT IN THE REINSET HOOKS FILE"* ]]
   [[ "$output" == *"$REINSET_HOOKS"* ]]
-  [[ "$output" == *"SessionStart += "*"handing-off/verify.sh"* ]]
+  [[ "$output" == *"SessionStart += "*"handoff-persisting/verify.sh"* ]]
   [[ "$output" != *"PreCompact += "* ]]
   ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
 }
@@ -268,14 +268,14 @@ hooks_file() {
 @test "check does not count a hook the hooks file lists under another event" {
   dispatcher_settings
   export REINSET_HOOKS="$TMP/reinset/hooks.json"
-  hooks_file "$REINSET_HOOKS" "/x/skills/handing-off/guard.sh" "/x/skills/handing-off/verify.sh"
+  hooks_file "$REINSET_HOOKS" "/x/skills/handoff-persisting/guard.sh" "/x/skills/handoff-persisting/verify.sh"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 1 ]
   [[ "$output" == *"NOT IN THE REINSET HOOKS FILE"* ]]
-  [[ "$output" == *"SessionStart += "*"handing-off/verify.sh"* ]]
-  [[ "$output" == *"PreCompact += "*"handing-off/guard.sh"* ]]
+  [[ "$output" == *"SessionStart += "*"handoff-persisting/verify.sh"* ]]
+  [[ "$output" == *"PreCompact += "*"handoff-persisting/guard.sh"* ]]
 }
 
 @test "check fails naming an absent hooks file the dispatcher would read" {
@@ -286,8 +286,8 @@ hooks_file() {
   run "$SKILL/check.sh"
   [ "$status" -eq 1 ]
   [[ "$output" == *"$REINSET_HOOKS"* ]]
-  [[ "$output" == *"handing-off/verify.sh"* ]]
-  [[ "$output" == *"handing-off/guard.sh"* ]]
+  [[ "$output" == *"handoff-persisting/verify.sh"* ]]
+  [[ "$output" == *"handoff-persisting/guard.sh"* ]]
   ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
 }
 
@@ -342,7 +342,7 @@ hooks_file() {
 }
 
 # --- a state without a marker (skills#267) --------------------------
-# Run 1 of handing-off leaves a state with a phase and no marker.
+# handoff-finishing leaves a state with a phase and no marker.
 
 @test "guard blocks compaction on a state that holds a phase but no marker" {
   echo '{"phase":"listed","draft_path":"/x/draft.md"}' > "$HANDOFF_STATE"
@@ -385,7 +385,7 @@ hooks_file() {
     handoff_state_set "$HANDOFF_STATE" phase "$phase"
     run "$SKILL/guard.sh" <<< '{"session_id":"s1"}'
     [ "$status" -eq 2 ]
-    [[ "$output" == *"COMPACTION BLOCKED: the handing-off runs are in the phase $phase"* ]]
+    [[ "$output" == *"COMPACTION BLOCKED: the handoff runs are in the phase $phase"* ]]
   done
   handoff_state_set "$HANDOFF_STATE" phase complete
   run "$SKILL/guard.sh" <<< '{"session_id":"s1"}'

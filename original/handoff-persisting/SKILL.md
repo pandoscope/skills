@@ -1,5 +1,5 @@
 ---
-name: handing-off
+name: handoff-persisting
 description: >
   Prepare a session for compaction: list the work that needs the current
   context, then write, publish and mark the handoff and propose /compact.

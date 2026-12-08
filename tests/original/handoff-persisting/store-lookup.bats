@@ -6,7 +6,7 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
-  SKILL="$REPO_ROOT/original/handing-off"
+  SKILL="$REPO_ROOT/original/handoff-persisting"
   LEDGER_IO="$REPO_ROOT/original/thread-ledger/store/io.mjs"
   TMP=$(mktemp -d)
   unset HANDOFF_STORE SESSION_MEMORY_ROOT DECISION_MEMORY_URL EVIDENCE_MEMORY_URL PUSH_BLOCKLIST

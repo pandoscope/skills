@@ -4,7 +4,7 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
-  SKILL_MD="$REPO_ROOT/original/handing-off/SKILL.md"
+  SKILL_MD="$REPO_ROOT/original/handoff-persisting/SKILL.md"
 }
 
 # The run 2 step that proposes /compact, from its number to the next.

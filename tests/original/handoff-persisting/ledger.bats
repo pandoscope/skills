@@ -7,7 +7,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
-  SKILL="$REPO_ROOT/original/handing-off"
+  SKILL="$REPO_ROOT/original/handoff-persisting"
   TMP=$(mktemp -d)
   cat > "$TMP/draft.md" <<'MD'
 # Handoff
@@ -29,7 +29,7 @@ teardown() { rm -rf "$TMP"; }
   export HANDOFF_LEDGER="$TMP/no-ledger.mjs"
   run --separate-stderr "$SKILL/ledger.sh" view
   [ "$status" -eq 0 ]
-  [ "$output" = "handing-off: no thread ledger available; this run skips its ledger step" ]
+  [ "$output" = "handoff-persisting: no thread ledger available; this run skips its ledger step" ]
   [[ "$stderr" == *"no ledger at $TMP/no-ledger.mjs"* ]]
 }
 
@@ -37,7 +37,7 @@ teardown() { rm -rf "$TMP"; }
   export HANDOFF_LEDGER="$TMP/no-ledger.mjs"
   run --separate-stderr "$SKILL/ledger.sh" events "$TMP/draft.md"
   [ "$status" -eq 0 ]
-  [ "$output" = "handing-off: no thread ledger available; this run skips its ledger step" ]
+  [ "$output" = "handoff-persisting: no thread ledger available; this run skips its ledger step" ]
   [[ "$stderr" == *"no ledger at $TMP/no-ledger.mjs"* ]]
 }
 

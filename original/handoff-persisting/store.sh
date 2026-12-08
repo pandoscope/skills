@@ -19,7 +19,7 @@
 
 # The lookup of the store's clone and its branch lives in
 # store-lookup.sh, sourced here.
-# shellcheck source=original/handing-off/store-lookup.sh
+# shellcheck source=original/handoff-persisting/store-lookup.sh
 . "$(dirname "${BASH_SOURCE[0]}")/store-lookup.sh"
 
 # Print a session's directory in the store, relative to its root.
@@ -112,12 +112,12 @@ handoff_store_push() {
     local session=$1 state=$2 draft=${3:-} root dir branch out attempt tmp pulled
     root=$(handoff_store_root)
     if [ -z "$root" ]; then
-        echo "handing-off: no store clone: HANDOFF_STORE names none, and no" \
+        echo "handoff-persisting: no store clone: HANDOFF_STORE names none, and no" \
              "session-memory clone was found for SESSION_MEMORY_URL" >&2
         return 1
     fi
     if ! handoff_valid_session "$session"; then
-        echo "handing-off: no session id to file the state under in $root" >&2
+        echo "handoff-persisting: no session id to file the state under in $root" >&2
         return 1
     fi
     handoff_store_scan "$session" "$state" "$draft" || return 2
@@ -134,17 +134,17 @@ handoff_store_push() {
     [ -z "$draft" ] || cp "$tmp/draft.md" "$root/$dir/draft.md"
     rm -rf "$tmp"
     if ! out=$(git -C "$root" add -- "$dir" 2>&1); then
-        echo "handing-off: git add in $root failed: $(handoff_store_redact "$out" "$root")" >&2
+        echo "handoff-persisting: git add in $root failed: $(handoff_store_redact "$out" "$root")" >&2
         return 1
     fi
     if ! git -C "$root" diff --cached --quiet -- "$dir"; then
-        if ! out=$(git -C "$root" -c user.name=handing-off -c user.email=noreply@anthropic.com \
+        if ! out=$(git -C "$root" -c user.name=handoff-persisting -c user.email=noreply@anthropic.com \
                        commit -q -m "handoff: $session $(handoff_json_field phase "$(cat "$state")")" \
                        -- "$dir" 2>&1); then
             # Nothing stays staged: the ledger's next commit would sweep
             # it in.
             git -C "$root" reset -q -- "$dir" 2>/dev/null || true
-            echo "handing-off: commit in $root failed: $(handoff_store_redact "$out" "$root")" >&2
+            echo "handoff-persisting: commit in $root failed: $(handoff_store_redact "$out" "$root")" >&2
             return 1
         fi
     fi
@@ -155,7 +155,7 @@ handoff_store_push() {
         # identity the commit above used; a rebase that stops is
         # aborted, so the clone never stays mid-rebase.
         pulled=""
-        if ! pulled=$(git -C "$root" -c user.name=handing-off -c user.email=noreply@anthropic.com \
+        if ! pulled=$(git -C "$root" -c user.name=handoff-persisting -c user.email=noreply@anthropic.com \
                           pull -q --rebase --autostash origin "$branch" 2>&1); then
             git -C "$root" rebase --abort > /dev/null 2>&1 || true
             pulled="the rebase onto origin failed: $pulled"
@@ -165,7 +165,7 @@ handoff_store_push() {
         fi
         [ -z "$pulled" ] || out="$out; $pulled"
     done
-    echo "handing-off: push from $root to $branch failed after $attempt attempts:" \
+    echo "handoff-persisting: push from $root to $branch failed after $attempt attempts:" \
          "$(handoff_store_redact "$out" "$root")" >&2
     return 1
 }
@@ -186,14 +186,14 @@ handoff_store_pull() {
     local session=$1 state=$2 draft=$3 root branch dir out text
     root=$(handoff_store_root)
     if [ -z "$root" ]; then
-        echo "handing-off: no store clone to restore from" >&2
+        echo "handoff-persisting: no store clone to restore from" >&2
         return 2
     fi
     handoff_valid_session "$session" || return 1
     branch=$(handoff_store_branch "$root")
     [ -n "$branch" ] || return 3
     if ! out=$(git -C "$root" fetch -q origin "$branch" 2>&1); then
-        echo "handing-off: fetch in $root failed: $(handoff_store_redact "$out" "$root")" >&2
+        echo "handoff-persisting: fetch in $root failed: $(handoff_store_redact "$out" "$root")" >&2
         return 3
     fi
     dir=$(handoff_store_dir "$session")
