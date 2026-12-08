@@ -536,6 +536,9 @@ function tokens(segment, quoted) {
 
 // gh as a word of a command, where a subshell or a substitution may start it.
 const RUNS_GH = /(?:^|[\s(`])gh(?=$|[\s)`])/;
+// A command inside the command or after it: a subshell, a substitution, a backtick or a lone `&`.
+// segments() does not end a command at a lone `&` (skills#310).
+const NESTED = /[()`&]/;
 
 /**
  * Why a command hands gh a word other than the one it shows, or null (skills#309).
@@ -544,7 +547,7 @@ const RUNS_GH = /(?:^|[\s(`])gh(?=$|[\s)`])/;
  * segments() cuts a substitution out as a command of its own, so judged per segment,
  * `gh api <path> $(echo -f body=x)` would show gh no `-f`, though gh receives one at run time;
  * judged per command, the word `$(echo` is refused.
- * A command that names gh only as an argument, as `echo gh`, is judged too: that refuses more, never less.
+ * A command that names gh but cannot run it is not judged (skills#312), see {@link runsNoProgram}.
  * @param {string} body the command with its heredocs stripped
  * @returns {string | null} the reason of the first word that is not plain
  */
@@ -553,7 +556,7 @@ function ghWordsWhy(body) {
   const quoted = [];
   const masked = body.replace(QUOTED, (q) => `\u0001${quoted.push(q) - 1}\u0002`);
   for (const command of masked.split(CONTROL)) {
-    if (!RUNS_GH.test(command)) continue;
+    if (!RUNS_GH.test(command) || runsNoProgram(command)) continue;
     // Leading assignments stay: `x=$(echo -f) gh api …` runs gh, though segments() shows echo.
     const words = command.replace(REDIRECT, " ").trim().split(/\s+/);
     for (const word of words) {
@@ -562,6 +565,26 @@ function ghWordsWhy(body) {
     }
   }
   return null;
+}
+
+/**
+ * Whether a command certainly runs no program, so its words cannot reach gh.
+ *
+ * DECISION:SCOPE — a command is exempt only when its first word is a read command spelt plainly,
+ * with no assignment before it, no command inside it and no lone `&` after it.
+ * Every other command that names gh stays judged:
+ * a wrapper such as `env`, `command`, `xargs` or `nohup` runs gh, and a list of the wrappers is a list the next one is not on;
+ * a substitution can run gh, and its words join the outer command's when segments() cuts it out (skills#311);
+ * an assignment can set what a command runs (skills#308).
+ * So `echo gh "$HOME"` passes, and `grep gh $(gh api …)` is still judged.
+ * @param {string} command one command with its quoted strings marked
+ * @returns {boolean}
+ */
+function runsNoProgram(command) {
+  const words = command.replace(REDIRECT, " ");
+  if (NESTED.test(words)) return false;
+  const first = words.trim().split(/\s+/)[0] ?? "";
+  return READ_COMMANDS.has(first);
 }
 
 /**
