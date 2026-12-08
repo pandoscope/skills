@@ -58,19 +58,46 @@ const DOUBLE_QUOTED_LIVE = /[$`\\]/;
  * @returns {string | null} the reason, naming the word as typed
  */
 export function wordWhy(parts) {
-  const live = parts.some((part) => {
-    if (part.startsWith("'") && part.endsWith("'") && part.length > 1) return false;
-    if (part.startsWith('"') && part.endsWith('"') && part.length > 1) {
-      return DOUBLE_QUOTED_LIVE.test(part.slice(1, -1));
-    }
-    return !PLAIN.test(part);
-  });
-  if (!live) return null;
+  if (!parts.some(partLive)) return null;
+  if (!parts.map(dropUnquotedGlob).some(partLive)) {
+    // DECISION:SCOPE — an unquoted `?` stays refused, and the refusal names quotes (skills#312).
+    // `?` matches one character of a file name, so the shell can swap the word for the names it matches;
+    // in single or double quotes `?` reaches gh as typed, which is how a query string such as `?per_page=100` passes.
+    const word = parts.join("");
+    const example = parts.length === 1 ? `, as \`'${word}'\`` : "";
+    return (
+      `\`${word}\` holds \`?\`, a shell glob: unquoted, the shell can replace the word with file names before gh reads it. ` +
+      `Put the word in single or double quotes${example}.`
+    );
+  }
   return (
     `\`${parts.join("")}\` is not a plain word: the shell rewrites a backslash, \`$\`, a backtick, ` +
     "a glob, a brace or an operator before gh reads the word, so this policy cannot tell what gh receives. " +
     "Spell the word plainly, or put it in single quotes."
   );
+}
+
+/**
+ * Whether the shell may rewrite one part of a word.
+ * @param {string} part unquoted text, or a quoted string with its quotes
+ * @returns {boolean}
+ */
+function partLive(part) {
+  if (part.startsWith("'") && part.endsWith("'") && part.length > 1) return false;
+  if (part.startsWith('"') && part.endsWith('"') && part.length > 1) {
+    return DOUBLE_QUOTED_LIVE.test(part.slice(1, -1));
+  }
+  return !PLAIN.test(part);
+}
+
+/**
+ * A part of a word without its `?` when the part is unquoted text, else the part as it is.
+ * @param {string} part unquoted text, or a quoted string with its quotes
+ * @returns {string}
+ */
+function dropUnquotedGlob(part) {
+  if (part.length > 1 && (part.startsWith("'") || part.startsWith('"')) && part.endsWith(part[0])) return part;
+  return part.replace(/\?/g, "");
 }
 
 /**

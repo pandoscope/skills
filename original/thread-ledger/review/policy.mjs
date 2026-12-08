@@ -534,6 +534,9 @@ function tokens(segment, quoted) {
 
 // gh as a word of a command, where a subshell or a substitution may start it.
 const RUNS_GH = /(?:^|[\s(`])gh(?=$|[\s)`])/;
+// A command inside the command or after it: a subshell, a substitution, a backtick or a lone `&`.
+// segments() does not end a command at a lone `&` (skills#310).
+const NESTED = /[()`&]/;
 
 /**
  * Why a command hands gh a word other than the one it shows, or null (skills#309).
@@ -542,7 +545,7 @@ const RUNS_GH = /(?:^|[\s(`])gh(?=$|[\s)`])/;
  * segments() cuts a substitution out as a command of its own, so judged per segment,
  * `gh api <path> $(echo -f body=x)` would show gh no `-f`, though gh receives one at run time;
  * judged per command, the word `$(echo` is refused.
- * A command that names gh only as an argument, as `echo gh`, is judged too: that refuses more, never less.
+ * A command that names gh but cannot run it is not judged (skills#312), see {@link runsNoProgram}.
  * @param {string} body the command with its heredocs stripped
  * @returns {string | null} the reason of the first word that is not plain
  */
@@ -551,7 +554,7 @@ function ghWordsWhy(body) {
   const quoted = [];
   const masked = body.replace(QUOTED, (q) => `\u0001${quoted.push(q) - 1}\u0002`);
   for (const command of masked.split(CONTROL)) {
-    if (!RUNS_GH.test(command)) continue;
+    if (!RUNS_GH.test(command) || runsNoProgram(command)) continue;
     // Leading assignments stay: `x=$(echo -f) gh api …` runs gh, though segments() shows echo.
     const words = command.replace(REDIRECT, " ").trim().split(/\s+/);
     for (const word of words) {
@@ -560,6 +563,26 @@ function ghWordsWhy(body) {
     }
   }
   return null;
+}
+
+/**
+ * Whether a command certainly runs no program, so its words cannot reach gh.
+ *
+ * DECISION:SCOPE — a command is exempt only when its first word is a read command spelt plainly,
+ * with no assignment before it, no command inside it and no lone `&` after it.
+ * Every other command that names gh stays judged:
+ * a wrapper such as `env`, `command`, `xargs` or `nohup` runs gh, and a list of the wrappers is a list the next one is not on;
+ * a substitution can run gh, and its words join the outer command's when segments() cuts it out (skills#311);
+ * an assignment can set what a command runs (skills#308).
+ * So `echo gh "$HOME"` passes, and `grep gh $(gh api …)` is still judged.
+ * @param {string} command one command with its quoted strings marked
+ * @returns {boolean}
+ */
+function runsNoProgram(command) {
+  const words = command.replace(REDIRECT, " ");
+  if (NESTED.test(words)) return false;
+  const first = words.trim().split(/\s+/)[0] ?? "";
+  return READ_COMMANDS.has(first);
 }
 
 /**
@@ -704,26 +727,64 @@ export function ticketsRead(transcriptText) {
 /**
  * The tickets a Bash command reads with gh, as `owner/repo#n`, lowercase.
  *
- * A clean result shows that a read succeeded only when the command's exit status is the read's own.
- * DECISION:SCOPE — so only a chain of simple commands joined by `&&` counts:
- * a pipe, `;`, `||`, `&`, a subshell or a substitution lets the command exit 0 after a failed read,
- * and such a command counts no ticket. The Stop reason names the plain command, which counts.
+ * DECISION:SCOPE — a read counts whatever follows it (skills#312), as the issue read tool counts on any clean result:
+ * the reads are those of each list's leading chain of simple commands joined by `&&`, up to the first `|` or `||`.
+ * Lists are cut at each `;` and newline outside a subshell, a substitution and a backtick:
+ * a command after one always runs, so its read counts as in a call of its own (finding 1 of the opus review of skills#329).
+ * After a pipe the command's exit status is not the read's, so a clean result can follow a failed read;
+ * skills#312 accepts that: the gate still refuses every write.
+ * A read in or after a segment that holds a subshell, a substitution or a backtick counts nothing:
+ * it may not run, or runs inside another command.
+ * Such a segment after the read leaves the read as it ran (skills#312, finding 0 of the opus review of skills#329).
+ * A lone `&` anywhere in a list's chain counts nothing for that list: it sends the whole `&&` list, the read with it, to the background.
  * @param {string} command
- * @returns {string[]} empty when the command reads no ticket, or hides a read's exit status
+ * @returns {string[]} empty when no list's leading chain reads a ticket
  */
 function ghReadsIn(command) {
   /** @type {string[]} */
   const quoted = [];
   const masked = stripHeredocs(command.trim()).replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => `\u0001${quoted.push(q) - 1}\u0002`);
-  const operators = masked.replace(/\d?(?:>>?|&>)&?\s*\S*/g, " ").replace(/&&/g, " ");
-  if (/[|;&\n`()]/.test(operators)) return [];
   /** @type {string[]} */
   const out = [];
-  for (const segment of masked.split("&&")) {
-    const marked = tokens(segment, quoted);
-    if (!marked.length || blankQuoted(marked[0], quoted) !== "gh" || assignments(segment).length) continue;
-    const ticket = ghTicketRead(marked.slice(1).map((w) => unquote(w, quoted)));
-    if (ticket) out.push(ticket);
+  for (const list of topLevelLists(masked)) {
+    const chain = list.replace(/\d?(?:>>?|&>)&?\s*\S*/g, " ").split(/\|\|?/)[0];
+    if (/&/.test(chain.replace(/&&/g, " "))) continue;
+    for (const segment of chain.split("&&")) {
+      if (/[`()]/.test(segment)) break;
+      const marked = tokens(segment, quoted);
+      if (!marked.length || blankQuoted(marked[0], quoted) !== "gh" || assignments(segment).length) continue;
+      const ticket = ghTicketRead(marked.slice(1).map((w) => unquote(w, quoted)));
+      if (ticket) out.push(ticket);
+    }
   }
   return out;
+}
+
+/**
+ * A command's lists, cut at each `;` and newline that stands outside a subshell, a substitution and a backtick.
+ * A backslash keeps the next character from cutting: `echo \; gh …` is one list, which runs no gh,
+ * and a backslash before a newline joins the two lines, as the shell does.
+ * @param {string} masked a command with its quoted strings marked and its heredoc bodies dropped
+ * @returns {string[]}
+ */
+function topLevelLists(masked) {
+  /** @type {string[]} */
+  const lists = [];
+  let depth = 0;
+  let backtick = false;
+  let start = 0;
+  const text = masked.replace(/\\\n/g, " ");
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "\\") i++;
+    else if (c === "`") backtick = !backtick;
+    else if (c === "(") depth++;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    else if ((c === ";" || c === "\n") && depth === 0 && !backtick) {
+      lists.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  lists.push(text.slice(start));
+  return lists;
 }

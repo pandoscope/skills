@@ -149,6 +149,34 @@ describe("gh in a review session", () => {
     allow("cd /home/user/skills && gh issue view 307 -R pandoscope/skills --comments");
     allow("gh pr view https://github.com/pandoscope/skills/pull/309 --json body,headRefOid");
   });
+  it("refuses a pipe that hands a read to a program, as before skills#312", () => {
+    deny("gh issue view 307 --repo pandoscope/skills | xargs gh issue comment 307 --repo pandoscope/skills --body x", "`xargs`", "not a read command");
+    deny("gh api repos/pandoscope/skills/issues/307 --jq .body | sh", "`sh`", "not a read command");
+    deny("gh issue view 307 --repo pandoscope/skills | bash", "`bash`", "not a read command");
+  });
+  it("refuses an unquoted ?, a shell glob, and says to quote the word (skills#312)", () => {
+    deny("gh api repos/pandoscope/skills/issues/307/comments?per_page=100", "`\\?`", "glob", "quotes");
+    deny("gh api repos/pandoscope/skills/issues?state=open&per_page=50", "plain");
+    allow("gh api 'repos/pandoscope/skills/issues/307/comments?per_page=100'");
+    allow('gh api "repos/pandoscope/skills/issues/307/comments?per_page=100"');
+  });
+  it("judges only a command that runs gh, not one that names it (skills#312)", () => {
+    allow('echo gh "$HOME"');
+    allow("echo gh $HOME");
+    allow('grep -rn gh "$dir" README.md');
+    allow('gh issue view 307 --repo pandoscope/skills | grep gh "$x"');
+  });
+  it("still judges a command that may run gh through a wrapper or a substitution (skills#312)", () => {
+    const path = "repos/pandoscope/skills/issues/307/comments";
+    deny(`env gh api ${path} $F`, "`env`");
+    deny(`command gh api ${path} $F`, "`command`");
+    deny("$(echo gh) issue comment 307 --repo pandoscope/skills --body x", "`\\$\\(echo`", "plain");
+    deny(`grep gh $(gh api ${path} --\\field body=x)`, "plain");
+    deny(`echo gh \`gh api ${path} --\\field body=x\``, "plain");
+    deny(`x=$HOME echo gh "$y"`, "plain");
+    deny("echo x & gh issue comment 307 --repo pandoscope/skills --body x", "`&`", "plain");
+    deny("cat <(gh api -X POST repos/pandoscope/skills/issues/307/comments)", "POST");
+  });
   it("judges gh where it stands in a pipeline or a substitution", () => {
     deny("gh issue view 307 --repo pandoscope/skills && gh issue comment 307 --body x", "gh issue comment");
     deny("echo $(gh api -X POST repos/pandoscope/skills/issues/307/comments)", "POST");
@@ -195,12 +223,69 @@ describe("a gh read of a ticket", () => {
   it("does not count a read whose result came back with an error", () => {
     assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills", true), []);
   });
-  it("does not count a read whose exit status the command hides", () => {
-    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills | head -50"), []);
-    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills; true"), []);
-    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills || true"), []);
+  it("counts a read whatever follows it (skills#312)", () => {
+    const ticket = ["pandoscope/skills#307"];
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills | head -50"), ticket);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills; echo done"), ticket);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills || true"), ticket);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills\necho done"), ticket);
+    assert.deepEqual(ticketsReadBy("gh api repos/pandoscope/skills/issues/307 | jq -r .body | head -50"), ticket);
+    assert.deepEqual(ticketsReadBy("cd /home/user/skills && gh issue view 307 --repo pandoscope/skills | head"), ticket);
+    assert.deepEqual(
+      ticketsReadBy("gh issue view 307 --repo pandoscope/skills && gh api repos/pandoscope/meta/issues/52 | head").sort(),
+      ["pandoscope/meta#52", "pandoscope/skills#307"],
+    );
+  });
+  it("counts a read followed by a subshell, a substitution or a backtick", () => {
+    const ticket = ["pandoscope/skills#307"];
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills && echo $(date)"), ticket);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills && echo `date`"), ticket);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills && (cd /tmp && ls)"), ticket);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills && echo $(date) | head"), ticket);
+    assert.deepEqual(
+      ticketsReadBy("gh issue view 307 --repo pandoscope/skills && echo $(date) && gh api repos/pandoscope/meta/issues/52"),
+      ticket,
+    );
+  });
+  it("counts a read after `;` or a newline, as in a call of its own (finding 1 of the opus review of skills#329)", () => {
+    const ticket = ["pandoscope/skills#307"];
+    assert.deepEqual(ticketsReadBy("echo ----; gh issue view 307 --repo pandoscope/skills"), ticket);
+    assert.deepEqual(ticketsReadBy("cd /home/user/skills\ngh issue view 307 --repo pandoscope/skills"), ticket);
+    assert.deepEqual(ticketsReadBy("false; gh api repos/pandoscope/skills/issues/307 | head"), ticket);
+    assert.deepEqual(ticketsReadBy("echo $(date); gh issue view 307 --repo pandoscope/skills"), ticket);
+    assert.deepEqual(ticketsReadBy("sleep 1 &\ngh issue view 307 --repo pandoscope/skills"), ticket);
+    assert.deepEqual(ticketsReadBy("echo $(a; b)\ngh issue view 307 --repo pandoscope/skills"), ticket);
+    assert.deepEqual(ticketsReadBy("echo x\ngh issue view 307 \\\n  --repo pandoscope/skills"), ticket);
+    assert.deepEqual(
+      ticketsReadBy("gh api repos/pandoscope/waybill/pulls/214 --jq .body; echo ----; gh api repos/pandoscope/waybill/issues/209 --jq .body").sort(),
+      ["pandoscope/waybill#209"],
+    );
+    assert.deepEqual(
+      ticketsReadBy("gh issue view 307 --repo pandoscope/skills; echo ----\ngh api repos/pandoscope/meta/issues/52").sort(),
+      ["pandoscope/meta#52", "pandoscope/skills#307"],
+    );
+  });
+  it("does not count a read after `;` or a newline that runs inside a subshell, a substitution or a backtick", () => {
+    assert.deepEqual(ticketsReadBy("echo $(true; gh issue view 307 --repo pandoscope/skills)"), []);
+    assert.deepEqual(ticketsReadBy("(cd /tmp; gh issue view 307 --repo pandoscope/skills; ls)"), []);
+    assert.deepEqual(ticketsReadBy("echo `true; gh issue view 307 --repo pandoscope/skills; true`"), []);
+    assert.deepEqual(ticketsReadBy("echo $(true\ngh issue view 307 --repo pandoscope/skills\ntrue)"), []);
+    assert.deepEqual(ticketsReadBy("echo; true || gh issue view 307 --repo pandoscope/skills"), []);
+    assert.deepEqual(ticketsReadBy("echo; gh issue view 307 --repo pandoscope/skills & echo"), []);
+    assert.deepEqual(ticketsReadBy("echo \\; gh issue view 307 --repo pandoscope/skills"), []);
+  });
+  it("does not count a read after a subshell, a substitution or a backtick, or in a chain with a lone &", () => {
+    assert.deepEqual(ticketsReadBy("echo $(date) && gh issue view 307 --repo pandoscope/skills"), []);
+    assert.deepEqual(ticketsReadBy("echo `date` && gh issue view 307 --repo pandoscope/skills"), []);
+    assert.deepEqual(ticketsReadBy("(cd /tmp) && gh issue view 307 --repo pandoscope/skills"), []);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills & echo"), []);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills && sleep 1 &"), []);
+  });
+  it("does not count a read that may not run, or runs inside another command", () => {
     assert.deepEqual(ticketsReadBy("true || gh issue view 307 --repo pandoscope/skills"), []);
     assert.deepEqual(ticketsReadBy("echo $(gh issue view 307 --repo pandoscope/skills)"), []);
+    assert.deepEqual(ticketsReadBy("echo `gh issue view 307 --repo pandoscope/skills` | head"), []);
+    assert.deepEqual(ticketsReadBy("(gh issue view 307 --repo pandoscope/skills) | head"), []);
   });
   it("does not count gh issue view that leaves the repository to the working directory", () => {
     assert.deepEqual(ticketsReadBy("gh issue view 307"), []);
