@@ -730,31 +730,63 @@ export function ticketsRead(transcriptText) {
  * The tickets a Bash command reads with gh, as `owner/repo#n`, lowercase.
  *
  * DECISION:SCOPE — a read counts whatever follows it (skills#312), as the issue read tool counts on any clean result:
- * the reads are those of the leading chain of simple commands joined by `&&`,
- * up to the first `|`, `||`, `;` or newline.
+ * the reads are those of each list's leading chain of simple commands joined by `&&`, up to the first `|` or `||`.
+ * Lists are cut at each `;` and newline outside a subshell, a substitution and a backtick:
+ * a command after one always runs, so its read counts as in a call of its own (finding 1 of the opus review of skills#329).
  * After a pipe the command's exit status is not the read's, so a clean result can follow a failed read;
  * skills#312 accepts that: the gate still refuses every write.
  * A read in or after a segment that holds a subshell, a substitution or a backtick counts nothing:
  * it may not run, or runs inside another command.
  * Such a segment after the read leaves the read as it ran (skills#312, finding 0 of the opus review of skills#329).
- * A lone `&` anywhere in the chain counts nothing: it sends the whole `&&` list, the read with it, to the background.
+ * A lone `&` anywhere in a list's chain counts nothing for that list: it sends the whole `&&` list, the read with it, to the background.
  * @param {string} command
- * @returns {string[]} empty when the command's leading chain reads no ticket
+ * @returns {string[]} empty when no list's leading chain reads a ticket
  */
 function ghReadsIn(command) {
   /** @type {string[]} */
   const quoted = [];
   const masked = stripHeredocs(command.trim()).replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => `\u0001${quoted.push(q) - 1}\u0002`);
-  const chain = masked.replace(/\d?(?:>>?|&>)&?\s*\S*/g, " ").split(/\|\|?|;|\n/)[0];
-  if (/&/.test(chain.replace(/&&/g, " "))) return [];
   /** @type {string[]} */
   const out = [];
-  for (const segment of chain.split("&&")) {
-    if (/[`()]/.test(segment)) break;
-    const marked = tokens(segment, quoted);
-    if (!marked.length || blankQuoted(marked[0], quoted) !== "gh" || assignments(segment).length) continue;
-    const ticket = ghTicketRead(marked.slice(1).map((w) => unquote(w, quoted)));
-    if (ticket) out.push(ticket);
+  for (const list of topLevelLists(masked)) {
+    const chain = list.replace(/\d?(?:>>?|&>)&?\s*\S*/g, " ").split(/\|\|?/)[0];
+    if (/&/.test(chain.replace(/&&/g, " "))) continue;
+    for (const segment of chain.split("&&")) {
+      if (/[`()]/.test(segment)) break;
+      const marked = tokens(segment, quoted);
+      if (!marked.length || blankQuoted(marked[0], quoted) !== "gh" || assignments(segment).length) continue;
+      const ticket = ghTicketRead(marked.slice(1).map((w) => unquote(w, quoted)));
+      if (ticket) out.push(ticket);
+    }
   }
   return out;
+}
+
+/**
+ * A command's lists, cut at each `;` and newline that stands outside a subshell, a substitution and a backtick.
+ * A backslash keeps the next character from cutting: `echo \; gh …` is one list, which runs no gh,
+ * and a backslash before a newline joins the two lines, as the shell does.
+ * @param {string} masked a command with its quoted strings marked and its heredoc bodies dropped
+ * @returns {string[]}
+ */
+function topLevelLists(masked) {
+  /** @type {string[]} */
+  const lists = [];
+  let depth = 0;
+  let backtick = false;
+  let start = 0;
+  const text = masked.replace(/\\\n/g, " ");
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "\\") i++;
+    else if (c === "`") backtick = !backtick;
+    else if (c === "(") depth++;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    else if ((c === ";" || c === "\n") && depth === 0 && !backtick) {
+      lists.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  lists.push(text.slice(start));
+  return lists;
 }
