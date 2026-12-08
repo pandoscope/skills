@@ -14,27 +14,27 @@ usage_line() {
     >> "$HANDOFF_TRANSCRIPT"
 }
 
-@test "an invocation with neither local nor pushed state starts run 1" {
+@test "an invocation with neither local nor pushed state starts finishing" {
   run "$SKILL/start.sh"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"starts: run 1"* ]]
+  [[ "$output" == *"starts: finishing"* ]]
   [[ "$output" == *"draft: $TMP/state/s1.draft.md"* ]]
 }
 
-@test "an invocation in the phase listed starts run 2" {
+@test "an invocation in the phase listed starts persisting" {
   "$SKILL/phase.sh" listed > /dev/null
   run "$SKILL/start.sh"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"starts: run 2"* ]]
+  [[ "$output" == *"starts: persisting"* ]]
   [[ "$output" != *"step 5"* ]]
 }
 
-@test "an invocation in the phase written starts run 2 at step 5" {
+@test "an invocation in the phase written starts persisting at step 5" {
   sed -i 's/- \[ \]/- [x]/' "$TMP/state/s1.draft.md"
   "$SKILL/phase.sh" written > /dev/null
   run "$SKILL/start.sh"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"starts: run 2 at step 5"* ]]
+  [[ "$output" == *"starts: persisting at step 5"* ]]
 }
 
 @test "an invocation in the phase complete proposes /compact again while the marker is fresh" {
@@ -48,7 +48,7 @@ usage_line() {
   [[ "$output" == *"starts: the /compact proposal again"* ]]
 }
 
-@test "an invocation in the phase complete starts run 1 when the marker is stale" {
+@test "an invocation in the phase complete starts finishing when the marker is stale" {
   usage_line 100000
   "$SKILL/mark.sh" "$TMP/state/s1.draft.md" > /dev/null
   . "$SKILL/state.sh"
@@ -56,14 +56,14 @@ usage_line() {
   usage_line 200000
   run "$SKILL/start.sh"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"starts: run 1"* ]]
+  [[ "$output" == *"starts: finishing"* ]]
 }
 
-@test "an invocation in a state without a phase starts run 1" {
+@test "an invocation in a state without a phase starts finishing" {
   "$SKILL/mark.sh" "$TMP/state/s1.draft.md" > /dev/null
   run "$SKILL/start.sh"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"starts: run 1"* ]]
+  [[ "$output" == *"starts: finishing"* ]]
 }
 
 @test "an unknown phase is an error that names it" {
@@ -81,7 +81,7 @@ usage_line() {
   run "$SKILL/start.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"restored the phase written and the draft"* ]]
-  [[ "$output" == *"starts: run 2 at step 5"* ]]
+  [[ "$output" == *"starts: persisting at step 5"* ]]
   cmp "$TMP/draft.expected" "$TMP/state/s1.draft.md"
   . "$SKILL/state.sh"
   [ "$(handoff_json_field draft_path "$(cat "$HANDOFF_STATE")")" = "$TMP/state/s1.draft.md" ]
@@ -114,17 +114,17 @@ usage_line() {
   [[ "$output" != *"starts:"* ]]
 }
 
-@test "the phase complete without a marker starts run 1" {
+@test "the phase complete without a marker starts finishing" {
   echo '{"phase":"complete"}' > "$HANDOFF_STATE"
   run "$SKILL/start.sh"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"starts: run 1"* ]]
+  [[ "$output" == *"starts: finishing"* ]]
 }
 
-@test "run 1 sets an earlier cycle's draft aside" {
+@test "finishing sets an earlier cycle's draft aside" {
   echo '{"handoff_path":"/x.md","written_epoch":1}' > "$HANDOFF_STATE"
   run "$SKILL/start.sh"
-  [[ "$output" == *"starts: run 1"* ]]
+  [[ "$output" == *"starts: finishing"* ]]
   [[ "$output" == *"set the earlier draft aside as $TMP/state/s1.draft.previous.md"* ]]
   [ ! -e "$TMP/state/s1.draft.md" ]
   grep -q "write the tickets" "$TMP/state/s1.draft.previous.md"
@@ -138,7 +138,7 @@ usage_line() {
   [ -d "$TMP/fresh/dir" ]
 }
 
-@test "run 1 names the previous handoff by its path and commit in the store (item 10)" {
+@test "finishing names the previous handoff by its path and commit in the store (item 10)" {
   "$SKILL/phase.sh" listed > /dev/null
   sha=$(git -C "$TMP/remote.git" log -1 --format=%h main -- handoffs/sessions/s1/draft.md)
   # The compaction cleared the phase; a resume into a new container
@@ -147,11 +147,11 @@ usage_line() {
   rm -f "$TMP/state/s1.draft.md" "$TMP/state/s1.draft.previous.md"
   run "$SKILL/start.sh"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"starts: run 1"* ]]
+  [[ "$output" == *"starts: finishing"* ]]
   [[ "$output" == *"previous: handoffs/sessions/s1/draft.md at $sha"* ]]
 }
 
-@test "the first run 1 of a session names no previous handoff (item 10)" {
+@test "the first finishing of a session names no previous handoff (item 10)" {
   run "$SKILL/start.sh"
   [[ "$output" == *"previous: none"* ]]
 }
@@ -164,10 +164,10 @@ usage_line() {
   [ "$status" -eq 0 ]
   [[ "$output" != *"the phase  and"* ]]
   [[ "$output" == *"restored the state, with no phase, and the draft from the store"* ]]
-  [[ "$output" == *"starts: run 1"* ]]
+  [[ "$output" == *"starts: finishing"* ]]
 }
 
-@test "a restored run without its draft starts over at run 1 and says why (item 15)" {
+@test "a restored run without its draft starts over at finishing and says why (item 15)" {
   "$SKILL/phase.sh" listed > /dev/null
   git -C "$TMP/store" rm -q handoffs/sessions/s1/draft.md
   git -C "$TMP/store" -c user.name=t -c user.email=t@t commit -q -m "drop the draft"
@@ -176,11 +176,11 @@ usage_line() {
   run "$SKILL/start.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"the store holds the phase listed but no draft"* ]]
-  [[ "$output" == *"starts: run 1"* ]]
+  [[ "$output" == *"starts: finishing"* ]]
   ! grep -q '"phase"' "$HANDOFF_STATE" || false
 }
 
-@test "a restored complete without its draft starts over at run 1 and says why (E6)" {
+@test "a restored complete without its draft starts over at finishing and says why (E6)" {
   "$SKILL/phase.sh" listed > /dev/null
   printf '{"phase":"complete","handoff_path":"handoffs/sessions/s1/draft.md","written_epoch":%s}\n' \
     "$(date +%s)" > "$TMP/store/handoffs/sessions/s1/state.json"
@@ -191,6 +191,6 @@ usage_line() {
   run "$SKILL/start.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"the store holds the phase complete but no draft"* ]]
-  [[ "$output" == *"starts: run 1"* ]]
+  [[ "$output" == *"starts: finishing"* ]]
   ! grep -q '"handoff_path"' "$HANDOFF_STATE" || false
 }

@@ -97,6 +97,6 @@ teardown() { rm -rf "$TMP"; }
   run "$SKILL/guard.sh" <<< '{"session_id":"s1"}'
   [ "$status" -eq 2 ]
   run "$SKILL/start.sh"
-  [[ "$output" == *"starts: run 2"* ]]
+  [[ "$output" == *"starts: persisting"* ]]
   remote_file handoffs/sessions/s1/state.json | grep -q '"phase":"listed"'
 }

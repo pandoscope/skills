@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # The post-compaction verification clears the phase (skills#267), in
 # the local state and in the pushed state, so the next invocation
-# starts run 1.
+# starts finishing.
 
 load store_helper
 
@@ -20,7 +20,7 @@ teardown() { rm -rf "$TMP"; }
   ! grep -q '"handoff_path"' "$HANDOFF_STATE" || false
   ! remote_file handoffs/sessions/s1/state.json | grep -q '"phase"' || false
   run "$SKILL/start.sh"
-  [[ "$output" == *"starts: run 1"* ]]
+  [[ "$output" == *"starts: finishing"* ]]
 }
 
 @test "the cleared state in the store still names the draft by its store path" {
@@ -40,7 +40,7 @@ teardown() { rm -rf "$TMP"; }
   [[ "$output" == *"no handoff marker"* ]]
   ! grep -q '"phase"' "$HANDOFF_STATE" || false
   run "$SKILL/start.sh"
-  [[ "$output" == *"starts: run 1"* ]]
+  [[ "$output" == *"starts: finishing"* ]]
 }
 
 @test "verify prints its context first and waits a bounded time for the push" {
