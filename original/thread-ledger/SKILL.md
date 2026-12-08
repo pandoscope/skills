@@ -489,8 +489,11 @@ each checkout's repository and the commit it stands on, and the state `incomplet
 The driver commits that one file and pushes it on the order's branch `order/<order id>`.
 It then posts one comment on the order's pull request that holds the session's id and link, and nothing else.
 The comment is the one write a worker's session makes to the tracker, and the driver makes it, not the worker.
-A step that already landed for the session, on origin or on the pull request, is not made again,
-so a resume, a compaction or a second start adds no commit and no comment.
+Git decides both steps, and the start spends no API call to decide.
+The start that finds no result file of this session, on origin's order branch or in the clone,
+is the session's first: it makes the commit and posts the comment.
+A resume, a compaction or a second start finds the file, and adds no commit and no comment.
+A comment whose post failed is not posted again; a fetch of the order's branch that fails posts nothing.
 When one step fails, the other still runs and the session goes on.
 The driver's log names the failure, and the hook's output tells the session.
 A session that no order fired pushes nothing and posts nothing.

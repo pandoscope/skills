@@ -12,8 +12,12 @@
 // The comment is the one write a worker's session makes to the tracker,
 // an exception to decision 81, and the driver makes it, not the worker.
 //
-// Each step runs whether the other failed or not, and neither is made twice:
-// a step the session already took, on origin or on the pull request, is skipped.
+// Each step runs whether the other failed or not, and neither is made twice.
+// Git decides both, and the start spends no API call to decide:
+// the start that finds no result file of this session, on origin's order branch or in the clone,
+// is the session's first, makes the result commit and posts the comment.
+// A resume, a compaction or a second start finds the file and posts nothing.
+// A comment whose post failed is not posted again by a later start; the driver's log names the failure.
 // A review session's Stop completes the same file (`completeResult`).
 
 import { spawnSync } from "node:child_process";
@@ -148,21 +152,37 @@ export function completeResult(doc, start) {
   };
 }
 
+/** @typedef {"on origin" | "in the clone" | null} Earlier */
+
+/**
+ * Where an earlier start of this session left the result file, from git alone.
+ * The clone counts its HEAD and its working tree: a start whose commit failed has written the file.
+ * @param {Order} order @param {Identity} identity
+ * @returns {Earlier} null when this start is the session's first
+ * @throws {Error} with git's own message when origin's order branch cannot be fetched
+ */
+function earlierStart(order, identity) {
+  const { waybill, rel, orderBranch } = order;
+  const fetch = git(waybill, "fetch", "-q", "origin", `refs/heads/${orderBranch}`);
+  if (!fetch.ok) throw new Error(`git fetch of ${orderBranch}: ${fetch.err}`);
+  const ours = (/** @type {StartRecord | null} */ record) => record?.session_id === identity.session_id;
+  if (ours(recordOf(git(waybill, "show", `FETCH_HEAD:${rel}`)))) return "on origin";
+  const file = path.join(waybill, rel);
+  const written = fs.existsSync(file) ? recordOf({ ok: true, out: fs.readFileSync(file, "utf8") }) : null;
+  return ours(committedStart(waybill, rel)) || ours(written) ? "in the clone" : null;
+}
+
 /**
  * Writes, commits and pushes the start record on the order's branch, unless origin already holds this session's.
  * A commit of this session that a failed push left in HEAD is pushed, not made again.
- * @param {Order} order @param {Identity} identity
+ * @param {Order} order @param {Identity} identity @param {Earlier} earlier
  * @returns {string} what the step did
- * @throws {Error} with git's own message when the fetch, the commit or the push fails
+ * @throws {Error} with git's own message when the commit or the push fails
  */
-function pushStart(order, identity) {
+function pushStart(order, identity, earlier) {
   const { waybill, rel, orderBranch } = order;
   const ref = `refs/heads/${orderBranch}`;
-  const fetch = git(waybill, "fetch", "-q", "origin", ref);
-  if (!fetch.ok) throw new Error(`git fetch of ${orderBranch}: ${fetch.err}`);
-  if (recordOf(git(waybill, "show", `FETCH_HEAD:${rel}`))?.session_id === identity.session_id) {
-    return "already on origin";
-  }
+  if (earlier === "on origin") return "already on origin";
   if (committedStart(waybill, rel)?.session_id !== identity.session_id) {
     const file = path.join(waybill, rel);
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -210,23 +230,16 @@ function pullRequestOf(env) {
 }
 
 /**
- * Posts the session's id and link on the order's pull request, unless a comment there already holds the link.
- * A read that fails posts nothing: a second comment is the failure the read prevents.
- * @param {{ repo: string, n: string }} pr @param {Identity} identity
+ * Posts the session's id and link on the order's pull request, when this start is the session's first.
+ * The one API call is the post: git decided whether to make it.
+ * @param {Record<string, string | undefined>} env @param {Identity} identity @param {Earlier} earlier
  * @returns {string} what the step did
- * @throws {Error} with gh's message when the read or the post fails, or the read is not a list
+ * @throws {Error} with gh's message when the post fails, or when the trigger names no pull request
  */
-function postComment(pr, identity) {
-  const where = `repos/${pr.repo}/issues/${pr.n}/comments`;
-  for (let page = 1; ; page += 1) {
-    const list = JSON.parse(gh("api", `${where}?per_page=100&page=${page}`));
-    if (!Array.isArray(list)) throw new Error(`gh api ${where}: not a list of comments`);
-    if (list.some((c) => typeof c?.body === "string" && c.body.includes(identity.session_url))) {
-      return "already posted";
-    }
-    if (list.length < 100) break;
-  }
-  gh("api", "-X", "POST", where, "-f", `body=${identity.session_id}\n${identity.session_url}`);
+function postComment(env, identity, earlier) {
+  if (earlier) return `not posted again: an earlier start of this session left the result ${earlier}`;
+  const pr = pullRequestOf(env);
+  gh("api", "-X", "POST", `repos/${pr.repo}/issues/${pr.n}/comments`, "-f", `body=${identity.session_id}\n${identity.session_url}`);
   return "posted";
 }
 
@@ -259,10 +272,24 @@ export function startSession(env, log) {
   }
   const found = order;
   const id = identity;
+  // A fetch that fails decides nothing: neither step can tell whether an earlier start took it,
+  // and a second comment is the failure the decision prevents.
+  /** @type {Earlier} */
+  let earlier = null;
+  let unknown = "";
+  try {
+    earlier = earlierStart(found, id);
+  } catch (err) {
+    unknown = messageOf(err);
+  }
+  const decided = () => {
+    if (unknown) throw new Error(unknown);
+    return earlier;
+  };
   /** @type {[string, string, () => string][]} */
   const steps = [
-    ["result", `the result file ${found.rel} was not pushed on ${found.orderBranch} of the waybill`, () => pushStart(found, id)],
-    ["comment", "the comment with the session's id was not posted on the order's pull request", () => postComment(pullRequestOf(env), id)],
+    ["result", `the result file ${found.rel} was not pushed on ${found.orderBranch} of the waybill`, () => pushStart(found, id, decided())],
+    ["comment", "the comment with the session's id was not posted on the order's pull request", () => postComment(env, id, decided())],
   ];
   const lines = [];
   for (const [step, unmet, act] of steps) {

@@ -121,6 +121,19 @@ describe("session start", () => {
     }
   });
 
+  // The decision to post comes from git, not from a read of the comments (review-principal-sk320-1, finding 1).
+  it("spends one API call, the post, on the first start, and none on a resume, a compaction or a second start", () => {
+    const s = stage(IMPLEMENTER_ID, IMPLEMENTER_ORDER);
+    assert.equal(fire(s, START).code, 0);
+    const calls = ghCalls(s);
+    assert.equal(calls.length, 1, JSON.stringify(calls));
+    assert.ok(calls[0].includes("POST"), JSON.stringify(calls));
+    for (const source of ["resume", "compact", "startup"]) {
+      assert.equal(fire(s, { hook_event_name: "SessionStart", source }).code, 0, source);
+    }
+    assert.equal(ghCalls(s).length, 1, JSON.stringify(ghCalls(s)));
+  });
+
   it("makes no second commit and no second comment on a resume, a compaction or a second start", () => {
     const s = stage(IMPLEMENTER_ID, IMPLEMENTER_ORDER);
     assert.equal(fire(s, START).code, 0);
@@ -144,6 +157,7 @@ describe("session start", () => {
     assert.equal(again.code, 0, again.out);
     assert.equal(tip(o.waybill, first.ref), after);
     assert.equal(comments(fresh).length, 1);
+    assert.deepEqual(ghCalls(fresh), []);
   });
 
   it("pushes nothing and posts nothing in a session that no order fired", () => {
@@ -187,12 +201,12 @@ describe("session start", () => {
     sh(s.waybill, "git", "fetch", "-q", "origin");
     assert.equal(sh(s.waybill, "git", "rev-list", "--count", `${before}..${after}`), "1");
     assert.equal(comments(s).length, 1);
+    assert.equal(ghCalls(s).length, 1, JSON.stringify(ghCalls(s)));
   });
 
   /** @type {[string, Record<string, string>][]} */
   const unposted = [
     ["the post is refused", { FAKE_GH_FAIL: "post" }],
-    ["the comments cannot be read", { FAKE_GH_FAIL: "read" }],
     ["the trigger names no pull request", { CCR_TRIGGER_PR_NUMBER: "" }],
   ];
   for (const [what, env] of unposted) {
@@ -210,6 +224,18 @@ describe("session start", () => {
       assert.equal(failed.length, 1);
     });
   }
+
+  it("posts nothing when origin's order branch cannot be read, and names why in the driver's log", () => {
+    const s = stage(IMPLEMENTER_ID, IMPLEMENTER_ORDER);
+    sh(s.waybill, "git", "remote", "set-url", "origin", path.join(s.origins.root, "gone.git"));
+    const start = fire(s, START);
+    assert.equal(start.code, 1);
+    assert.match(start.out, /comment.*not posted.*fetch/);
+    assert.deepEqual(ghCalls(s), []);
+    const failed = driverLog(s).filter((r) => r.event === "start" && r.step === "comment");
+    assert.equal(failed.length, 1);
+    assert.match(failed[0].failure, /fetch/);
+  });
 
   it("pushes nothing and posts nothing when the harness names no session, and says which variable is missing", () => {
     const s = stage(IMPLEMENTER_ID, IMPLEMENTER_ORDER);
