@@ -8,5 +8,9 @@
 #
 # Exits as handoff-persisting/verify.sh exits; 1, naming the path, when
 # that file is missing.
-echo "handing-off/verify.sh: not implemented" >&2
-exit 1
+target="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../handoff-persisting/verify.sh"
+if [ ! -x "$target" ]; then
+    echo "handing-off/verify.sh: no executable $target to pass the call on to" >&2
+    exit 1
+fi
+exec "$target" "$@"

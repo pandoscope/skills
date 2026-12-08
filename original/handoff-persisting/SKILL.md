@@ -1,72 +1,64 @@
 ---
 name: handoff-persisting
 description: >
-  Prepare a session for compaction: list the work that needs the current
-  context, then write, publish and mark the handoff and propose /compact.
-  Use before a manual /compact, when a reminder or hook warns that
-  compaction is near, or when asked to wrap up or hand off session
-  context.
+  Complete a session's handoff before compaction: confirm that the
+  finish-first list of handoff-finishing is settled, then write,
+  publish and mark the handoff and propose /compact. Use once the
+  finish-first work is done, at the latest when the context reaches
+  340,000 tokens, before a manual /compact, or when a reminder or hook
+  warns that compaction is near.
 ---
 
-# Handing Off
+# Handoff Persisting
 
 The handoff records what is open, why, and what continues.
 The skill does not use the platform's task list: the finish-first list in the draft is the one record.
-It takes two runs.
-Run 1 finds the work that needs the current context, proposes it and stops.
+Two skills make the handoff.
+[handoff-finishing](../handoff-finishing/SKILL.md) finds the work that needs the current context, proposes it and stops.
 You and the principal do that work.
-Run 2 confirms from the draft that the work is settled, then completes the handoff.
+This skill confirms from the draft that the work is settled, then completes the handoff.
+It owns the state file, the draft, the compaction guard and the completion check; handoff-finishing calls its scripts.
+
+## When
+
+Start once the work on the finish-first list is done.
+At the latest, start when the context reaches 340,000 tokens, also when finishing is not done.
+The unfinished items then go into the handoff as open (step 3).
 
 ## Start
 
 The scripts this skill names, such as `./start.sh`, are in the skill's directory, which the Skill tool prints as its base directory; run them from there.
 Run `./start.sh` on every invocation.
 It prints `starts:` with the section to follow, and `draft:` with the path to write the handoff draft to, the handoff file before you publish it.
-start.sh creates the directory, not the file: run 1 writes the file.
+start.sh creates the directory, not the file: finishing writes the file.
 When the session has no local state, it restores the pushed state first and says so.
 When it exits 3, the store did not answer: report its line and end the turn.
 When it warns that it took the newest transcript, check that the transcript it names holds this session's latest messages.
 If it is another session's, set `HANDOFF_TRANSCRIPT` to this session's transcript and rerun start.sh: every later script finds the session the same way.
-Run 1 starts a new draft, and start.sh prints `previous:` with the previous handoff's path and commit in the store, or `none`.
+Finishing starts a new draft, and start.sh prints `previous:` with the previous handoff's path and commit in the store, or `none`.
 The new handoff links that as the previous handoff.
 
-- `run 1`: follow Run 1.
-- `run 2`: follow Run 2 from step 1.
-- `run 2 at step 5`: follow Run 2 from step 5.
-- `the /compact proposal again`: repeat Run 2 step 10.
+- `finishing`: handoff-finishing has not run in this cycle. Answer its two questions (step 1), write the answers into the draft as the finish-first list (format below), run `./phase.sh listed`, then follow the steps below from step 2 without ending the turn.
+- `persisting`: follow the steps below from step 1.
+- `persisting at step 5`: follow the steps below from step 5.
+- `the /compact proposal again`: repeat step 10.
 
-## Run 1
+## Steps
 
-1. Answer two questions about the session.
-   Which work must be finished while the current context is still available?
-   Which information exists only in the current context, and where should it be persisted?
-2. Run `./ledger.sh view --session-url <this session's URL>`.
-   It prints this session's open threads from the thread ledger, or one line saying the run skips its ledger step.
-   Relay that line.
-   Add the view's open threads to your answers from step 1.
-3. Write the answers into the draft as the finish-first list (format below).
-   List only work that needs the current context.
-   Work the next context can do goes into the open-state table in run 2.
-4. Run `./phase.sh listed`.
-   It records the phase, drops the marker of any earlier cycle, and pushes the draft and the state.
-   Relay its line when no store took them.
-5. Report the list as proposals.
-   Ask the principal which principal items are done, and whether they have open items the list lacks.
-   Say that run 2 starts with a new invocation of this skill.
-   End the turn: no marker, no `/compact` proposal.
-
-## Run 2
-
-Run 2 starts with a new invocation of this skill, never from memory of its text: steps that no script checks rely on reading it again.
+Every run of this skill starts with a new invocation of this skill, never from memory of its text: steps that no script checks rely on reading it again.
 Whenever `phase.sh` or `check.sh` says that no store took a push, relay that line: a resume into a new container loses what was not pushed.
 
-1. Ask yourself the two questions of run 1 again, for the stretch since run 1.
+1. Ask yourself the two questions of handoff-finishing again, for the stretch since it ran.
+   Which work must be finished while the current context is still available?
+   Which information exists only in the current context, and where should it be persisted?
    Add the new items to the list, together with the items the principal named.
    Tick a principal item only when the principal says it is done.
 2. Run `./list.sh <draft>`.
    It decides whether the list is settled.
    Your own statement that the work is done does not count.
-3. When the list is not settled, run `./phase.sh listed`, report the open items and end the turn.
+3. When the list is not settled, the unfinished items go into the handoff as open.
+   Tick each with `(postponed until: <trigger>)`, the trigger that brings it back, and give it a row in the open-state table.
+   Tell the principal which items went in as open, and run `./list.sh <draft>` again.
 4. When the list is settled, collect the open state and write it into the draft (open state, below).
    Run `./ledger.sh events --session-url <this session's URL> <draft>`, then `./phase.sh written`.
    phase.sh refuses the phase while the draft has no open-state table.
@@ -101,7 +93,7 @@ Whenever `phase.sh` or `check.sh` says that no store took a push, relay that lin
 
 An item that turns up once the phase is `complete` reopens the run.
 Put it on the finish-first list and run `./phase.sh listed`.
-The phase returns to `listed`, the marker stops counting, and Run 2 from step 1 completes the handoff again.
+The phase returns to `listed`, the marker stops counting, and this skill from step 1 completes the handoff again.
 
 ## Writes that wait
 
@@ -130,7 +122,7 @@ An item from a ledger thread carries the thread's slug as `(thread: <slug>)`.
 - [ ] principal: confirm the edit to the body of ticket 12
 ```
 
-The published handoff keeps the list as the record of the two runs.
+The published handoff keeps the list as the record of both skills' runs.
 
 ## Open state
 
@@ -160,6 +152,7 @@ Relay the printed entries to the principal.
 Everywhere else `check.sh` installs them.
 Where `settings.json` registers the reinset dispatcher `reinset-hook.sh` for an event, `check.sh` looks for the hook in the hooks file that `REINSET_HOOKS` names, under that event.
 A missing entry belongs in that file, and `check.sh` names it with the file.
+A session that registered the hooks at the paths they had before this skill and handoff-finishing split keeps compacting through them: `legacy.sh` names those paths, and `check.sh` counts them while their directory exists.
 
 The per-session state holds the phase, the draft's path and the marker.
 `state.sh` documents how each script finds its session.

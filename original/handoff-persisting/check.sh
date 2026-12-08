@@ -15,6 +15,8 @@ skill_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$skill_dir/store.sh"
 # shellcheck source=original/handoff-persisting/composed.sh
 . "$skill_dir/composed.sh"
+# shellcheck source=original/handoff-persisting/legacy.sh
+. "$skill_dir/legacy.sh"
 # With HANDOFF_STATE set, the marker needs no session, and the lookup
 # would only print its newest-transcript warning.
 session=""
@@ -43,8 +45,13 @@ verify_entry="{\"matcher\": \"compact\", \"hooks\": [{\"type\": \"command\", \"c
 guard_entry="{\"hooks\": [{\"type\": \"command\", \"command\": \"$skill_dir/guard.sh\"}]}"
 need_verify=1; need_guard=1
 if [ -f "$settings" ]; then
-    grep -q 'handoff-persisting/verify\.sh' "$settings" && need_verify=0
-    grep -q 'handoff-persisting/guard\.sh' "$settings" && need_guard=0
+    # The old paths count while their directory exists (legacy.sh).
+    while read -r name; do
+        if grep -qF "$name" "$settings"; then need_verify=0; fi
+    done < <(handoff_hook_names "$skill_dir" verify.sh)
+    while read -r name; do
+        if grep -qF "$name" "$settings"; then need_guard=0; fi
+    done < <(handoff_hook_names "$skill_dir" guard.sh)
 fi
 
 # --- Registration through the reinset dispatcher (skills#302): a
@@ -124,7 +131,7 @@ age=$(( $(date +%s) - marked ))
     "$handoff changed after the marker was written, so the marker does not cover it" \
     "rerun ./mark.sh <handoff-file> [url], then this check"
 
-# --- Run 2's criteria (skills#267): the list check decides, never the
+# --- Persisting's criteria (skills#267): the list check decides, never the
 # model's word that the work is done.
 if ! list_report=$("$skill_dir/list.sh" "$handoff"); then
     printf '%s\n' "$list_report"

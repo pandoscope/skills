@@ -12,6 +12,8 @@
 # directory handing-off/ beside <skill dir> holds an executable
 # <script>. Returns 0.
 handoff_hook_names() {
-    echo "handoff_hook_names: not implemented" >&2
-    return 1
+    echo "handoff-persisting/$2"
+    if [ -x "$1/../handing-off/$2" ]; then
+        echo "handing-off/$2"
+    fi
 }

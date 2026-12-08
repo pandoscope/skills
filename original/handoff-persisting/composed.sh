@@ -28,12 +28,19 @@ handoff_composed_unusable() {
     fi
 }
 
-# handoff_composed_lists <hooks file> <event> <script>: returns 0 when
-# the hooks file lists handoff-persisting's <script> under <event>, 1 otherwise.
+# handoff_composed_lists <hooks file> <event> <script> <skill dir>:
+# returns 0 when the hooks file lists <script> under <event> by one of
+# its names (handoff_hook_names in legacy.sh), 1 otherwise.
 handoff_composed_lists() {
-    jq -e --arg e "$2" --arg n "handoff-persisting/$3" \
-        '.[$e] // [] | any(.[]; (.command // "") | endswith($n))' \
-        "$1" >/dev/null
+    local name
+    while read -r name; do
+        if jq -e --arg e "$2" --arg n "$name" \
+               '.[$e] // [] | any(.[]; (.command // "") | endswith($n))' \
+               "$1" >/dev/null; then
+            return 0
+        fi
+    done < <(handoff_hook_names "$4" "$3")
+    return 1
 }
 
 # handoff_composed_registration <settings> <hooks file> <skill dir>
@@ -67,14 +74,14 @@ handoff_composed_registration() {
         return 1
     fi
     if [ "$dispatch_verify" = 1 ]; then
-        if handoff_composed_lists "$hooks" SessionStart verify.sh; then
+        if handoff_composed_lists "$hooks" SessionStart verify.sh "$skill"; then
             found="verify"
         else
             missing="SessionStart += $verify_entry"
         fi
     fi
     if [ "$dispatch_guard" = 1 ]; then
-        if handoff_composed_lists "$hooks" PreCompact guard.sh; then
+        if handoff_composed_lists "$hooks" PreCompact guard.sh "$skill"; then
             found="${found:+$found }guard"
         else
             missing="${missing:+$missing ; }PreCompact += $guard_entry"

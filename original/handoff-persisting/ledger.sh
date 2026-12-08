@@ -6,13 +6,13 @@
 # store.
 #
 # Usage: ledger.sh view [--session-url <url>]
-#          Run 1: prints this session's open threads, one line each,
+#          handoff-finishing: prints this session's open threads, one line each,
 #          "- <slug>: <state> — <title> (<ticket>)"; they join the
 #          candidates for the finish-first list. A thread is the
 #          session's when one of its events is anchored in it, and open
 #          unless completed or dropped.
 #        ledger.sh events [--session-url <url>] <draft>
-#          Run 2: writes one ledger event per ticked finish-first item
+#          handoff-persisting: writes one ledger event per ticked finish-first item
 #          that carries a thread slug, "(thread: <slug>)": dropped with
 #          the reason for a dropped item, parked with the trigger for a
 #          postponed one. A done item writes no event: a handoff does
@@ -138,7 +138,7 @@ if [ -n "$unexplained" ]; then
     exit 1
 fi
 
-# The state each thread is in now. A second pass of run 2 writes no
+# The state each thread is in now. A second pass of persisting writes no
 # event the ledger already holds: dropped -> dropped is illegal.
 states=$(node "$here/ledger-read.mjs" rows "$state_file" || true)
 

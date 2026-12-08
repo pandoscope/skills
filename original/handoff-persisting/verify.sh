@@ -79,7 +79,7 @@ if [ -n "$state" ] && [ ! -f "$state" ] && [ -n "$session" ]; then
 fi
 # Every compaction ends the handoff runs before it (skills#267): the
 # phase is cleared here, with or without a marker, so the next
-# invocation starts run 1. The cleared state is pushed last, after the
+# invocation starts finishing. The cleared state is pushed last, after the
 # context is printed, and only for a bounded time.
 phase=""
 marker=""

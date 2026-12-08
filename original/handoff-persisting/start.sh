@@ -4,21 +4,22 @@
 # Usage: start.sh
 # Env:   HANDOFF_STATE, HANDOFF_TRANSCRIPT as for mark.sh (state.sh)
 #
-# Prints "starts: <what>" and "draft: <path>", and for run 1
+# Prints "starts: <what>" and "draft: <path>", and for finishing
 # "previous: <path in the store> at <commit>" or "previous: none"; exits
 # 0. Without a
 # local state it first restores the pushed state (store.sh) and says
-# so. The phase in the session's state decides <what>:
-#   (no phase)  run 1
-#   listed      run 2
-#   written     run 2 at step 5
+# so. The phase in the session's state decides <what>, the skill and
+# the step a run starts at:
+#   (no phase)  finishing
+#   listed      persisting
+#   written     persisting at step 5
 #   complete    the /compact proposal again, while a marker exists and
-#               is fresh (marker.sh); run 1 otherwise
+#               is fresh (marker.sh); finishing otherwise
 # A new item after complete reopens the run: phase.sh listed returns
 # the phase to listed and drops the marker, so the next invocation
-# starts run 2.
-# Run 1 sets an earlier draft at the path aside, as <draft>.previous.md,
-# a local working copy only.
+# starts persisting.
+# Finishing sets an earlier draft at the path aside, as
+# <draft>.previous.md, a local working copy only.
 # Exits 1 when no session is found or the phase is unknown; 3 when a
 # store is configured but does not answer, so the restore cannot tell
 # whether it holds a run.
@@ -41,7 +42,7 @@ draft=$(handoff_draft_path "$session")
 mkdir -p "$(dirname "$draft")"
 
 # A resume into a new container leaves no local state; the pushed state
-# under the session id stands in for it. With none, run 1 starts.
+# under the session id stands in for it. With none, finishing starts.
 if [ ! -f "$state" ]; then
     pull_status=0
     reason=$(handoff_store_pull "$session" "$state" "$draft" 2>&1) || pull_status=$?
@@ -58,13 +59,13 @@ if [ ! -f "$state" ]; then
                handoff_state_set "$state" phase "" handoff_path "" published_url "" \
                    written_at "" written_epoch "" context_tokens ""
                echo "the store holds the phase $phase but no draft, so" \
-                    "the run cannot go on; run 1 starts over"
+                    "the run cannot go on; finishing starts over"
            else
                echo "restored the $restored from the store; it holds no draft"
            fi ;;
-        3) # Run 1 here would push over the interrupted run's draft.
+        3) # Finishing here would push over the interrupted run's draft.
            echo "start.sh: the store did not answer ($reason); stopping, so" \
-                "that run 1 does not overwrite a run the store may hold." \
+                "that finishing does not overwrite a run the store may hold." \
                 "Retry once the store answers."
            exit 3 ;;
     esac
@@ -73,22 +74,22 @@ fi
 phase=""
 [ -f "$state" ] && phase=$(handoff_json_field phase "$(cat "$state")")
 case "$phase" in
-    "") starts="run 1" ;;
-    listed) starts="run 2" ;;
-    written) starts="run 2 at step 5" ;;
+    "") starts="finishing" ;;
+    listed) starts="persisting" ;;
+    written) starts="persisting at step 5" ;;
     complete)
         if handoff_has_marker "$state" && handoff_marker_staleness "$state" \
                "$(handoff_transcript_of_session "$session")" > /dev/null; then
             starts="the /compact proposal again"
         else
-            starts="run 1"
+            starts="finishing"
         fi ;;
     *) echo "start.sh: unknown phase $phase in $state" >&2
        exit 1 ;;
 esac
-# Run 1 starts a new draft: an earlier cycle's ticked list and Persisted
-# list would otherwise pass this cycle's checks.
-if [ "$starts" = "run 1" ] && [ -f "$draft" ]; then
+# Finishing starts a new draft: an earlier cycle's ticked list and
+# Persisted list would otherwise pass this cycle's checks.
+if [ "$starts" = finishing ] && [ -f "$draft" ]; then
     mv -f "$draft" "${draft%.md}.previous.md"
     echo "set the earlier draft aside as ${draft%.md}.previous.md"
 fi
@@ -98,7 +99,7 @@ echo "draft: $draft"
 # session, named by path and commit: the path alone is overwritten by
 # this run, and a local copy is lost on a resume (review of skills#274,
 # item 10).
-if [ "$starts" = "run 1" ]; then
+if [ "$starts" = finishing ]; then
     root=${HANDOFF_STORE:-}
     [ -n "$root" ] || [ ! -f "$state" ] || root=$(handoff_json_field store_root "$(cat "$state")")
     [ -n "$root" ] || root=$(handoff_store_root 2>/dev/null || true)
