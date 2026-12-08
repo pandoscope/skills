@@ -153,6 +153,8 @@ Without a local state, after a resume into a new container, it restores the stat
 A marker older than a compaction in the transcript is stale, so every compaction after the first needs a new handoff.
 Only the principal sets `PRECOMPACT_GUARD=off`.
 When the guard blocks, rerun the handoff.
+The session-memory store is off when `SESSION_MEMORY_URL` names it, `HANDOFF_STORE` is unset and the session has no clone of it (pandoscope/meta#209).
+Then the guard lets every compaction run, and the guard and `verify.sh` each say once that the store is off.
 Where a manager owns `settings.json` (a `managedBy` marker), its template must carry both entries, and `check.sh` prints them.
 Relay the printed entries to the principal.
 Everywhere else `check.sh` installs them.

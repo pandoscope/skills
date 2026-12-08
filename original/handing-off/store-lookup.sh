@@ -19,25 +19,13 @@
 # session-memory store; this copy lets handing-off find it without the
 # ledger. A change to either side changes both.
 handoff_store_root() {
-    local named="" session_root="" repo_name origin
+    local named origin
     if [ -n "${HANDOFF_STORE:-}" ]; then
         [ -d "$HANDOFF_STORE/.git" ] && printf '%s\n' "$HANDOFF_STORE"
         return 0
     fi
     [ -n "${SESSION_MEMORY_URL:-}" ] || return 0
-    repo_name=$(basename "${SESSION_MEMORY_URL%/}" .git)
-    if [ -n "${SESSION_MEMORY_ROOT:-}" ]; then
-        named=$SESSION_MEMORY_ROOT
-    else
-        if [ -f "$HOME/.claude/session.env" ]; then
-            session_root=$(sed -n 's/^SESSION_ROOT=//p' "$HOME/.claude/session.env" | tail -1)
-        fi
-        if [ -n "$session_root" ] && [ -d "$session_root/$repo_name/.git" ]; then
-            named="$session_root/$repo_name"
-        else
-            named=/workspace/session-memory
-        fi
-    fi
+    named=$(handoff_session_memory_place)
     if [ ! -d "$named/.git" ]; then
         echo "handing-off: no session-memory clone at $named" >&2
         return 0
@@ -50,6 +38,54 @@ handoff_store_root() {
         return 0
     fi
     printf '%s\n' "$named"
+}
+
+# Print the directory where handoff_store_root looks for the
+# session-memory store's clone: SESSION_MEMORY_ROOT when set; else the
+# harness's clone (SESSION_ROOT in ~/.claude/session.env joined with
+# the name of the repository that SESSION_MEMORY_URL names) when it
+# exists; else /workspace/session-memory.
+handoff_session_memory_place() {
+    local session_root="" repo_name
+    if [ -n "${SESSION_MEMORY_ROOT:-}" ]; then
+        printf '%s\n' "$SESSION_MEMORY_ROOT"
+        return 0
+    fi
+    repo_name=$(basename "${SESSION_MEMORY_URL%/}" .git)
+    if [ -f "$HOME/.claude/session.env" ]; then
+        session_root=$(sed -n 's/^SESSION_ROOT=//p' "$HOME/.claude/session.env" | tail -1)
+    fi
+    if [ -n "$session_root" ] && [ -d "$session_root/$repo_name/.git" ]; then
+        printf '%s\n' "$session_root/$repo_name"
+    else
+        printf '%s\n' /workspace/session-memory
+    fi
+}
+
+# Tell whether the session-memory store is off (meta#209): the session
+# names the store in SESSION_MEMORY_URL, names no place of its own in
+# HANDOFF_STORE, and has no clone of the store where
+# handoff_store_root looks. A role that can work without the store
+# runs without the handoff then, and the hooks let compaction run.
+# Returns 0 when the store is off; 1 otherwise. Prints nothing.
+handoff_store_off() {
+    [ -z "${HANDOFF_STORE:-}" ] || return 1
+    [ -n "${SESSION_MEMORY_URL:-}" ] || return 1
+    [ ! -d "$(handoff_session_memory_place)/.git" ]
+}
+
+# Print, once per home directory and hook, that the session-memory
+# store is off and what the hook does without it. The line names the
+# place looked at, never the store URL: that is a secret.
+#   $1  the hook's name, which keeps its own record of having said it
+#   $2  what the hook does without the store
+handoff_say_store_off_once() {
+    local said="$HOME/.claude/handoff-state/store-off.$1"
+    [ ! -e "$said" ] || return 0
+    mkdir -p "$(dirname "$said")"
+    : > "$said"
+    echo "handing-off: the session-memory store is off: this session has" \
+         "no clone of it at $(handoff_session_memory_place). $2"
 }
 
 # Print the owner/name tail of a repository URL or path, lower-cased,
