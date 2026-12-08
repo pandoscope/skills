@@ -393,6 +393,12 @@ describe("documentation", () => {
     assert.doesNotMatch(skill, /until the push has landed/);
     assert.match(skill, /push fails again[^.]*released INCOMPLETE/);
   });
+  it("SKILL.md names the cloud ticket read and the push of a valid result whose check failed (skills#328)", () => {
+    const skill = fs.readFileSync(path.join(repo, "original/thread-ledger/SKILL.md"), "utf8");
+    assert.ok(skill.includes("`gh api repos/<owner>/<repo>/issues/<n>`"), "names the REST read");
+    assert.ok(!skill.includes("`gh issue view <n> --repo <owner>/<repo>`"), "drops the read a cloud session refuses");
+    assert.ok(skill.includes("`failed_checks`"), "names the mark");
+  });
   it("every pass file sends the reviewer's output to the result file in the clone of the waybill", () => {
     for (const pass of ["spec-fidelity", "prose"]) {
       const text = fs.readFileSync(path.join(repo, `original/thread-ledger/review/${pass}.md`), "utf8");

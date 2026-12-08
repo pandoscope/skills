@@ -524,11 +524,19 @@ The result holds the order's id and the findings, beside the fields that the ses
 Its top level admits fields that the contract does not name yet, so the result can grow.
 
 On `Stop`, the driver refuses to end the session until the session has read every ticket the order names,
-with the issue read tool or with `gh issue view <n> --repo <owner>/<repo>`.
+with the issue read tool or with `gh api repos/<owner>/<repo>/issues/<n>`.
+A cloud session refuses `gh issue view`, which goes through GraphQL (skills#328).
 It then refuses until the result file validates against the contract.
 Once the file validates, the driver completes it:
 it puts back the session start's fields, which win over the reviewer's, and sets the state `complete`.
 The driver commits that one file and pushes it on the order's branch `order/<order id>` of the waybill.
+It pushes a valid result even while a ticket counts as unread,
+so that the result does not stay in the session's container and get lost with it (skills#328).
+Such a result records each check that failed in `failed_checks`, its name and its evidence,
+and the Stop still refuses once, asking the reviewer to read the tickets
+or to name the failed check in its last reply.
+A read on the next Stop pushes the result again, without `failed_checks`.
+A result that does not validate is never pushed.
 A Stop whose push did not land is refused, with a reason that names the waybill and the branch.
 When the push fails again on the Stop that follows, the loop guard releases the session:
 the driver writes that the review is released INCOMPLETE, and the order's branch holds no result.

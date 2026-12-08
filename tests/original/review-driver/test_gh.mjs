@@ -325,6 +325,6 @@ describe("the Stop check", () => {
     fs.writeFileSync(s.order, `${ORDER}  - pandoscope/waybill#1\n`);
     const stop = fire(s, { hook_event_name: "Stop" });
     assert.equal(stop.code, 2);
-    assert.ok(stop.err.includes("gh issue view 1 --repo pandoscope/waybill"), stop.err);
+    assert.ok(stop.err.includes("gh api repos/pandoscope/waybill/issues/1"), stop.err);
   });
 });
