@@ -30,7 +30,7 @@ state=$(handoff_marker_to_read "$session")
 settings=${CLAUDE_SETTINGS:-$HOME/.claude/settings.json}
 
 fail() {
-    printf '\n⚠️  **HANDING-OFF: %s**  ⚠️\n\n    %s\n    %s\n\n' "$1" "$2" "$3"
+    printf '\n⚠️  **HANDOFF-PERSISTING: %s**  ⚠️\n\n    %s\n    %s\n\n' "$1" "$2" "$3"
     exit 1
 }
 
