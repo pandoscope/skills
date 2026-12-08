@@ -87,6 +87,10 @@ function subjectRepository(text, file) {
  * @throws {Error} with git's own message when the worktree cannot be added
  */
 function checkoutOf(root, waybill, orderId, subjectName) {
+  // DECISION:SCOPE — skills#321 asks that the driver push the result on the order's branch,
+  // and leaves open where the result lies while the clone of the waybill stands on the reviewed head.
+  // A worktree keeps the reviewed tree clean and the start's and Stop's git steps unchanged.
+  // Only an order whose subject lies in the waybill gets one, so every other order keeps its result path.
   if (path.join(root, subjectName) !== waybill) return waybill;
   const dir = path.join(root, ORDER_CHECKOUT);
   if (fs.existsSync(path.join(dir, ".git"))) return dir;
