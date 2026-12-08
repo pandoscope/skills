@@ -68,6 +68,22 @@ describe("a valid result whose ticket read is not counted", () => {
     assert.equal(pushedResult(s).failed_checks[0].check, "tickets-read");
   });
 
+  it("asks for the failed check in the last reply once, even when the unread ticket was named before the result existed", () => {
+    const s = unreadTicket();
+    const first = fire(s, { hook_event_name: "Stop" });
+    assert.equal(first.code, 2);
+    assert.match(first.err, /not complete until every ticket the order names was read/);
+    writeResult(s, resultFor(s));
+    const stop = fire(s, { hook_event_name: "Stop", stop_hook_active: true });
+    assert.equal(stop.code, 2, "the reviewer hears that the result is pushed marked");
+    assert.ok(stop.err.includes(`pushed on ${s.ref}`), stop.err);
+    assert.match(stop.err, /name tickets-read in your last reply/);
+    assert.equal(pushedResult(s).failed_checks[0].check, "tickets-read");
+    const again = fire(s, { hook_event_name: "Stop", stop_hook_active: true });
+    assert.equal(again.code, 0);
+    assert.match(again.err, /released INCOMPLETE — tickets-read/);
+  });
+
   it("loses its mark once the reviewer reads the ticket and stops again", () => {
     const s = unreadTicket();
     writeResult(s, resultFor(s));

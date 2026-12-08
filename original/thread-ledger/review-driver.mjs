@@ -85,7 +85,13 @@ const MAX_BLOCKS = 3;
  * @property {string | null} orderFile  the waybill order, when one fired the session
  * @property {Record<string, string | undefined>} env  the hook's environment
  */
-/** @typedef {{ check: string, detail: string, reason: string }} Failure */
+/**
+ * @typedef {object} Failure
+ * @property {string} check
+ * @property {string} detail
+ * @property {string} reason
+ * @property {string} [heardAs]  the name the loop guard records the reason under, when not `check`
+ */
 /** @typedef {{ input: number, output: number, cacheRead: number, cacheCreation: number, messages: number }} Usage */
 
 /** @param {string} name */
@@ -270,8 +276,11 @@ export function stopVerdict(run, ctx) {
   fs.writeFileSync(ctx.traceFile, `${JSON.stringify(traceOf(ctx.transcriptText), null, 1)}\n`);
   const published = publish(run);
   if (published || !unread) return published;
+  // The marked result's reason is a message of its own: a tickets-read block heard before the result existed
+  // did not ask for the check in the last reply, so it must not release this one (skills#328).
   return {
     ...unread,
+    heardAs: `${unread.check}, result pushed marked`,
     reason: [
       unread.reason,
       `The result is pushed on ${run.orderBranch} of the waybill, marked in failed_checks with ${unread.check}.`,
@@ -419,7 +428,8 @@ export function run(input) {
     return 0;
   }
   const guarded = input.stop_hook_active === true;
-  const heard = mine.delivered.includes(failed.check);
+  const key = failed.heardAs ?? failed.check;
+  const heard = mine.delivered.includes(key);
   if (guarded && (heard || mine.blocks >= MAX_BLOCKS)) {
     appendLog(ctx.logFile, { event: "stop", session: ctx.session, verdict: "released", check: failed.check, detail: failed.detail });
     process.stderr.write(
@@ -428,7 +438,7 @@ export function run(input) {
     return 0;
   }
   mine.blocks += 1;
-  mine.delivered.push(failed.check);
+  mine.delivered.push(key);
   state[ctx.session] = mine;
   fs.mkdirSync(path.dirname(ctx.stateFile), { recursive: true });
   fs.writeFileSync(ctx.stateFile, JSON.stringify(state, null, 1));
