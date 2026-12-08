@@ -56,7 +56,9 @@ Whenever `phase.sh` or `check.sh` says that no store took a push, relay that lin
 2. Run `./list.sh <draft>`.
    It decides whether the list is settled.
    Your own statement that the work is done does not count.
-3. When the list is not settled, the unfinished items go into the handoff as open.
+3. When the list is not settled, the context size decides.
+   Before the context reaches 340,000 tokens, run `./phase.sh listed`, tell the principal which items are unfinished and end the turn: publish nothing, write no marker, propose no `/compact`.
+   Once the context reaches 340,000 tokens, the unfinished items go into the handoff as open.
    Tick each with `(postponed until: <trigger>)`, the trigger that brings it back, and give it a row in the open-state table.
    Tell the principal which items went in as open, and run `./list.sh <draft>` again.
 4. When the list is settled, collect the open state and write it into the draft (open state, below).

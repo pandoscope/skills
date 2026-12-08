@@ -115,14 +115,22 @@ compact_step() {
   [[ "$when" == *"also when finishing is not done"* ]]
 }
 
-@test "an unsettled list goes into the handoff as open, and the run goes on" {
+@test "at 340,000 tokens an unsettled list goes into the handoff as open, and the run goes on" {
+  # The ticket ties the open items to a start at 340,000 tokens with
+  # finishing not done; below that mark the run ends the turn, as for a
+  # write that waits (finding 0 of review_spec-fidelity_sonnet_sk318_2).
   step=$(awk '/^## Steps/ { r = 1; next } /^## / { r = 0 }
               r && /^[0-9]+\. / { s = ($0 ~ /list is not settled/) } r && s' "$SKILL_MD")
   [ -n "$step" ]
-  [[ "$step" == *"go into the handoff as open"* ]]
-  [[ "$step" == *"postponed until:"* ]]
-  [[ "$step" == *"open-state table"* ]]
-  [[ "$step" != *"end the turn"* ]]
+  below=$(printf '%s\n' "$step" | grep "Before the context reaches 340,000 tokens")
+  [[ "$below" == *'`./phase.sh listed`'* ]]
+  [[ "$below" == *"end the turn"* ]]
+  [[ "$below" != *"as open"* ]]
+  at=$(printf '%s\n' "$step" | sed -n '/Once the context reaches 340,000 tokens/,$p')
+  [[ "$at" == *"go into the handoff as open"* ]]
+  [[ "$at" == *"postponed until:"* ]]
+  [[ "$at" == *"open-state table"* ]]
+  [[ "$at" != *"end the turn"* ]]
 }
 
 @test "an invocation without finishing writes the list first and goes on" {
