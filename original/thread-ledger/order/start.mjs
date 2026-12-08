@@ -132,16 +132,21 @@ export function committedStart(waybill, rel) {
   return recordOf(git(waybill, "show", `HEAD:${rel}`));
 }
 
+/** A check of the review driver that did not hold when it published the result (skills#328). @typedef {{ check: string, detail: string }} FailedCheck */
+
 /**
  * The completed result of a review: the reviewer's file with the start's fields and the state `complete`.
  * The start's fields win over what the reviewer wrote under the same names.
  * A link to the session that the reviewer wrote is dropped, as the start writes none.
- * @param {Record<string, unknown>} doc the result file the reviewer wrote
+ * `failed_checks` is the driver's: the reviewer's is dropped,
+ * and the driver's is written only when a check failed (skills#328).
+ * @param {Record<string, unknown>} doc the result file the reviewer wrote, or the driver completed at an earlier Stop
  * @param {StartRecord} start
- * @returns {Record<string, unknown>}
+ * @param {FailedCheck[]} [failed] each check that did not hold, in the order the driver ran them
+ * @returns {Record<string, unknown>} with `failed_checks` only when `failed` is not empty
  */
-export function completeResult(doc, start) {
-  const { session_url: _link, ...rest } = doc;
+export function completeResult(doc, start, failed = []) {
+  const { session_url: _link, failed_checks: _earlier, ...rest } = doc;
   return {
     ...rest,
     order_id: start.order_id,
@@ -149,6 +154,7 @@ export function completeResult(doc, start) {
     session_id: start.session_id,
     checkouts: start.checkouts,
     state: "complete",
+    ...(failed.length ? { failed_checks: failed } : {}),
   };
 }
 

@@ -39,6 +39,7 @@
 // beside the order file orders/<id>.yml.
 // At Stop the driver completes that file with the session start's fields and the state `complete`,
 // commits it and pushes it on the order's branch order/<id>.
+// A valid result is pushed even while a ticket counts as unread, marked in failed_checks (skills#328).
 // It creates no branch and no commit in the reviewed repository (skills#292).
 //
 //     HEARTBEAT_REPO_ROOT   directory holding the session's clones
@@ -143,49 +144,57 @@ export function traceOf(text) {
 
 /**
  * The gh command that reads a ticket, the form the Stop check counts (skills#307).
+ * The REST path of the issue, since a cloud session refuses `gh issue view`, which goes through GraphQL (skills#328).
  * @param {string} ticket `owner/repo#n`
  * @returns {string}
  */
 function ghRead(ticket) {
   const at = ticket.lastIndexOf("#");
-  return `gh issue view ${ticket.slice(at + 1)} --repo ${ticket.slice(0, at)}`;
+  return `gh api repos/${ticket.slice(0, at)}/issues/${ticket.slice(at + 1)}`;
 }
 
 /**
- * The first unmet completion criterion, or null when the review is complete.
- * Each failure carries the check name, the evidence, and the reason with its command.
- * Once the result validates, the driver completes it with the session start's fields,
- * writes the trace into the session and publishes the result.
- * @param {ReviewRun} run
+ * The tickets-read check: every ticket the order names was read.
  * @param {Ctx} ctx
- * @returns {Failure | null}
+ * @returns {Failure | null} null when the session read every ticket, or no order file is found
  */
-export function stopVerdict(run, ctx) {
-  if (ctx.orderFile && fs.existsSync(ctx.orderFile)) {
-    const read = ticketsRead(ctx.transcriptText);
-    const missing = orderTickets(fs.readFileSync(ctx.orderFile, "utf8")).filter((t) => !read.has(t));
-    if (missing.length) {
-      return {
-        check: "tickets-read",
-        detail: `unread: ${missing.join(", ")}`,
-        reason: [
-          "The review is not complete until every ticket the order names was read: the tickets are the specification.",
-          "Read each with the GitHub issue read tool, method get, or with the gh command beside it:",
-          ...missing.map((t) => `  ${t}  ${ghRead(t)}`),
-        ].join("\n"),
-      };
-    }
-  }
+function unreadTickets(ctx) {
+  if (!ctx.orderFile || !fs.existsSync(ctx.orderFile)) return null;
+  const read = ticketsRead(ctx.transcriptText);
+  const missing = orderTickets(fs.readFileSync(ctx.orderFile, "utf8")).filter((t) => !read.has(t));
+  if (!missing.length) return null;
+  return {
+    check: "tickets-read",
+    detail: `unread: ${missing.join(", ")}`,
+    reason: [
+      "The review is not complete until every ticket the order names was read: the tickets are the specification.",
+      "Read each with the GitHub issue read tool, method get, or with the gh command beside it:",
+      ...missing.map((t) => `  ${t}  ${ghRead(t)}`),
+    ].join("\n"),
+  };
+}
+
+/**
+ * The result file the reviewer wrote, parsed and checked against the contract.
+ * @param {ReviewRun} run
+ * @returns {{ doc: Record<string, unknown>, failed: null } | { doc: null, failed: Failure }}
+ *   `failed` is `result-written` when the file is missing,
+ *   `result-valid` when it does not parse or breaks the contract
+ */
+function checkedResult(run) {
   const file = run.result;
   if (!fs.existsSync(file)) {
     return {
-      check: "result-written",
-      detail: `no ${file}`,
-      reason:
-        `The review is not complete until the result file ${file} exists in the clone of the waybill: ` +
-        `a JSON object with order_id ("${run.orderId}"), pr (owner/repo#n), head (the reviewed commit sha), ` +
-        `pass ("${run.pass}"), model_tier ("${run.modelTier}") and findings (an array, empty when nothing was found). ` +
-        "Write it with the Write tool.",
+      doc: null,
+      failed: {
+        check: "result-written",
+        detail: `no ${file}`,
+        reason:
+          `The review is not complete until the result file ${file} exists in the clone of the waybill: ` +
+          `a JSON object with order_id ("${run.orderId}"), pr (owner/repo#n), head (the reviewed commit sha), ` +
+          `pass ("${run.pass}"), model_tier ("${run.modelTier}") and findings (an array, empty when nothing was found). ` +
+          "Write it with the Write tool.",
+      },
     };
   }
   let doc;
@@ -194,23 +203,56 @@ export function stopVerdict(run, ctx) {
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
     return {
-      check: "result-valid",
-      detail: `${file}: ${why}`,
-      reason: `The review is not complete until ${file} parses as JSON: ${why}. Rewrite it with the Write tool.`,
+      doc: null,
+      failed: {
+        check: "result-valid",
+        detail: `${file}: ${why}`,
+        reason: `The review is not complete until ${file} parses as JSON: ${why}. Rewrite it with the Write tool.`,
+      },
     };
   }
   const problems = findingsProblems(doc, run);
   if (problems.length) {
     return {
-      check: "result-valid",
-      detail: `${file}: ${problems.join("; ")}`,
-      reason: [
-        `The review is not complete until ${file} follows the contract:`,
-        ...problems.map((p) => `  ${p}`),
-        "Fix the file with the Edit tool.",
-      ].join("\n"),
+      doc: null,
+      failed: {
+        check: "result-valid",
+        detail: `${file}: ${problems.join("; ")}`,
+        reason: [
+          `The review is not complete until ${file} follows the contract:`,
+          ...problems.map((p) => `  ${p}`),
+          "Fix the file with the Edit tool.",
+        ].join("\n"),
+      },
     };
   }
+  return { doc, failed: null };
+}
+
+/**
+ * The first unmet completion criterion, or null when the review is complete.
+ * Each failure carries the check name, the evidence, and the reason with its command.
+ * Once the result validates, the driver completes it with the session start's fields,
+ * writes the trace into the session and publishes the result,
+ * whatever the tickets-read check says (skills#328).
+ * @param {ReviewRun} run
+ * @param {Ctx} ctx
+ * @returns {Failure | null} the tickets-read failure before a result failure;
+ *   a publishing failure before the tickets-read failure of a valid result,
+ *   whose reason then says the result is pushed and marked with it
+ */
+export function stopVerdict(run, ctx) {
+  const unread = unreadTickets(ctx);
+  const result = checkedResult(run);
+  if (!result.doc) return unread ?? result.failed;
+  // DECISION:SCOPE — a valid result is pushed at every Stop, while the check that failed still blocks once.
+  // #328 asks that a valid result reach the order's branch whatever the other checks say,
+  // since one left in the session's container is lost with it.
+  // Pushing at the first Stop, not at the release, keeps it even when the session ends before the guarded Stop.
+  // The block still asks the reviewer to meet the check; a read on the next Stop pushes the result again, unmarked,
+  // so the order's branch may hold two result commits.
+  const failed = unread ? [{ check: unread.check, detail: unread.detail }] : [];
+  const file = run.result;
   const rel = path.relative(run.waybill, file);
   let start = committedStart(run.waybill, rel);
   if (!start) {
@@ -223,10 +265,20 @@ export function stopVerdict(run, ctx) {
     start = startRecord({ orderId: run.orderId, role: "reviewer", root }, sessionIdentity(ctx.env));
     appendLog(ctx.logFile, { event: "stop", session: ctx.session, start: "built at stop" });
   }
-  fs.writeFileSync(file, `${JSON.stringify(completeResult(doc, start), null, 2)}\n`);
+  fs.writeFileSync(file, `${JSON.stringify(completeResult(result.doc, start, failed), null, 2)}\n`);
   fs.mkdirSync(path.dirname(ctx.traceFile), { recursive: true });
   fs.writeFileSync(ctx.traceFile, `${JSON.stringify(traceOf(ctx.transcriptText), null, 1)}\n`);
-  return publish(run);
+  const published = publish(run);
+  if (published || !unread) return published;
+  return {
+    ...unread,
+    reason: [
+      unread.reason,
+      `The result is pushed on ${run.orderBranch} of the waybill, marked in failed_checks with ${unread.check}.`,
+      "Read the tickets and stop again, and the driver pushes the result without the mark.",
+      `If you cannot read them, name ${unread.check} in your last reply as a check the result failed.`,
+    ].join("\n"),
+  };
 }
 
 /**
@@ -234,7 +286,7 @@ export function stopVerdict(run, ctx) {
  * The driver publishes, not the reviewer (skills#224): the policy denies the session every git write.
  * Commits only when the file differs from HEAD.
  * A change after a push that did not land amends the result commit that push carried,
- * so the order's branch receives one commit whatever happens between the Stops.
+ * so a push that did not land adds no second commit to the order's branch.
  * @param {ReviewRun} run
  * @returns {Failure | null} null once origin's order branch is the clone's HEAD;
  *   `result-committed` when git cannot stage or commit the file,
