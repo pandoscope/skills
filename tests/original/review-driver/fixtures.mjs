@@ -38,6 +38,10 @@ export const IMPLEMENTER_ID = "implement_build_opus_sk319_1";
 export const IMPLEMENTER_ORDER =
   `id: ${IMPLEMENTER_ID}\nrole: implementer\npass: build\nmodel_tier: opus\n` +
   "subject: pandoscope/skills#319\ntickets:\n  - pandoscope/skills#319\n";
+// A review order whose subject is a pull request of the waybill itself (skills#321):
+// the composer switches the clone of the waybill to the pull request's head.
+export const WAYBILL_REVIEW_ID = "review_spec-fidelity_sonnet_wb185_1";
+export const WAYBILL_REVIEW_ORDER = ORDER.replace("subject: pandoscope/meta#143", "subject: pandoscope/waybill#185");
 // The session as the harness names it, and the form the session tools take (skills#319).
 export const REMOTE_SESSION = "cse_01KataSessionStart0000";
 export const SESSION_ID = "session_01KataSessionStart0000";
@@ -131,6 +135,38 @@ export function sessionFor(o, id) {
   const result = path.join(waybill, "results", `${id}.json`);
   const gh = fakeGh(root);
   return { origins: o, id, ref: `order/${id}`, root, home, repos, clone, waybill, transcript, order, result, gh };
+}
+
+/**
+ * Switches the session's clone of the waybill as the composer does before a review of a waybill pull request:
+ * to a review branch at the pull request's head, whose tree holds no order file (skills#321).
+ * @param {ReturnType<typeof sessionFor>} s
+ * @returns {string} the pull request's head
+ */
+export function switchToWaybillPull(s) {
+  const work = fs.mkdtempSync(path.join(s.origins.root, "pull-"));
+  sh(work, "git", "clone", "-q", s.origins.waybill, ".");
+  identity(work);
+  if (!sh(work, "git", "ls-remote", "origin", "refs/heads/pull-185")) {
+    sh(work, "git", "switch", "-q", "-c", "pull-185");
+    fs.writeFileSync(path.join(work, "CHANGE.md"), "the change under review\n");
+    sh(work, "git", "add", "-A");
+    sh(work, "git", "commit", "-q", "-m", "docs: the change under review");
+    sh(work, "git", "push", "-q", "origin", "pull-185");
+  }
+  sh(s.waybill, "git", "fetch", "-q", "origin", "refs/heads/pull-185");
+  const head = sh(s.waybill, "git", "rev-parse", "FETCH_HEAD");
+  sh(s.waybill, "git", "switch", "-q", "-C", "claude/review-spec-fidelity-sonnet-wb185", head);
+  return head;
+}
+
+/**
+ * The checkout of the order's branch where a session whose subject is a waybill pull request keeps its result (skills#321):
+ * a worktree of the clone of the waybill, beside the clones.
+ * @param {ReturnType<typeof sessionFor>} s
+ */
+export function orderCheckout(s) {
+  return path.join(s.repos, ".order-checkout");
 }
 
 /** @param {string} [id] @param {string} [text] the order file */

@@ -11,7 +11,7 @@ import fs from "node:fs";
 import { describe, it } from "node:test";
 
 import { bashVerdict, ticketsRead, toolVerdict } from "../../../original/thread-ledger/review/policy.mjs";
-import { ORDER, ORDER_REF, RESULT, RUN, bashRead, fire, issueRead, stage } from "./fixtures.mjs";
+import { ORDER, ORDER_ID, ORDER_REF, RESULT, RUN, bashRead, fire, issueRead, stage } from "./fixtures.mjs";
 
 /** @param {string} cmd */
 const allow = (cmd) => assert.deepEqual(bashVerdict(cmd, RUN), { allow: true }, cmd);
@@ -236,8 +236,7 @@ describe("the Stop check", () => {
     assert.ok(stop.err.includes(`not complete until the result file ${s.result} exists`), stop.err);
   });
   it("names the gh command that reads each unread ticket", () => {
-    const s = stage();
-    fs.writeFileSync(s.order, `${ORDER}  - pandoscope/waybill#1\n`);
+    const s = stage(ORDER_ID, `${ORDER}  - pandoscope/waybill#1\n`);
     const stop = fire(s, { hook_event_name: "Stop" });
     assert.equal(stop.code, 2);
     assert.ok(stop.err.includes("gh issue view 1 --repo pandoscope/waybill"), stop.err);

@@ -1,7 +1,7 @@
 // The driver's session start (skills#319, step 1 of skills#278).
 //
 // At SessionStart of a session that a waybill order fired, whatever role the order names,
-// the driver writes the result file results/<order id>.json in the clone of the waybill,
+// the driver writes the result file results/<order id>.json in the checkout of the order's branch (order.mjs),
 // commits that one file and pushes it on the order's branch order/<order id>.
 // The file holds the order's id and role, the session's id,
 // each checkout's repository and commit, and the state `incomplete`.
@@ -72,6 +72,7 @@ export function repositoryOf(url) {
 
 /**
  * Each clone in the directory of the session's clones, with its repository and the commit it stands on.
+ * A clone holds a .git directory; a worktree, such as the checkout of the order's branch, holds a .git file and is no clone.
  * @param {string} root
  * @returns {Checkout[]} sorted by the clone's directory name
  * @throws {Error} naming the clone that has no origin or no commit
@@ -79,7 +80,7 @@ export function repositoryOf(url) {
 export function checkoutsOf(root) {
   const names = fs
     .readdirSync(root, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && fs.existsSync(path.join(root, d.name, ".git")))
+    .filter((d) => d.isDirectory() && fs.statSync(path.join(root, d.name, ".git"), { throwIfNoEntry: false })?.isDirectory())
     .map((d) => d.name)
     .sort();
   return names.map((name) => {
@@ -124,12 +125,12 @@ function recordOf(shown) {
 }
 
 /**
- * The record of the session that the clone of the waybill's HEAD carries, or null.
- * @param {string} waybill @param {string} rel the result file, relative to the clone
+ * The record of the session that the HEAD of the checkout of the order's branch carries, or null.
+ * @param {string} checkout @param {string} rel the result file, relative to the checkout
  * @returns {StartRecord | null}
  */
-export function committedStart(waybill, rel) {
-  return recordOf(git(waybill, "show", `HEAD:${rel}`));
+export function committedStart(checkout, rel) {
+  return recordOf(git(checkout, "show", `HEAD:${rel}`));
 }
 
 /**
@@ -156,20 +157,20 @@ export function completeResult(doc, start) {
 
 /**
  * Where an earlier start of this session left the result file, from git alone.
- * The clone counts its HEAD and its working tree: a start whose commit failed has written the file.
+ * The checkout of the order's branch counts its HEAD and its working tree: a start whose commit failed has written the file.
  * @param {Order} order @param {Identity} identity
  * @returns {Earlier} null when this start is the session's first
  * @throws {Error} with git's own message when origin's order branch cannot be fetched
  */
 function earlierStart(order, identity) {
-  const { waybill, rel, orderBranch } = order;
-  const fetch = git(waybill, "fetch", "-q", "origin", `refs/heads/${orderBranch}`);
+  const { checkout, rel, orderBranch } = order;
+  const fetch = git(checkout, "fetch", "-q", "origin", `refs/heads/${orderBranch}`);
   if (!fetch.ok) throw new Error(`git fetch of ${orderBranch}: ${fetch.err}`);
   const ours = (/** @type {StartRecord | null} */ record) => record?.session_id === identity.session_id;
-  if (ours(recordOf(git(waybill, "show", `FETCH_HEAD:${rel}`)))) return "on origin";
-  const file = path.join(waybill, rel);
+  if (ours(recordOf(git(checkout, "show", `FETCH_HEAD:${rel}`)))) return "on origin";
+  const file = path.join(checkout, rel);
   const written = fs.existsSync(file) ? recordOf({ ok: true, out: fs.readFileSync(file, "utf8") }) : null;
-  return ours(committedStart(waybill, rel)) || ours(written) ? "in the clone" : null;
+  return ours(committedStart(checkout, rel)) || ours(written) ? "in the clone" : null;
 }
 
 /**
@@ -180,21 +181,21 @@ function earlierStart(order, identity) {
  * @throws {Error} with git's own message when the commit or the push fails
  */
 function pushStart(order, identity, earlier) {
-  const { waybill, rel, orderBranch } = order;
+  const { checkout, rel, orderBranch } = order;
   const ref = `refs/heads/${orderBranch}`;
   if (earlier === "on origin") return "already on origin";
-  if (committedStart(waybill, rel)?.session_id !== identity.session_id) {
-    const file = path.join(waybill, rel);
+  if (committedStart(checkout, rel)?.session_id !== identity.session_id) {
+    const file = path.join(checkout, rel);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, `${JSON.stringify(startRecord(order, identity), null, 2)}\n`);
-    const add = git(waybill, "add", "--", rel);
+    const add = git(checkout, "add", "--", rel);
     // The subject is the one Stop's publish amends while its commit is unpushed (review-driver.mjs).
-    const commit = add.ok ? git(waybill, "commit", "-q", "-m", `result: ${order.orderId}`, "--", rel) : add;
+    const commit = add.ok ? git(checkout, "commit", "-q", "-m", `result: ${order.orderId}`, "--", rel) : add;
     if (!commit.ok) throw new Error(`git commit of ${rel}: ${commit.err}`);
   }
-  const head = git(waybill, "rev-parse", "HEAD").out;
-  const push = git(waybill, "push", "-q", "origin", `HEAD:${ref}`);
-  const tip = git(waybill, "ls-remote", "origin", ref).out.split(/\s+/)[0];
+  const head = git(checkout, "rev-parse", "HEAD").out;
+  const push = git(checkout, "push", "-q", "origin", `HEAD:${ref}`);
+  const tip = git(checkout, "ls-remote", "origin", ref).out.split(/\s+/)[0];
   if (!push.ok || tip !== head) {
     throw new Error(`git push of ${head.slice(0, 7)}: ${push.err || `origin's ${orderBranch} is not ${head.slice(0, 7)} after the push`}`);
   }

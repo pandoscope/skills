@@ -25,7 +25,8 @@ import { schemaProblems } from "./schema.mjs";
  * @property {string} modelTier  the model tier the routine runs
  * @property {string} orderId     the order's id, the name of its file
  * @property {string} orderBranch the order's branch in the waybill, order/<id>
- * @property {string} waybill     the clone of the waybill
+ * @property {string} waybill     the checkout of the order's branch: the clone of the waybill,
+ *                                or the worktree beside the clones when the subject lies in the waybill (order.mjs)
  * @property {string} result      the result file, the one file the session writes
  */
 /** @typedef {{ allow: true } | { allow: false, why: string }} Verdict */
@@ -38,7 +39,7 @@ const NAME = /^[a-z0-9-]+$/;
 /**
  * @param {string} pass
  * @param {string} modelTier
- * @param {string} orderFile the order file's path, <waybill>/orders/<id>.yml
+ * @param {string} orderFile the order file's path in the checkout of the order's branch, <checkout>/orders/<id>.yml
  * @returns {ReviewRun}
  */
 function runFor(pass, modelTier, orderFile) {
@@ -61,7 +62,7 @@ function runFor(pass, modelTier, orderFile) {
  * The review run a waybill order declares, or null:
  * the order names `role: reviewer` with its `pass` and `model_tier`.
  * @param {string} orderText the order file, YAML
- * @param {string} orderFile the order file's path, <waybill>/orders/<id>.yml;
+ * @param {string} orderFile the order file's path in the checkout of the order's branch, <checkout>/orders/<id>.yml;
  *   its name is the order's id
  * @returns {ReviewRun | null}
  */
@@ -167,7 +168,7 @@ function toolJudgement(name, input, run) {
       allow: false,
       why:
         `${name} on ${file || "(no path)"} is not allowed in a review session. ` +
-        `The only file a review writes is ${run.result}, the result file in the clone of the waybill; ` +
+        `The only file a review writes is ${run.result}, the result file in the checkout of the order's branch; ` +
         `the driver pushes it on ${run.orderBranch} at Stop.`,
     };
   }

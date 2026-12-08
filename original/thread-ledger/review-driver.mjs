@@ -35,8 +35,10 @@
 // They stay in the session, under the config directory:
 // the waybill takes no session transcript, so neither is pushed (skills#292).
 //
-// The session's one output is the result file results/<id>.json in the clone of the waybill,
-// beside the order file orders/<id>.yml.
+// The session's one output is the result file results/<id>.json in the checkout of the order's branch,
+// beside the order file orders/<id>.yml (order/order.mjs).
+// That checkout is the clone of the waybill,
+// or a worktree of it beside the clones when the order's subject lies in the waybill (skills#321).
 // At Stop the driver completes that file with the session start's fields and the state `complete`,
 // commits it and pushes it on the order's branch order/<id>.
 // It creates no branch and no commit in the reviewed repository (skills#292).
@@ -46,10 +48,19 @@
 //                           the comment name it session_<id>
 //     CCR_TRIGGER_REPO, CCR_TRIGGER_PR_NUMBER  the order's pull request
 //     CCR_TRIGGER_HEAD_REF  the order branch, order/<name>; its order
-//                           file waybill/orders/<name>.yml names the
-//                           tickets the review must read
+//                           file orders/<name>.yml, read from origin's
+//                           order branch in the clone of the waybill,
+//                           names the tickets the review must read
 //     --is-review           exit 0 when the order makes the session a review,
-//                           1 otherwise — the sentinel's skip test
+//                           1 otherwise, 2 + stderr when the order cannot
+//                           be read — the sentinel's skip test
+//
+// A session whose trigger names an order that cannot be read fails at every hook,
+// and the failure names the order file (skills#321):
+//
+//     PreToolUse   exit 2 + stderr   every call is denied
+//     Stop         exit 2 + stderr   the turn is refused once;
+//                  exit 1 + stderr   the guarded Stop ends it, failing
 
 import fs from "node:fs";
 import os from "node:os";
@@ -58,6 +69,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { git } from "./order/git.mjs";
+import { orderOf } from "./order/order.mjs";
 import { committedStart, completeResult, sessionIdentity, startRecord, startSession } from "./order/start.mjs";
 import { findingsProblems, orderRun, orderTickets, ticketsRead, toolVerdict } from "./review/policy.mjs";
 
@@ -81,7 +93,8 @@ const MAX_BLOCKS = 3;
  * @property {string} traceFile         the session's calls and usage
  * @property {string} stateFile         the loop guard's memory
  * @property {string} session
- * @property {string | null} orderFile  the waybill order, when one fired the session
+ * @property {string} orderText         the waybill order that fired the session
+ * @property {string} root              the directory of the session's clones
  * @property {Record<string, string | undefined>} env  the hook's environment
  */
 /** @typedef {{ check: string, detail: string, reason: string }} Failure */
@@ -161,20 +174,18 @@ function ghRead(ticket) {
  * @returns {Failure | null}
  */
 export function stopVerdict(run, ctx) {
-  if (ctx.orderFile && fs.existsSync(ctx.orderFile)) {
-    const read = ticketsRead(ctx.transcriptText);
-    const missing = orderTickets(fs.readFileSync(ctx.orderFile, "utf8")).filter((t) => !read.has(t));
-    if (missing.length) {
-      return {
-        check: "tickets-read",
-        detail: `unread: ${missing.join(", ")}`,
-        reason: [
-          "The review is not complete until every ticket the order names was read: the tickets are the specification.",
-          "Read each with the GitHub issue read tool, method get, or with the gh command beside it:",
-          ...missing.map((t) => `  ${t}  ${ghRead(t)}`),
-        ].join("\n"),
-      };
-    }
+  const read = ticketsRead(ctx.transcriptText);
+  const missing = orderTickets(ctx.orderText).filter((t) => !read.has(t));
+  if (missing.length) {
+    return {
+      check: "tickets-read",
+      detail: `unread: ${missing.join(", ")}`,
+      reason: [
+        "The review is not complete until every ticket the order names was read: the tickets are the specification.",
+        "Read each with the GitHub issue read tool, method get, or with the gh command beside it:",
+        ...missing.map((t) => `  ${t}  ${ghRead(t)}`),
+      ].join("\n"),
+    };
   }
   const file = run.result;
   if (!fs.existsSync(file)) {
@@ -182,7 +193,7 @@ export function stopVerdict(run, ctx) {
       check: "result-written",
       detail: `no ${file}`,
       reason:
-        `The review is not complete until the result file ${file} exists in the clone of the waybill: ` +
+        `The review is not complete until the result file ${file} exists in the checkout of the order's branch: ` +
         `a JSON object with order_id ("${run.orderId}"), pr (owner/repo#n), head (the reviewed commit sha), ` +
         `pass ("${run.pass}"), model_tier ("${run.modelTier}") and findings (an array, empty when nothing was found). ` +
         "Write it with the Write tool.",
@@ -214,13 +225,12 @@ export function stopVerdict(run, ctx) {
   const rel = path.relative(run.waybill, file);
   let start = committedStart(run.waybill, rel);
   if (!start) {
-    // DECISION:FALLBACK — missing: the session start's commit of the result in the clone of the waybill
+    // DECISION:FALLBACK — missing: the session start's commit of the result in the checkout of the order's branch
     // (its commit failed, or the session started before the start hook was registered).
     // In its place the driver builds the start's fields at Stop, from the session's environment and clones.
     // The session is not told, since it has nothing to do about it; the driver's log records `start: "built at stop"`.
     // Test: test_start.mjs, "builds the session's fields at Stop when no start commit exists".
-    const root = path.dirname(run.waybill);
-    start = startRecord({ orderId: run.orderId, role: "reviewer", root }, sessionIdentity(ctx.env));
+    start = startRecord({ orderId: run.orderId, role: "reviewer", root: ctx.root }, sessionIdentity(ctx.env));
     appendLog(ctx.logFile, { event: "stop", session: ctx.session, start: "built at stop" });
   }
   fs.writeFileSync(file, `${JSON.stringify(completeResult(doc, start), null, 2)}\n`);
@@ -230,7 +240,7 @@ export function stopVerdict(run, ctx) {
 }
 
 /**
- * Commits the result file alone in the clone of the waybill and pushes it on the order's branch.
+ * Commits the result file alone in the checkout of the order's branch and pushes it on that branch.
  * The driver publishes, not the reviewer (skills#224): the policy denies the session every git write.
  * Commits only when the file differs from HEAD.
  * A change after a push that did not land amends the result commit that push carried,
@@ -307,18 +317,35 @@ function readState(file) {
 /**
  * The session's review run and where it came from (SKILL.md, "Review sessions").
  * @param {HookInput} input
+ * @returns {{ text: string, order: import("./order/order.mjs").Order | null, review: ReviewRun | null }}
+ *   the transcript, the order that fired the session, and the review run it declares;
+ *   order and review are null when no order fired the session, review is null when the order is no review
+ * @throws {Error} naming the order file when the trigger names an order that cannot be read (`orderOf`)
  */
 function session(input) {
   const transcript = input.transcript_path ?? null;
   const text = transcript && fs.existsSync(transcript) ? fs.readFileSync(transcript, "utf8") : "";
-  const repoRoot = process.env.HEARTBEAT_REPO_ROOT || process.env.SESSION_ROOT || null;
-  const orderRef = process.env.CCR_TRIGGER_HEAD_REF ?? "";
-  const orderFile =
-    repoRoot && orderRef.startsWith("order/")
-      ? path.join(repoRoot, "waybill", "orders", `${orderRef.slice("order/".length)}.yml`)
-      : null;
-  const order = orderFile && fs.existsSync(orderFile) ? orderRun(fs.readFileSync(orderFile, "utf8"), orderFile) : null;
-  return { text, orderFile, review: order };
+  const order = orderOf(process.env);
+  if (!order) return { text, order: null, review: null };
+  const orderFile = path.join(order.checkout, "orders", `${order.orderId}.yml`);
+  return { text, order, review: orderRun(order.text, orderFile) };
+}
+
+/**
+ * The failure of a hook in a session whose trigger names an order that cannot be read (skills#321).
+ * Every call is denied, and a Stop is refused once; the guarded Stop ends the turn, failing.
+ * @param {HookInput} input @param {unknown} err the error `session` threw
+ * @returns {number} the hook's exit code: 2 to deny or refuse, 1 on the guarded Stop
+ */
+function unreadableOrder(input, err) {
+  const why = err instanceof Error ? err.message : String(err);
+  const lines = [
+    `The waybill order that fired this session cannot be read: ${why}.`,
+    "The review driver passes no call without its order. Tell the principal; the session cannot do its order's work.",
+  ];
+  appendLog(localFile("review-driver.jsonl"), { event: input.hook_event_name ?? "unknown", session: input.session_id ?? "unknown", failure: why });
+  process.stderr.write(`${lines.join("\n")}\n`);
+  return input.hook_event_name === "Stop" && input.stop_hook_active === true ? 1 : 2;
 }
 
 /** @param {HookInput} input @returns {number} */
@@ -329,10 +356,18 @@ export function run(input) {
     process.stdout.write(started.out);
     return started.code;
   }
-  const { text, orderFile, review } = session(input);
-  if (!review) return 0;
+  /** @type {ReturnType<typeof session>} */
+  let found;
+  try {
+    found = session(input);
+  } catch (err) {
+    return unreadableOrder(input, err);
+  }
+  const { text, order, review } = found;
+  if (!order || !review) return 0;
   const ctx = {
-    orderFile,
+    orderText: order.text,
+    root: order.root,
     env: process.env,
     transcriptText: text,
     logFile: localFile("review-driver.jsonl"),
@@ -401,7 +436,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     throw err;
   });
   if (process.argv.includes("--is-review")) {
-    process.exitCode = session(input).review ? 0 : 1;
+    try {
+      process.exitCode = session(input).review ? 0 : 1;
+    } catch (err) {
+      process.stderr.write(`The waybill order that fired this session cannot be read: ${err instanceof Error ? err.message : String(err)}.\n`);
+      process.exitCode = 2;
+    }
   } else {
     try {
       process.exitCode = run(input);
