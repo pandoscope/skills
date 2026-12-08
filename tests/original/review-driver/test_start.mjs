@@ -72,7 +72,7 @@ describe("session start", () => {
     });
   }
 
-  it("writes the order's id and role, the session's id and link, each checkout's repository and commit, and the incomplete state", () => {
+  it("writes the order's id and role, the session's id, each checkout's repository and commit, and the incomplete state", () => {
     const s = stage(IMPLEMENTER_ID, IMPLEMENTER_ORDER);
     const expected = checkouts(s);
     assert.equal(fire(s, START).code, 0);
@@ -80,7 +80,6 @@ describe("session start", () => {
       order_id: IMPLEMENTER_ID,
       role: "implementer",
       session_id: SESSION_ID,
-      session_url: SESSION_URL,
       checkouts: expected,
       state: "incomplete",
     });
@@ -105,10 +104,15 @@ describe("session start", () => {
     // A clone's origin may carry the address of the git proxy; the file names the repository only.
     sh(s.clone, "git", "remote", "set-url", "origin", `http://local_proxy@127.0.0.1:9/git/${path.basename(s.origins.root)}/meta`);
     assert.equal(fire(s, START, extra).code, 0);
-    const texts = [pushedResult(s), comments(s)[0].body];
+    // The result file holds no link: the session's link repeats its id (review-principal-sk320-1, finding 0).
+    /** @type {[string, string[] | null][]} */
+    const texts = [
+      [pushedResult(s), null],
+      [comments(s)[0].body, [SESSION_URL]],
+    ];
     const env = hookEnv(s, extra);
-    for (const text of texts) {
-      assert.deepEqual(text.match(/[a-z]+:\/\/[^"\s]+/g), [SESSION_URL], text);
+    for (const [text, links] of texts) {
+      assert.deepEqual(text.match(/[a-z]+:\/\/[^"\s]+/g), links, text);
       for (const [name, value] of Object.entries(env)) {
         if (name === "CLAUDE_CODE_REMOTE_SESSION_ID" || !value || value.length < 8) continue;
         assert.ok(!text.includes(value), `${name}=${value} is in ${text}`);
@@ -227,7 +231,7 @@ describe("session start", () => {
 });
 
 describe("review Stop after the session start", () => {
-  it("completes the result: it validates, is pushed, keeps the session's id and link, and says complete", () => {
+  it("completes the result: it validates, is pushed, keeps the session's id with no link, and says complete", () => {
     const s = stage();
     const before = tip(s.origins.waybill, s.ref);
     const expected = checkouts(s);
@@ -239,7 +243,7 @@ describe("review Stop after the session start", () => {
     const doc = JSON.parse(pushedResult(s));
     assert.deepEqual(findingsProblems(doc, RUN), []);
     assert.equal(doc.session_id, SESSION_ID);
-    assert.equal(doc.session_url, SESSION_URL);
+    assert.ok(!("session_url" in doc), JSON.stringify(doc));
     assert.equal(doc.role, "reviewer");
     assert.deepEqual(doc.checkouts, expected);
     assert.equal(doc.state, "complete");
@@ -253,13 +257,15 @@ describe("review Stop after the session start", () => {
     assert.equal(tip(s.origins.waybill, s.ref), after);
   });
 
-  it("keeps the start's session fields over the ones the reviewer wrote", () => {
+  it("keeps the start's session fields over the ones the reviewer wrote, and drops a link the reviewer wrote", () => {
     const s = stage();
     assert.equal(fire(s, START).code, 0);
-    writeResult(s, { ...resultFor(s), session_id: "session_forged", role: "implementer", state: "incomplete" });
+    const forged = { session_id: "session_forged", session_url: SESSION_URL, role: "implementer", state: "incomplete" };
+    writeResult(s, { ...resultFor(s), ...forged });
     assert.equal(fire(s, { hook_event_name: "Stop" }).code, 0);
     const doc = JSON.parse(pushedResult(s));
     assert.equal(doc.session_id, SESSION_ID);
+    assert.ok(!("session_url" in doc), JSON.stringify(doc));
     assert.equal(doc.role, "reviewer");
     assert.equal(doc.state, "complete");
   });
@@ -288,7 +294,7 @@ describe("review Stop after the session start", () => {
     assert.equal(fire(s, { hook_event_name: "Stop" }).code, 0);
     const doc = JSON.parse(pushedResult(s));
     assert.equal(doc.session_id, SESSION_ID);
-    assert.equal(doc.session_url, SESSION_URL);
+    assert.ok(!("session_url" in doc), JSON.stringify(doc));
     assert.deepEqual(doc.checkouts, expected);
     assert.equal(doc.state, "complete");
     assert.equal(driverLog(s).filter((r) => r.event === "stop" && r.start === "built at stop").length, 1);

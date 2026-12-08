@@ -484,7 +484,7 @@ A session that a waybill order fired starts the same way, whatever role the orde
 On `SessionStart`, before the worker's first turn, `review-driver.mjs` runs the session start in `order/start.mjs`.
 It writes the result file `results/<order id>.json` in the clone of the waybill,
 beside the order file `orders/<order id>.yml`.
-The file holds the order's id and role, the session's id `session_<id>` and its link,
+The file holds the order's id and role, the session's id `session_<id>`,
 each checkout's repository and the commit it stands on, and the state `incomplete`.
 The driver commits that one file and pushes it on the order's branch `order/<order id>`.
 It then posts one comment on the order's pull request that holds the session's id and link, and nothing else.

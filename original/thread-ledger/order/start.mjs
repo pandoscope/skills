@@ -3,8 +3,10 @@
 // At SessionStart of a session that a waybill order fired, whatever role the order names,
 // the driver writes the result file results/<order id>.json in the clone of the waybill,
 // commits that one file and pushes it on the order's branch order/<order id>.
-// The file holds the order's id and role, the session's id and link,
+// The file holds the order's id and role, the session's id,
 // each checkout's repository and commit, and the state `incomplete`.
+// It holds no link to the session: the link is the id behind https://claude.ai/code/,
+// and nobody clicks inside a JSON file.
 // The driver then posts the session's id and link, and nothing else,
 // as one comment on the order's pull request (skills#315).
 // The comment is the one write a worker's session makes to the tracker,
@@ -29,7 +31,6 @@ import { orderOf } from "./order.mjs";
  * @property {string} order_id
  * @property {string} role
  * @property {string} session_id   the session's id as the session tools take it, session_<id>
- * @property {string} session_url  the session's link
  * @property {Checkout[]} checkouts
  * @property {string} state
  */
@@ -98,7 +99,6 @@ export function startRecord(order, identity) {
     order_id: order.orderId,
     role: order.role,
     session_id: identity.session_id,
-    session_url: identity.session_url,
     checkouts: checkoutsOf(order.root),
     state: "incomplete",
   };
@@ -131,17 +131,18 @@ export function committedStart(waybill, rel) {
 /**
  * The completed result of a review: the reviewer's file with the start's fields and the state `complete`.
  * The start's fields win over what the reviewer wrote under the same names.
+ * A link to the session that the reviewer wrote is dropped, as the start writes none.
  * @param {Record<string, unknown>} doc the result file the reviewer wrote
  * @param {StartRecord} start
  * @returns {Record<string, unknown>}
  */
 export function completeResult(doc, start) {
+  const { session_url: _link, ...rest } = doc;
   return {
-    ...doc,
+    ...rest,
     order_id: start.order_id,
     role: start.role,
     session_id: start.session_id,
-    session_url: start.session_url,
     checkouts: start.checkouts,
     state: "complete",
   };
