@@ -189,7 +189,7 @@ function pushStart(order, identity, earlier) {
     fs.writeFileSync(file, `${JSON.stringify(startRecord(order, identity), null, 2)}\n`);
     const add = git(waybill, "add", "--", rel);
     // The subject is the one Stop's publish amends while its commit is unpushed (review-driver.mjs).
-    const commit = add.ok ? git(waybill, "commit", "-q", "--no-verify", "-m", `result: ${order.orderId}`, "--", rel) : add;
+    const commit = add.ok ? git(waybill, "commit", "-q", "-m", `result: ${order.orderId}`, "--", rel) : add;
     if (!commit.ok) throw new Error(`git commit of ${rel}: ${commit.err}`);
   }
   const head = git(waybill, "rev-parse", "HEAD").out;

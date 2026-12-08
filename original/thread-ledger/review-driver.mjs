@@ -266,7 +266,7 @@ function publish(run) {
       git(run.waybill, "rev-parse", "HEAD").out !== tip.out.split(/\s+/)[0];
     const amend = unpushed ? ["--amend"] : [];
     const add = git(run.waybill, "add", "--", rel);
-    const commit = add.ok ? git(run.waybill, "commit", "-q", "--no-verify", ...amend, "-m", subject, "--", rel) : add;
+    const commit = add.ok ? git(run.waybill, "commit", "-q", ...amend, "-m", subject, "--", rel) : add;
     if (!commit.ok) {
       return {
         check: "result-committed",

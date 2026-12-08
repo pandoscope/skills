@@ -55,6 +55,20 @@ function checkouts(s) {
   ];
 }
 
+/**
+ * Puts a pre-commit hook in the clone of the waybill that records each run.
+ * @param {ReturnType<typeof stage>} s
+ * @returns {() => number} how often the hook ran
+ */
+function recordingHook(s) {
+  const hooks = path.join(s.root, "waybill-hooks");
+  const runs = path.join(s.root, "pre-commit-runs");
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.writeFileSync(path.join(hooks, "pre-commit"), `#!/bin/sh\necho ran >> "${runs}"\n`, { mode: 0o755 });
+  sh(s.waybill, "git", "config", "core.hooksPath", hooks);
+  return () => (fs.existsSync(runs) ? fs.readFileSync(runs, "utf8").split("\n").filter(Boolean).length : 0);
+}
+
 describe("session start", () => {
   for (const [role, id, text] of [
     ["implementer", IMPLEMENTER_ID, IMPLEMENTER_ORDER],
@@ -158,6 +172,14 @@ describe("session start", () => {
     assert.equal(tip(o.waybill, first.ref), after);
     assert.equal(comments(fresh).length, 1);
     assert.deepEqual(ghCalls(fresh), []);
+  });
+
+  // The driver's commit runs the waybill's hooks (review-principal-sk320-1, finding 2).
+  it("runs the waybill's commit hooks on the start's commit", () => {
+    const s = stage(IMPLEMENTER_ID, IMPLEMENTER_ORDER);
+    const ran = recordingHook(s);
+    assert.equal(fire(s, START).code, 0);
+    assert.equal(ran(), 1);
   });
 
   it("pushes nothing and posts nothing in a session that no order fired", () => {
@@ -281,6 +303,15 @@ describe("review Stop after the session start", () => {
     // A second Stop finds the completed result landed.
     assert.equal(fire(s, { hook_event_name: "Stop" }).code, 0);
     assert.equal(tip(s.origins.waybill, s.ref), after);
+  });
+
+  it("runs the waybill's commit hooks on the commit of the completed result", () => {
+    const s = stage();
+    assert.equal(fire(s, START).code, 0);
+    const ran = recordingHook(s);
+    writeResult(s, resultFor(s));
+    assert.equal(fire(s, { hook_event_name: "Stop" }).code, 0);
+    assert.equal(ran(), 1);
   });
 
   it("keeps the start's session fields over the ones the reviewer wrote, and drops a link the reviewer wrote", () => {
