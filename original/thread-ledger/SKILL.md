@@ -488,7 +488,8 @@ The file holds the order's id and role, the session's id `session_<id>`,
 each checkout's repository and the commit it stands on, and the state `incomplete`.
 The driver commits that one file and pushes it on the order's branch `order/<order id>`.
 Its commits, here and at a review's `Stop`, run the waybill's commit hooks.
-It then posts one comment on the order's pull request that holds the session's id and link, and nothing else.
+It then posts one comment on the order's pull request that holds the session's id and link,
+and a footer that names the session's id and says the driver posted it, not the model.
 The comment is the one write a worker's session makes to the tracker, and the driver makes it, not the worker.
 Git decides both steps, and the start spends no API call to decide.
 The start that finds no result file of this session, on origin's order branch or in the clone,

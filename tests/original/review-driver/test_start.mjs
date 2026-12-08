@@ -99,12 +99,14 @@ describe("session start", () => {
     });
   });
 
-  it("posts one comment on the order's pull request that holds the session's id and link and nothing else", () => {
+  // The footer says the driver posted the comment, not the model (review-principal-sk320-1, finding 3).
+  it("posts one comment on the order's pull request: the session's id and link, then the driver's footer", () => {
     const s = stage(IMPLEMENTER_ID, IMPLEMENTER_ORDER);
     assert.equal(fire(s, START).code, 0);
     const posted = comments(s);
     assert.equal(posted.length, 1);
-    assert.equal(posted[0].body, `${SESSION_ID}\n${SESSION_URL}`);
+    const footer = `---\n_Posted by the driver of the session \`${SESSION_ID}\`, not by the model._`;
+    assert.equal(posted[0].body, `${SESSION_ID}\n${SESSION_URL}\n\n${footer}`);
     assert.equal(posted[0].path, `repos/${ORDER_REPO}/issues/${ORDER_PR}/comments`);
   });
 

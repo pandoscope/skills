@@ -7,8 +7,8 @@
 // each checkout's repository and commit, and the state `incomplete`.
 // It holds no link to the session: the link is the id behind https://claude.ai/code/,
 // and nobody clicks inside a JSON file.
-// The driver then posts the session's id and link, and nothing else,
-// as one comment on the order's pull request (skills#315).
+// The driver then posts the session's id and link as one comment on the order's pull request (skills#315),
+// with a footer that names the session's id and says the driver posted it, not the model.
 // The comment is the one write a worker's session makes to the tracker,
 // an exception to decision 81, and the driver makes it, not the worker.
 //
@@ -230,6 +230,16 @@ function pullRequestOf(env) {
 }
 
 /**
+ * The comment on the order's pull request: the session's id and link, then the driver's attribution footer.
+ * @param {Identity} identity
+ * @returns {string}
+ */
+export function commentBody(identity) {
+  const footer = `---\n_Posted by the driver of the session \`${identity.session_id}\`, not by the model._`;
+  return `${identity.session_id}\n${identity.session_url}\n\n${footer}`;
+}
+
+/**
  * Posts the session's id and link on the order's pull request, when this start is the session's first.
  * The one API call is the post: git decided whether to make it.
  * @param {Record<string, string | undefined>} env @param {Identity} identity @param {Earlier} earlier
@@ -239,7 +249,7 @@ function pullRequestOf(env) {
 function postComment(env, identity, earlier) {
   if (earlier) return `not posted again: an earlier start of this session left the result ${earlier}`;
   const pr = pullRequestOf(env);
-  gh("api", "-X", "POST", `repos/${pr.repo}/issues/${pr.n}/comments`, "-f", `body=${identity.session_id}\n${identity.session_url}`);
+  gh("api", "-X", "POST", `repos/${pr.repo}/issues/${pr.n}/comments`, "-f", `body=${commentBody(identity)}`);
   return "posted";
 }
 
