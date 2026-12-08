@@ -101,7 +101,8 @@ Make these writes without asking: comments, ledger events, additions to the hand
 Every other write waits for the principal.
 Edits to a ticket body and changes to a repository file are the common cases.
 A write that waits goes on the finish-first list as an unticked principal item.
-Then run `./phase.sh listed`, report it and end the turn: publish nothing, write no marker, propose no `/compact`.
+Before the context reaches 340,000 tokens, run `./phase.sh listed`, report it and end the turn: publish nothing, write no marker, propose no `/compact`.
+Once the context reaches 340,000 tokens, the write that waits goes into the handoff as open, as step 3 says, and the run goes on.
 
 ## Finish-first list
 

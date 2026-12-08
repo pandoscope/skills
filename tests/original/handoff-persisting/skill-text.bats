@@ -132,3 +132,16 @@ compact_step() {
   [[ "$line" == *'`./phase.sh listed`'* ]]
   [[ "$line" == *"without ending the turn"* ]]
 }
+
+@test "at 340,000 tokens a write that waits goes into the handoff as open, and the run goes on" {
+  # Point 6 of decision 179: at the persisting watermark the unfinished
+  # items, a write that waits among them, go into the handoff as open.
+  waits=$(awk '/^## Writes that wait/ { r = 1; next } /^## / { r = 0 } r' "$SKILL_MD")
+  [ -n "$waits" ]
+  ends=$(printf '%s\n' "$waits" | grep "end the turn")
+  [[ "$ends" == *"Before the context reaches 340,000 tokens"* ]]
+  at=$(printf '%s\n' "$waits" | grep "Once the context reaches 340,000 tokens")
+  [[ "$at" == *"goes into the handoff as open"* ]]
+  [[ "$at" == *"step 3"* ]]
+  [[ "$at" != *"end the turn"* ]]
+}
