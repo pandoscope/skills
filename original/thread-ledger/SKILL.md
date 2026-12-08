@@ -516,7 +516,7 @@ A pull request that opens from a branch `order/<name>` fires a Routine,
 and the Routine starts a session that works from `orders/<name>.yml`.
 A waybill order with `role: reviewer`, a `pass` and a `model_tier` makes the session it fires a review session (skills#195).
 The Routine's prompt and the session's environment never make a session a review; the order alone does.
-The driver finds the order at `waybill/orders/<name>.yml` from the `order/<name>` head ref.
+The driver reads the order `orders/<name>.yml` from origin's order branch `order/<name>` in the clone of the waybill ("Order sessions" above).
 In a review session, two hooks replace the heartbeat.
 
 On `PreToolUse`, `review-driver.mjs` denies every call outside the read-only policy in `review/policy.mjs`.

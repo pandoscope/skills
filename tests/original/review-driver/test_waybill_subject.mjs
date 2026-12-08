@@ -153,6 +153,11 @@ describe("the documents of a review of a waybill pull request", () => {
     assert.match(skill, /worktree of origin's order branch at `\.order-checkout\/`/);
     assert.match(skill, /cannot be read fails at every hook, and the failure names the order file/);
   });
+  it("SKILL.md names no working-tree path for the order", () => {
+    const skill = fs.readFileSync(path.join(repo, "original/thread-ledger/SKILL.md"), "utf8");
+    assert.doesNotMatch(skill, /`waybill\/orders\/<name>\.yml`/);
+    assert.match(skill, /The driver reads the order `orders\/<name>\.yml` from origin's order branch `order\/<name>`/);
+  });
 });
 
 describe("a resume of a review of a waybill pull request", () => {
