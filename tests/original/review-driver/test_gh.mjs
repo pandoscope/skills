@@ -236,6 +236,24 @@ describe("a gh read of a ticket", () => {
       ["pandoscope/meta#52", "pandoscope/skills#307"],
     );
   });
+  it("counts a read followed by a subshell, a substitution or a backtick", () => {
+    const ticket = ["pandoscope/skills#307"];
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills && echo $(date)"), ticket);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills && echo `date`"), ticket);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills && (cd /tmp && ls)"), ticket);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills && echo $(date) | head"), ticket);
+    assert.deepEqual(
+      ticketsReadBy("gh issue view 307 --repo pandoscope/skills && echo $(date) && gh api repos/pandoscope/meta/issues/52"),
+      ticket,
+    );
+  });
+  it("does not count a read after a subshell, a substitution or a backtick, or in a chain with a lone &", () => {
+    assert.deepEqual(ticketsReadBy("echo $(date) && gh issue view 307 --repo pandoscope/skills"), []);
+    assert.deepEqual(ticketsReadBy("echo `date` && gh issue view 307 --repo pandoscope/skills"), []);
+    assert.deepEqual(ticketsReadBy("(cd /tmp) && gh issue view 307 --repo pandoscope/skills"), []);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills & echo"), []);
+    assert.deepEqual(ticketsReadBy("gh issue view 307 --repo pandoscope/skills && sleep 1 &"), []);
+  });
   it("does not count a read that may not run, or runs inside another command", () => {
     assert.deepEqual(ticketsReadBy("true || gh issue view 307 --repo pandoscope/skills"), []);
     assert.deepEqual(ticketsReadBy("echo $(gh issue view 307 --repo pandoscope/skills)"), []);

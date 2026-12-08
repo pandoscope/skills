@@ -734,8 +734,10 @@ export function ticketsRead(transcriptText) {
  * up to the first `|`, `||`, `;` or newline.
  * After a pipe the command's exit status is not the read's, so a clean result can follow a failed read;
  * skills#312 accepts that: the gate still refuses every write.
- * A read before which the chain holds a subshell, a substitution, a backtick or a lone `&` counts nothing:
+ * A read in or after a segment that holds a subshell, a substitution or a backtick counts nothing:
  * it may not run, or runs inside another command.
+ * Such a segment after the read leaves the read as it ran (skills#312, finding 0 of the opus review of skills#329).
+ * A lone `&` anywhere in the chain counts nothing: it sends the whole `&&` list, the read with it, to the background.
  * @param {string} command
  * @returns {string[]} empty when the command's leading chain reads no ticket
  */
@@ -744,10 +746,11 @@ function ghReadsIn(command) {
   const quoted = [];
   const masked = stripHeredocs(command.trim()).replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => `\u0001${quoted.push(q) - 1}\u0002`);
   const chain = masked.replace(/\d?(?:>>?|&>)&?\s*\S*/g, " ").split(/\|\|?|;|\n/)[0];
-  if (/[&`()]/.test(chain.replace(/&&/g, " "))) return [];
+  if (/&/.test(chain.replace(/&&/g, " "))) return [];
   /** @type {string[]} */
   const out = [];
   for (const segment of chain.split("&&")) {
+    if (/[`()]/.test(segment)) break;
     const marked = tokens(segment, quoted);
     if (!marked.length || blankQuoted(marked[0], quoted) !== "gh" || assignments(segment).length) continue;
     const ticket = ghTicketRead(marked.slice(1).map((w) => unquote(w, quoted)));
