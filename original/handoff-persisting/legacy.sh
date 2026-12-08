@@ -1,0 +1,17 @@
+# shellcheck shell=bash
+# The old hook paths (skills#283), sourced by check.sh and composed.sh.
+# Before the split into handoff-finishing and handoff-persisting, a
+# session registered guard.sh and verify.sh under handing-off/. That
+# directory keeps two scripts that pass their calls on, and a
+# registration of the old paths counts while it exists. This file and
+# the directory go together, once no session registers the old paths.
+
+# handoff_hook_names <skill dir> <script>: prints, one per line, the
+# path tails a registration of <script> may end in:
+# handoff-persisting/<script>, and handing-off/<script> while the
+# directory handing-off/ beside <skill dir> holds an executable
+# <script>. Returns 0.
+handoff_hook_names() {
+    echo "handoff_hook_names: not implemented" >&2
+    return 1
+}
