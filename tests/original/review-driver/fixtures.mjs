@@ -1,4 +1,4 @@
-// The review driver katas' order, run and staged session (skills#195, skills#292, skills#295).
+// The review driver katas' order, run and staged session (skills#195, skills#292, skills#295, skills#319).
 //
 // A staged session has two origins, the reviewed repository and the waybill,
 // and a clone of each under the session's root,
@@ -33,6 +33,18 @@ export const DISPATCH = "A waybill order dispatched this autonomous session. Rea
 export const WAYBILL = "/home/user/waybill";
 export const RESULT = `${WAYBILL}/results/${ORDER_ID}.json`;
 export const ORDER_FILE = `${WAYBILL}/orders/${ORDER_ID}.yml`;
+// An implementer's order: the session start serves every role (skills#319).
+export const IMPLEMENTER_ID = "implement_build_opus_sk319_1";
+export const IMPLEMENTER_ORDER =
+  `id: ${IMPLEMENTER_ID}\nrole: implementer\npass: build\nmodel_tier: opus\n` +
+  "subject: pandoscope/skills#319\ntickets:\n  - pandoscope/skills#319\n";
+// The session as the harness names it, and the form the session tools take (skills#319).
+export const REMOTE_SESSION = "cse_01KataSessionStart0000";
+export const SESSION_ID = "session_01KataSessionStart0000";
+export const SESSION_URL = `https://claude.ai/code/${SESSION_ID}`;
+// The order's pull request, as the trigger names it.
+export const ORDER_REPO = "pandoscope/waybill";
+export const ORDER_PR = "190";
 export const PARSED = orderRun(ORDER, ORDER_FILE);
 if (!PARSED) throw new Error("the kata order did not parse as a review run");
 export const RUN = PARSED;
@@ -77,15 +89,15 @@ export function origins() {
 
 /**
  * Places an order as Pando does: orders/<id>.yml on order/<id> of the waybill's origin.
- * @param {ReturnType<typeof origins>} o @param {string} id
+ * @param {ReturnType<typeof origins>} o @param {string} id @param {string} [text] the order file
  */
-export function placeOrder(o, id) {
+export function placeOrder(o, id, text = ORDER) {
   const work = fs.mkdtempSync(path.join(o.root, "place-"));
   sh(work, "git", "clone", "-q", o.waybill, ".");
   identity(work);
   sh(work, "git", "switch", "-q", "-c", `order/${id}`);
   fs.mkdirSync(path.join(work, "orders"));
-  fs.writeFileSync(path.join(work, "orders", `${id}.yml`), ORDER.replace(`id: ${ORDER_ID}`, `id: ${id}`));
+  fs.writeFileSync(path.join(work, "orders", `${id}.yml`), text.replace(`id: ${ORDER_ID}`, `id: ${id}`));
   sh(work, "git", "add", "-A");
   sh(work, "git", "commit", "-q", "-m", `order: ${id}`);
   sh(work, "git", "push", "-q", "origin", `order/${id}`);
@@ -117,13 +129,89 @@ export function sessionFor(o, id) {
   fs.appendFileSync(transcript, issueRead("r0", "pandoscope", "skills", 195));
   const order = path.join(waybill, "orders", `${id}.yml`);
   const result = path.join(waybill, "results", `${id}.json`);
-  return { origins: o, id, ref: `order/${id}`, root, home, repos, clone, waybill, transcript, order, result };
+  const gh = fakeGh(root);
+  return { origins: o, id, ref: `order/${id}`, root, home, repos, clone, waybill, transcript, order, result, gh };
 }
 
-export function stage() {
+/** @param {string} [id] @param {string} [text] the order file */
+export function stage(id = ORDER_ID, text = ORDER) {
   const o = origins();
-  placeOrder(o, ORDER_ID);
-  return sessionFor(o, ORDER_ID);
+  placeOrder(o, id, text);
+  return sessionFor(o, id);
+}
+
+// ------------------------------------------------------------ fake gh
+
+// A stand-in for gh on the session's path (skills#319).
+// It serves the comments of one pull request from a JSON file shared by every session of the origins,
+// records each call, and refuses a read or a post when FAKE_GH_FAIL names it.
+const FAKE_GH = `#!/usr/bin/env node
+"use strict";
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_GH_LOG, JSON.stringify(args) + "\\n");
+const store = process.env.FAKE_GH_COMMENTS;
+const comments = fs.existsSync(store) ? JSON.parse(fs.readFileSync(store, "utf8")) : [];
+const post = args.includes("POST");
+if ((process.env.FAKE_GH_FAIL || "") === (post ? "post" : "read")) {
+  process.stderr.write("gh: refused by the kata (HTTP 403)\\n");
+  process.exit(1);
+}
+if (post) {
+  const field = args[args.indexOf("-f") + 1];
+  comments.push({ id: comments.length + 1, body: field.slice("body=".length), path: args.find((a) => a.startsWith("repos/")) });
+  fs.writeFileSync(store, JSON.stringify(comments));
+  process.stdout.write(JSON.stringify(comments[comments.length - 1]));
+} else {
+  const page = Number((/[?&]page=(\\d+)/.exec(args.find((a) => a.startsWith("repos/")) || "") || [0, 1])[1]);
+  process.stdout.write(JSON.stringify(comments.slice((page - 1) * 100, page * 100)));
+}
+`;
+
+/**
+ * Puts the fake gh on a bin directory of the session, its comments shared by the origins' sessions.
+ * @param {string} root the session's root
+ * @returns {{ bin: string, log: string, comments: string }}
+ */
+function fakeGh(root) {
+  const bin = path.join(root, "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, "gh"), FAKE_GH, { mode: 0o755 });
+  return { bin, log: path.join(root, "gh-calls.jsonl"), comments: path.join(path.dirname(root), "comments.json") };
+}
+
+/** The comments the fake gh holds. @param {ReturnType<typeof stage>} s @returns {{ body: string, path: string }[]} */
+export function comments(s) {
+  return fs.existsSync(s.gh.comments) ? JSON.parse(fs.readFileSync(s.gh.comments, "utf8")) : [];
+}
+
+/** The calls the fake gh received. @param {ReturnType<typeof stage>} s @returns {string[][]} */
+export function ghCalls(s) {
+  if (!fs.existsSync(s.gh.log)) return [];
+  return fs.readFileSync(s.gh.log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+}
+
+/**
+ * The environment a hook of the session runs in.
+ * @param {ReturnType<typeof stage>} s @param {Record<string, string>} [env]
+ * @returns {Record<string, string | undefined>}
+ */
+export function hookEnv(s, env = {}) {
+  return {
+    ...process.env,
+    PATH: `${s.gh.bin}${path.delimiter}${process.env.PATH ?? ""}`,
+    HOME: s.home,
+    CLAUDE_CONFIG_DIR: path.join(s.home, ".claude"),
+    HEARTBEAT_REPO_ROOT: s.repos,
+    CCR_TRIGGER_HEAD_REF: s.ref,
+    CCR_TRIGGER_REPO: ORDER_REPO,
+    CCR_TRIGGER_PR_NUMBER: ORDER_PR,
+    CLAUDE_CODE_REMOTE_SESSION_ID: REMOTE_SESSION,
+    FAKE_GH_LOG: s.gh.log,
+    FAKE_GH_COMMENTS: s.gh.comments,
+    FAKE_GH_FAIL: "",
+    ...env,
+  };
 }
 
 /**
@@ -135,9 +223,16 @@ export function fire(s, input, env = {}) {
   const r = spawnSync("node", [DRIVER], {
     input: JSON.stringify({ transcript_path: s.transcript, session_id: "kata", ...input }),
     encoding: "utf8",
-    env: { ...process.env, HOME: s.home, CLAUDE_CONFIG_DIR: path.join(s.home, ".claude"), HEARTBEAT_REPO_ROOT: s.repos, CCR_TRIGGER_HEAD_REF: s.ref, ...env },
+    env: hookEnv(s, env),
   });
-  return { code: r.status, err: r.stderr ?? "" };
+  return { code: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
+}
+
+/** The driver's log of the session. @param {ReturnType<typeof stage>} s @returns {Record<string, any>[]} */
+export function driverLog(s) {
+  const file = path.join(s.home, ".claude", "review-driver.jsonl");
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
 
 /** A valid result for the session's order. @param {ReturnType<typeof stage>} s */

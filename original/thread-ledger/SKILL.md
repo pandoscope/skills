@@ -478,6 +478,30 @@ failure banner carrying a ready-to-paste debugging prompt.
 `SESSION_MEMORY_URL` names the store events are written to. Unset,
 every command fails.
 
+## Order sessions
+
+A session that a waybill order fired starts the same way, whatever role the order names (skills#319).
+On `SessionStart`, before the worker's first turn, `review-driver.mjs` runs the session start in `order/start.mjs`.
+It writes the result file `results/<order id>.json` in the clone of the waybill,
+beside the order file `orders/<order id>.yml`.
+The file holds the order's id and role, the session's id `session_<id>`,
+each checkout's repository and the commit it stands on, and the state `incomplete`.
+The driver commits that one file and pushes it on the order's branch `order/<order id>`.
+Its commits, here and at a review's `Stop`, run the waybill's commit hooks.
+It then posts one comment on the order's pull request that holds the session's id and link,
+and a footer that names the session's id and says the driver posted it, not the model.
+The comment is the one write a worker's session makes to the tracker, and the driver makes it, not the worker.
+Git decides both steps, and the start spends no API call to decide.
+The start that finds no result file of this session, on origin's order branch or in the clone,
+is the session's first: it makes the commit and posts the comment.
+A resume, a compaction or a second start finds the file, and adds no commit and no comment.
+A comment whose post failed is not posted again; a fetch of the order's branch that fails posts nothing.
+When one step fails, the other still runs and the session goes on.
+The driver's log names the failure, and the hook's output tells the session.
+A session that no order fired pushes nothing and posts nothing.
+The harness names the session in `CLAUDE_CODE_REMOTE_SESSION_ID`, and the order's pull request
+in `CCR_TRIGGER_REPO` and `CCR_TRIGGER_PR_NUMBER`.
+
 ## Review sessions
 
 The waybill is the repository of orders, one YAML file per order.
@@ -495,14 +519,16 @@ It denies every git write and every forge write.
 
 The session's one output is the result file `results/<order id>.json` in the clone of the waybill,
 beside the order file `orders/<order id>.yml`.
-The result holds the order's id and the findings.
+The result holds the order's id and the findings, beside the fields that the session start wrote.
 `review/findings.schema.json` defines the result contract.
 Its top level admits fields that the contract does not name yet, so the result can grow.
 
 On `Stop`, the driver refuses to end the session until the session has read every ticket the order names,
 with the issue read tool or with `gh issue view <n> --repo <owner>/<repo>`.
 It then refuses until the result file validates against the contract.
-Once the file validates, the driver commits that one file and pushes it on the order's branch `order/<order id>` of the waybill.
+Once the file validates, the driver completes it:
+it puts back the session start's fields, which win over the reviewer's, and sets the state `complete`.
+The driver commits that one file and pushes it on the order's branch `order/<order id>` of the waybill.
 A Stop whose push did not land is refused, with a reason that names the waybill and the branch.
 When the push fails again on the Stop that follows, the loop guard releases the session:
 the driver writes that the review is released INCOMPLETE, and the order's branch holds no result.

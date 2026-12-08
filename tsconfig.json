@@ -11,11 +11,13 @@
     "skipLibCheck": true
   },
   "include": [
+    "original/thread-ledger/order/start.mjs",
     "original/thread-ledger/review-driver.mjs",
     "original/thread-ledger/review/policy.mjs",
     "tests/original/review-driver/fixtures.mjs",
     "tests/original/review-driver/test_driver.mjs",
     "tests/original/review-driver/test_gh.mjs",
-    "tests/original/review-driver/test_session.mjs"
+    "tests/original/review-driver/test_session.mjs",
+    "tests/original/review-driver/test_start.mjs"
   ]
 }
