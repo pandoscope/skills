@@ -1,9 +1,10 @@
 #!/usr/bin/env bats
-# The old hook paths (skills#283). A session that registered guard.sh
-# and verify.sh under handing-off/ before the split compacts through
-# the two scripts that stay there, and the completion check counts
-# that registration while the directory exists. This is the one test
-# file that names the old directory; it goes with the directory.
+# The old hook paths (skills#283). The role profiles still register
+# guard.sh and verify.sh under handing-off/, which stays whole beside
+# handoff-persisting until skills#333. A session registered there
+# compacts through those scripts, and the completion check counts that
+# registration while the directory exists. The tests of the forwarders
+# that replace handing-off/ go with skills#333.
 
 load store_helper
 
@@ -38,12 +39,6 @@ copy_without_old_dir() {
   COPY="$TMP/skills/handoff-persisting"
 }
 
-@test "handing-off/ holds only guard.sh and verify.sh" {
-  run ls -A "$OLD"
-  [ "$status" -eq 0 ]
-  [ "$output" = "$(printf 'guard.sh\nverify.sh')" ]
-}
-
 @test "the old guard blocks a compaction without a marker, as the new one does" {
   run "$OLD/guard.sh" <<< '{"session_id":"s1","trigger":"auto"}'
   [ "$status" -eq 2 ]
@@ -63,16 +58,6 @@ copy_without_old_dir() {
   [[ "$output" == *"COMPACTION JUST COMPLETED. The latest handoff is $TMP/state/s1.draft.md"* ]]
   [[ "$output" == *"repo#1 fix | open | merge it"* ]]
   [ -z "$(handoff_field phase)" ]
-}
-
-@test "the old scripts fail and name the path when handoff-persisting is missing" {
-  mkdir -p "$TMP/lone"
-  cp -r "$OLD" "$TMP/lone/handing-off"
-  for s in guard verify; do
-    run "$TMP/lone/handing-off/$s.sh" <<< '{"session_id":"s1"}'
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"$TMP/lone/handing-off/../handoff-persisting/$s.sh"* ]]
-  done
 }
 
 @test "check passes with the old paths registered while handing-off/ exists, and adds nothing" {
