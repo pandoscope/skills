@@ -729,22 +729,25 @@ export function ticketsRead(transcriptText) {
 /**
  * The tickets a Bash command reads with gh, as `owner/repo#n`, lowercase.
  *
- * A clean result shows that a read succeeded only when the command's exit status is the read's own.
- * DECISION:SCOPE — so only a chain of simple commands joined by `&&` counts:
- * a pipe, `;`, `||`, `&`, a subshell or a substitution lets the command exit 0 after a failed read,
- * and such a command counts no ticket. The Stop reason names the plain command, which counts.
+ * DECISION:SCOPE — a read counts whatever follows it (skills#312), as the issue read tool counts on any clean result:
+ * the reads are those of the leading chain of simple commands joined by `&&`,
+ * up to the first `|`, `||`, `;` or newline.
+ * After a pipe the command's exit status is not the read's, so a clean result can follow a failed read;
+ * skills#312 accepts that: the gate still refuses every write.
+ * A read before which the chain holds a subshell, a substitution, a backtick or a lone `&` counts nothing:
+ * it may not run, or runs inside another command.
  * @param {string} command
- * @returns {string[]} empty when the command reads no ticket, or hides a read's exit status
+ * @returns {string[]} empty when the command's leading chain reads no ticket
  */
 function ghReadsIn(command) {
   /** @type {string[]} */
   const quoted = [];
   const masked = stripHeredocs(command.trim()).replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => `\u0001${quoted.push(q) - 1}\u0002`);
-  const operators = masked.replace(/\d?(?:>>?|&>)&?\s*\S*/g, " ").replace(/&&/g, " ");
-  if (/[|;&\n`()]/.test(operators)) return [];
+  const chain = masked.replace(/\d?(?:>>?|&>)&?\s*\S*/g, " ").split(/\|\|?|;|\n/)[0];
+  if (/[&`()]/.test(chain.replace(/&&/g, " "))) return [];
   /** @type {string[]} */
   const out = [];
-  for (const segment of masked.split("&&")) {
+  for (const segment of chain.split("&&")) {
     const marked = tokens(segment, quoted);
     if (!marked.length || blankQuoted(marked[0], quoted) !== "gh" || assignments(segment).length) continue;
     const ticket = ghTicketRead(marked.slice(1).map((w) => unquote(w, quoted)));
