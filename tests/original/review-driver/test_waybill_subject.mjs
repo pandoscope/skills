@@ -216,6 +216,13 @@ describe("a session whose order cannot be read", () => {
         return { s, env: {}, file: new RegExp(`orders/${s.id}\\.yml`) };
       },
     ],
+    [
+      "a session that names no directory of clones",
+      () => {
+        const s = stage();
+        return { s, env: { HEARTBEAT_REPO_ROOT: "", SESSION_ROOT: "" }, file: new RegExp(`orders/${s.id}\\.yml`) };
+      },
+    ],
   ];
   for (const [name, make] of cases) {
     it(`fails at every hook and names the file: ${name}`, () => {

@@ -113,14 +113,14 @@ function checkoutOf(root, waybill, orderId, subjectName) {
 export function orderOf(env) {
   const ref = env.CCR_TRIGGER_HEAD_REF ?? "";
   if (!ref.startsWith("order/")) return null;
+  const orderId = ref.slice("order/".length);
+  const file = `orders/${orderId}.yml`;
   const root = env.HEARTBEAT_REPO_ROOT || env.SESSION_ROOT || "";
   if (!root) {
-    throw new Error(`the trigger names ${ref}, but neither HEARTBEAT_REPO_ROOT nor SESSION_ROOT names the directory of the session's clones`);
+    throw new Error(`the order file ${file} cannot be read: the trigger names ${ref}, but neither HEARTBEAT_REPO_ROOT nor SESSION_ROOT names the directory of the session's clones`);
   }
-  const orderId = ref.slice("order/".length);
   const waybill = path.join(root, "waybill");
   const text = orderText(waybill, orderId);
-  const file = `orders/${orderId}.yml`;
   const role = orderField(text, "role");
   if (!role) throw new Error(`the order ${file} names no role`);
   const checkout = checkoutOf(root, waybill, orderId, subjectRepository(text, file));
