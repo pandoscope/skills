@@ -482,8 +482,15 @@ every command fails.
 
 A session that a waybill order fired starts the same way, whatever role the order names (skills#319).
 On `SessionStart`, before the worker's first turn, `review-driver.mjs` runs the session start in `order/start.mjs`.
-It writes the result file `results/<order id>.json` in the clone of the waybill,
-beside the order file `orders/<order id>.yml`.
+It reads the order file `orders/<order id>.yml` from origin's order branch in the clone of the waybill,
+whatever that clone's working tree holds (skills#321).
+It writes the result file `results/<order id>.json` beside the order file, in the checkout of the order's branch.
+That checkout is the clone of the waybill,
+unless the order's subject lies in the waybill:
+the composer then switches the clone of the waybill to the subject's head,
+and the driver adds a worktree of origin's order branch at `.order-checkout/` beside the clones.
+A session whose trigger names an order that cannot be read fails at every hook, and the failure names the order file:
+the start pushes nothing, every call is denied, and a Stop is refused once and then ends the turn failing.
 The file holds the order's id and role, the session's id `session_<id>`,
 each checkout's repository and the commit it stands on, and the state `incomplete`.
 The driver commits that one file and pushes it on the order's branch `order/<order id>`.
@@ -517,8 +524,8 @@ The policy allows read commands, git read subcommands, the read forms of gh in `
 With gh a session reads its tickets and the pull request when no GitHub connector gives it the MCP read tools (skills#307).
 It denies every git write and every forge write.
 
-The session's one output is the result file `results/<order id>.json` in the clone of the waybill,
-beside the order file `orders/<order id>.yml`.
+The session's one output is the result file `results/<order id>.json` in the checkout of the order's branch,
+beside the order file `orders/<order id>.yml` ("Order sessions" above).
 The result holds the order's id and the findings, beside the fields that the session start wrote.
 `review/findings.schema.json` defines the result contract.
 Its top level admits fields that the contract does not name yet, so the result can grow.

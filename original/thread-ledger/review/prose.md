@@ -53,8 +53,10 @@ Your findings go only in the result file below.
     and the driver's denials and Stop reasons name the full path. #}
 Write one JSON object, the result, to `results/<order id>.json` in the clone of the waybill.
 That clone is `waybill/` under your working directory.
+When the pull request under review is the waybill's own, that clone stands on the pull request's head,
+and the result goes to `.order-checkout/` under your working directory instead: the checkout of the order's branch.
 The order id is the name, without `.yml`, of the order file that the newest commit to its `orders/` added:
-`git -C <waybill clone> log -1 --name-only --format= -- orders/` prints that file.
+`git -C <directory of the result> log -1 --name-only --format= -- orders/` prints that file.
 The Write tool creates the directory.
 Give the object these fields:
 
