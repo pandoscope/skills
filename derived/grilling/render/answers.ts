@@ -80,8 +80,11 @@ export function exportAnswer(q: QuestionViewModel, state: AnswerState): Exported
   const listedChosen = !q.options[state.chosen - 1].freeText;
   // A tick survives a change of choice in the page's state; only the
   // chosen option's own if-clause can travel as chosenBecause, and only
-  // the other options' as rejection reasons.
+  // the other options' as rejection reasons. The state holds reason
+  // text, not slots, so another option with the same if-clause as the
+  // chosen one cannot carry that text out as a rejection either.
   const whyNot = new Set(prompts.whyNot.map((candidate) => candidate.reason));
+  if (prompts.chosenBecause) whyNot.delete(prompts.chosenBecause.reason);
   const rejectionReasons = (state.rejectionReasons ?? []).filter((reason) => whyNot.has(reason));
   const confirmed = state.chosenBecause !== undefined && state.chosenBecause === prompts.chosenBecause?.reason;
   return {

@@ -509,6 +509,8 @@ function exportAnswer(q, state) {
     const prompts = reasonPrompts(q, state.chosen);
     const listedChosen = !q.options[state.chosen - 1].freeText;
     const whyNot = new Set(prompts.whyNot.map((candidate) => candidate.reason));
+    if (prompts.chosenBecause)
+        whyNot.delete(prompts.chosenBecause.reason);
     const rejectionReasons = (state.rejectionReasons ?? []).filter((reason) => whyNot.has(reason));
     const confirmed = state.chosenBecause !== undefined && state.chosenBecause === prompts.chosenBecause?.reason;
     return {

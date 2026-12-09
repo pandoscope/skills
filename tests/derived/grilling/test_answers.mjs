@@ -67,6 +67,17 @@ test("the chosen option's if-clause cannot be exported as a rejection reason", (
   assert.deepEqual(exported, { answer: "A2" });
 });
 
+test("a reason equal to the chosen option's if-clause is not exported as a rejection, even from another slot", () => {
+  // No rule forbids two options with one if-clause. A tick on A2's
+  // "why not" box then carries A1's own if-clause, which the renderer
+  // refuses among the rejection reasons of an answer that chose A1.
+  const session = JSON.parse(readFileSync(join(HERE, "fixtures/session.json"), "utf8"));
+  session.questions[0].options[0].ifClause = "single-writer stays guaranteed";
+  const q = buildViewModel(session).questions[0];
+  const exported = exportAnswer(q, { chosen: 1, rejectionReasons: ["single-writer stays guaranteed"] });
+  assert.deepEqual(exported, { answer: "A1" });
+});
+
 test("a ticked reason for the chosen option exports as chosenBecause", () => {
   const exported = exportAnswer(S1Q2(), { chosen: 2, chosenBecause: "other skills need the renderer too" });
   assert.deepEqual(exported, { answer: "A2", chosenBecause: "other skills need the renderer too" });
