@@ -1,0 +1,72 @@
+// Tests that the grilling skill's reference files say what the page now
+// exports: the agent reads these files, not the page's source, to know
+// what a pasted answer means and how it is recorded.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SKILL_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../../derived/grilling");
+
+// Strict expected-failure helper, as in test_render.mjs: the test PASSES
+// only while its body fails.
+const red = {
+  fails(name, fn) {
+    test(name, async () => {
+      try {
+        await fn();
+      } catch {
+        return;
+      }
+      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
+    });
+  },
+};
+
+/**
+ * One reference file of the skill, with its line breaks folded to spaces
+ * so a phrase matches across semantic line breaks.
+ *
+ * @param {string} name - File name inside derived/grilling/.
+ * @returns {string} The file's text on one line.
+ */
+function skillFile(name) {
+  return readFileSync(join(SKILL_DIR, name), "utf8").replace(/\s*\n\s*/g, " ");
+}
+
+red.fails("reading.md says how an amended hit counts in the hit rates", () => {
+  const reading = skillFile("reading.md");
+  assert.match(reading, /`amendment`/, "the answer state list must name amendment");
+  assert.match(reading, /\*\*Amendment\*\*/, "an amendment must be read as an event of its own");
+  assert.match(reading, /amended hit/, "an amended pick of the prediction slot must be named an amended hit");
+  assert.match(
+    reading,
+    /Amended hits are counted apart from plain hits in each stream/,
+    "the hit-rate section must say how an amended hit counts",
+  );
+});
+
+red.fails("reading.md reads chosenBecause as the ruling's reason, apart from the rejection reasons", () => {
+  const reading = skillFile("reading.md");
+  assert.match(reading, /`chosenBecause`[^.]*the ruling's reason/);
+  assert.match(reading, /`rejectionReasons`[^.]*why the other options lost/);
+});
+
+red.fails("recording.md records chosenBecause as the ruling's reason and keeps the amendment", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /`chosenBecause`[^.]*`operative_reason`/, "chosenBecause must map to the record's operative reason");
+  assert.match(recording, /`amendment`[^.]*record/, "the amendment must stay on the record");
+});
+
+red.fails("the skill says how to merge a paste that carries only the new answers", () => {
+  for (const name of ["SKILL.md", "reading.md"]) {
+    assert.match(skillFile(name), /new or changed since the last copy/, `${name} must say what a paste carries`);
+  }
+  assert.match(skillFile("reading.md"), /questions the paste does not name keep their answers/);
+});
+
+red.fails("format.md and SKILL.md tell the agent to keep the agenda current", () => {
+  assert.match(skillFile("format.md"), /`agenda`/);
+  assert.match(skillFile("SKILL.md"), /`agenda`/);
+});
