@@ -78,8 +78,9 @@ smell — grilling gone soft, or an echo chamber — not success. Cold
 misses score nothing against the preference model (there was none):
 they are judgment calibration, and the best seeds for new rules.
 Near-ties are never counted as misses.
-Amended hits are counted apart from plain hits in each stream, as a count of their own:
-never a plain hit, never a miss.
+Amended hits are a stream of their own in the hit rates:
+never a plain hit, never a miss,
+and no confirmation of the rules that drove the prediction: only plain hits confirm rules.
 
 ## Scores
 

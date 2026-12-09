@@ -42,9 +42,17 @@ test("reading.md says how an amended hit counts in the hit rates", () => {
   assert.match(reading, /amended hit/, "an amended pick of the prediction slot must be named an amended hit");
   assert.match(
     reading,
-    /Amended hits are counted apart from plain hits in each stream/,
-    "the hit-rate section must say how an amended hit counts",
+    /Amended hits are a stream of their own in the hit rates/,
+    "the hit-rate section must give amended hits a stream of their own, as pandoscope/skills#324 asks",
   );
+});
+
+test("recording.md keeps an amended hit out of the plain hits and their rule confirmations", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /counts it as a plain hit and confirms the prediction's rules/, "must say what the store does with it");
+  assert.match(recording, /amended hits as a stream of their own/, "the session PR must report them apart");
+  assert.match(recording, /reverts the confirmations/, "the confirmations a plain hit earns must not stand");
+  assert.match(recording, /agentic-engineering-template#368/, "must name the store's ticket");
 });
 
 test("reading.md reads chosenBecause as the ruling's reason, apart from the rejection reasons", () => {

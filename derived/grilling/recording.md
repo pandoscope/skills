@@ -25,8 +25,13 @@ file carries only what grilling itself owes.
   `rejectionReasons` stay with the options they name, as their operative rejections.
   An `amendment` stays on the record as a field `amendment`, and `chosen` names the option with its amendment.
   The store has no outcome for an amended hit:
-  an amended pick of the prediction slot records `outcome` `hit`,
-  and the session PR's numbers count it apart from the plain hits.
+  its validator refuses `refined` on the prediction slot,
+  so an amended pick of the prediction slot records `outcome` `hit`, with its `amendment`.
+  The store then counts it as a plain hit and confirms the prediction's rules
+  (pandoscope/agentic-engineering-template#368).
+  Until that is fixed, the session PR names each amended hit,
+  reports amended hits as a stream of their own beside the plain hits,
+  and reverts the confirmations they earned.
 
 ## One session at a time
 
