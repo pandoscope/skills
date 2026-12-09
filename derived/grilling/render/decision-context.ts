@@ -38,6 +38,12 @@ export interface GrillingSession {
    * recorded here explicitly. Lineage footnotes link it when present.
    */
   preferenceDocs?: Record<string, string>;
+  /**
+   * The topics not yet asked, one line each, in the order they come.
+   * A topic leaves the agenda when it is asked as a question; the agent
+   * may reorder, add or drop topics as answers open or close branches.
+   */
+  agenda?: string[];
 }
 
 /** One decision put to the user, with full provenance and answer state. */
@@ -157,6 +163,18 @@ export interface AnswerState {
    * selections — several may apply), recorded verbatim.
    */
   rejectionReasons?: string[];
+  /**
+   * The chosen option's if-clause, confirmed as why it was chosen —
+   * the ruling's reason, kept apart from the other options'
+   * `rejectionReasons`.
+   */
+  chosenBecause?: string;
+  /**
+   * The chosen listed option, accepted with a change to what it
+   * entails ("A1, but use `--patch`"). Overrides content, where
+   * `correction` overrides the reason.
+   */
+  amendment?: string;
   /**
    * Correction affordance ("N, but actually because …" / "N, BAB …"):
    * the chosen option accepted, its stated if-clause overridden by this
