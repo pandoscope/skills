@@ -53,6 +53,16 @@ test("reading.md reads chosenBecause as the ruling's reason, apart from the reje
   assert.match(reading, /`rejectionReasons`[^.]*why the other options lost/);
 });
 
+test("reading.md lets no choice alone turn the chosen if-clause into a reason", () => {
+  const reading = skillFile("reading.md");
+  assert.doesNotMatch(
+    reading,
+    /confirms that option's if-clause as the operative rejection reason/,
+    "the old rule reads the chosen if-clause as a rejection reason without a tick",
+  );
+  assert.match(reading, /The choice alone confirms no reason/);
+});
+
 test("recording.md records chosenBecause as the ruling's reason and keeps the amendment", () => {
   const recording = skillFile("recording.md");
   assert.match(recording, /`chosenBecause`[^.]*`operative_reason`/, "chosenBecause must map to the record's operative reason");

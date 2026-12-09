@@ -36,11 +36,11 @@ Read them as typed events, not as a preference score:
   here. Neither win nor loss; recorded distinctly so a rule is not
   punished for being cited where it was irrelevant.
 
-Choosing a listed option confirms that option's if-clause as the
-operative rejection reason — recorded verbatim, never inferred. The
-non-chosen options' if-clauses are recorded presumed-false, and
-confirmed in one line only when the record would otherwise be
-ambiguous.
+The choice alone confirms no reason.
+The chosen option's if-clause becomes the ruling's reason only when the decider ticks it as `chosenBecause`;
+a listed option chosen without that tick is a silent pick.
+The non-chosen options' if-clauses are recorded presumed-false unless ticked as `rejectionReasons`,
+and confirmed in one line only when the record would otherwise be ambiguous.
 
 `chosenBecause` is the chosen option's if-clause, ticked by the decider as why they chose it:
 the ruling's reason, stated rather than presumed.
