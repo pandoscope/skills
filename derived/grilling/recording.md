@@ -20,6 +20,13 @@ file carries only what grilling itself owes.
   [reading.md](reading.md).
 - **The numbers for the session PR.** The store requires hit rates in
   two streams; grilling is what knows them.
+- **Answer fields the store names otherwise.**
+  `chosenBecause` is the ruling's reason: record it as the record's `operative_reason`, with `operative_reason_source` `stated`.
+  `rejectionReasons` stay with the options they name, as their operative rejections.
+  An `amendment` stays on the record as a field `amendment`, and `chosen` names the option with its amendment.
+  The store has no outcome for an amended hit:
+  an amended pick of the prediction slot records `outcome` `hit`,
+  and the session PR's numbers count it apart from the plain hits.
 
 ## One session at a time
 

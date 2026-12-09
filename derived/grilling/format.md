@@ -77,5 +77,14 @@ docs; lineage footnotes link them. Fill from store's `preferences.json`
 provenance data (same verbatim-rule-text identity) — never by guessing
 from rule line.
 
+## Agenda (`agenda`)
+
+The topics not yet asked, one line each, in the order they come.
+A topic leaves the agenda when it is asked as a question.
+Reorder, add or drop topics as answers open or close branches:
+the page shows the current agenda below the current question as "still to come",
+and the text fallback lists it after the questions.
+Empty or absent once nothing is left to ask.
+
 Interpreting returned answers — selection events, hit-rate streams,
 score meaning — is [reading.md](reading.md), not this file.

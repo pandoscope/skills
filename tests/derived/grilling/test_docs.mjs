@@ -35,7 +35,7 @@ function skillFile(name) {
   return readFileSync(join(SKILL_DIR, name), "utf8").replace(/\s*\n\s*/g, " ");
 }
 
-red.fails("reading.md says how an amended hit counts in the hit rates", () => {
+test("reading.md says how an amended hit counts in the hit rates", () => {
   const reading = skillFile("reading.md");
   assert.match(reading, /`amendment`/, "the answer state list must name amendment");
   assert.match(reading, /\*\*Amendment\*\*/, "an amendment must be read as an event of its own");
@@ -47,26 +47,26 @@ red.fails("reading.md says how an amended hit counts in the hit rates", () => {
   );
 });
 
-red.fails("reading.md reads chosenBecause as the ruling's reason, apart from the rejection reasons", () => {
+test("reading.md reads chosenBecause as the ruling's reason, apart from the rejection reasons", () => {
   const reading = skillFile("reading.md");
   assert.match(reading, /`chosenBecause`[^.]*the ruling's reason/);
   assert.match(reading, /`rejectionReasons`[^.]*why the other options lost/);
 });
 
-red.fails("recording.md records chosenBecause as the ruling's reason and keeps the amendment", () => {
+test("recording.md records chosenBecause as the ruling's reason and keeps the amendment", () => {
   const recording = skillFile("recording.md");
   assert.match(recording, /`chosenBecause`[^.]*`operative_reason`/, "chosenBecause must map to the record's operative reason");
   assert.match(recording, /`amendment`[^.]*record/, "the amendment must stay on the record");
 });
 
-red.fails("the skill says how to merge a paste that carries only the new answers", () => {
+test("the skill says how to merge a paste that carries only the new answers", () => {
   for (const name of ["SKILL.md", "reading.md"]) {
     assert.match(skillFile(name), /new or changed since the last copy/, `${name} must say what a paste carries`);
   }
   assert.match(skillFile("reading.md"), /questions the paste does not name keep their answers/);
 });
 
-red.fails("format.md and SKILL.md tell the agent to keep the agenda current", () => {
+test("format.md and SKILL.md tell the agent to keep the agenda current", () => {
   assert.match(skillFile("format.md"), /`agenda`/);
   assert.match(skillFile("SKILL.md"), /`agenda`/);
 });
