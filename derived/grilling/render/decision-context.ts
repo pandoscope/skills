@@ -231,7 +231,12 @@ export function validateGrillingSession(value: unknown): GrillingSession {
     if (!Array.isArray(session.agenda)) {
       throw new Error(`agenda must be an array of topics, got: ${JSON.stringify(session.agenda)}`);
     }
-    session.agenda.forEach((topic, i) => requireNonEmptyString(topic, `agenda[${i}]`));
+    session.agenda.forEach((topic, i) => {
+      requireNonEmptyString(topic, `agenda[${i}]`);
+      if (/[\r\n]/.test(topic as string)) {
+        throw new Error(`agenda[${i}] must be one line per topic, got: ${JSON.stringify(topic)}`);
+      }
+    });
     requireUnique(session.agenda as string[], "agenda");
   }
   session.questions.forEach((question, i) => {

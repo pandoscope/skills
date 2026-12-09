@@ -323,6 +323,18 @@ test("an empty agenda validates and renders no still-to-come section", () => {
   assert.doesNotMatch(readFileSync(join(outDir, "session.md"), "utf8"), /Still to come/);
 });
 
+test("an agenda topic must be one line", () => {
+  // The text fallback writes each topic as one list item; a line break
+  // would split the item and the agenda would no longer be one line per topic.
+  for (const topic of ["naming\nstorage", "naming\r\nstorage", "naming\rstorage"]) {
+    const session = validSession();
+    session.agenda = ["first topic", topic];
+    const { status, stderr } = render(sessionFile(session));
+    assert.equal(status, 1, `${JSON.stringify(topic)}: expected rejection, got exit ${status}`);
+    assert.match(stderr, /agenda\[1\].*one line/, `${JSON.stringify(topic)}: error does not name the field`);
+  }
+});
+
 test("a confirmed reason for the chosen option shows as the ruling's reason", () => {
   const session = validSession();
   session.questions[1].answer = { chosen: 2, chosenBecause: "other skills need the renderer too" };
