@@ -57,6 +57,8 @@ where `"answer": "A2"` is `chosen: 2` and every other key is the answer state fi
 Merge a paste into the session JSON:
 each entry replaces that question's answer,
 and questions the paste does not name keep their answers.
+An empty entry `{}` clears that question's answer:
+the decider took back an answer they had copied, so remove it and the question is open again.
 An entry for a question answered before is a revisit.
 
 ## Prediction vs recommendation

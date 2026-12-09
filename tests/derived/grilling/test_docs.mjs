@@ -66,6 +66,10 @@ test("the skill says how to merge a paste that carries only the new answers", ()
   assert.match(skillFile("reading.md"), /questions the paste does not name keep their answers/);
 });
 
+test("reading.md says that an empty entry in a paste clears the answer", () => {
+  assert.match(skillFile("reading.md"), /An empty entry `\{\}` clears that question's answer/);
+});
+
 test("format.md and SKILL.md tell the agent to keep the agenda current", () => {
   assert.match(skillFile("format.md"), /`agenda`/);
   assert.match(skillFile("SKILL.md"), /`agenda`/);

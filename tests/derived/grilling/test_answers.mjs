@@ -138,6 +138,15 @@ test("a copy with nothing new or changed carries no answers", () => {
   assert.deepEqual(answersSince(answers, structuredClone(answers)), {});
 });
 
+test("an answer cleared since the last copy travels as an empty entry", () => {
+  // S1Q1 was copied as A2, then unselected; S1Q2 was copied as skipped,
+  // then un-skipped. The agent's session JSON still holds both answers,
+  // so the copy must say that they are gone.
+  const copied = { S1Q1: { answer: "A2" }, S1Q2: { skipped: true }, S1Q3: { answer: "A1" } };
+  const current = { S1Q3: { answer: "A1" } };
+  assert.deepEqual(answersSince(current, copied), { S1Q1: {}, S1Q2: {} });
+});
+
 test("the first copy of a fresh session carries every answer", () => {
   const current = { S1Q1: { answer: "A2" } };
   assert.deepEqual(answersSince(current, {}), current);
