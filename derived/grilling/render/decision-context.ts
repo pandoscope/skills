@@ -201,7 +201,7 @@ export interface AnswerState {
  */
 export function validateGrillingSession(value: unknown): GrillingSession {
   const session = requireRecord(value, "grilling session");
-  requireKnownKeys(session, ["version", "session", "questions", "preferences", "preferenceDocs"], "grilling session");
+  requireKnownKeys(session, ["version", "session", "questions", "preferences", "preferenceDocs", "agenda"], "grilling session");
   if (session.version !== 2) {
     throw new Error(`version must be 2, got: ${JSON.stringify(session.version)}`);
   }
@@ -226,6 +226,13 @@ export function validateGrillingSession(value: unknown): GrillingSession {
       }
       requireNonEmptyString(url, `preferenceDocs[${JSON.stringify(name)}]`);
     }
+  }
+  if (session.agenda !== undefined) {
+    if (!Array.isArray(session.agenda)) {
+      throw new Error(`agenda must be an array of topics, got: ${JSON.stringify(session.agenda)}`);
+    }
+    session.agenda.forEach((topic, i) => requireNonEmptyString(topic, `agenda[${i}]`));
+    requireUnique(session.agenda as string[], "agenda");
   }
   session.questions.forEach((question, i) => {
     const q = validateQuestion(question, `questions[${i}]`, preferences);
@@ -321,7 +328,7 @@ function validateQuestion(value: unknown, path: string, preferences: string[]): 
     requireNonEmptyString(nearTie.differsOn, `${path}.nearTie.differsOn`);
   }
 
-  if (q.answer !== undefined) validateAnswer(q.answer, options.length, `${path}.answer`, preferences);
+  if (q.answer !== undefined) validateAnswer(q.answer, options, `${path}.answer`, preferences);
   return value as DecisionQuestion;
 }
 
@@ -329,16 +336,20 @@ function validateQuestion(value: unknown, path: string, preferences: string[]): 
  * Validate one answer state.
  *
  * @param value - Untyped answer entry.
- * @param listedCount - Number of listed options (free-text slot is
- *   listedCount + 1).
+ * @param options - The question's listed options (the free-text slot is
+ *   options.length + 1).
  * @param path - Field path for error messages.
  * @param preferences - The session's ordered preference names.
  * @throws Error naming the offending field and value.
  */
-function validateAnswer(value: unknown, listedCount: number, path: string, preferences: string[]): void {
+function validateAnswer(value: unknown, options: DecisionOption[], path: string, preferences: string[]): void {
   const answer = requireRecord(value, path);
-  requireKnownKeys(answer, ["chosen", "freeText", "rejectionReasons", "correction", "skipped", "disconfirmedPreferences"], path);
-  const freeTextSlot = listedCount + 1;
+  requireKnownKeys(
+    answer,
+    ["chosen", "freeText", "chosenBecause", "amendment", "rejectionReasons", "correction", "skipped", "disconfirmedPreferences"],
+    path,
+  );
+  const freeTextSlot = options.length + 1;
   if (answer.chosen !== undefined) {
     if (typeof answer.chosen !== "number" || !Number.isInteger(answer.chosen) || answer.chosen < 1 || answer.chosen > freeTextSlot) {
       throw new Error(`${path}.chosen must be a slot number 1-${freeTextSlot}, got: ${JSON.stringify(answer.chosen)}`);
@@ -351,7 +362,7 @@ function validateAnswer(value: unknown, listedCount: number, path: string, prefe
     throw new Error(`${path} must either choose a slot or be skipped, got: ${JSON.stringify(answer)}`);
   }
   if (answer.skipped === true) {
-    for (const excluded of ["chosen", "freeText", "rejectionReasons", "correction"]) {
+    for (const excluded of ["chosen", "freeText", "chosenBecause", "amendment", "rejectionReasons", "correction"]) {
       if (answer[excluded] !== undefined) {
         throw new Error(`${path} is skipped but carries ${excluded} — a skipped answer records no choice`);
       }
@@ -364,12 +375,33 @@ function validateAnswer(value: unknown, listedCount: number, path: string, prefe
     throw new Error(`${path}.freeText belongs only to the free-text slot (${freeTextSlot}), but slot ${answer.chosen} was chosen`);
   }
   if (answer.freeText !== undefined) requireNonEmptyString(answer.freeText, `${path}.freeText`);
+  const chosenOption = typeof answer.chosen === "number" && answer.chosen !== freeTextSlot ? options[answer.chosen - 1] : undefined;
+  if (answer.chosenBecause !== undefined) {
+    // The chosen option's if-clause, confirmed: a different reason is a
+    // correction, and the free-text slot has no if-clause to confirm.
+    if (chosenOption === undefined || answer.chosenBecause !== chosenOption.ifClause) {
+      throw new Error(
+        `${path}.chosenBecause must be the chosen option's if-clause (${JSON.stringify(chosenOption?.ifClause)}), got: ${JSON.stringify(answer.chosenBecause)}`,
+      );
+    }
+  }
+  if (answer.amendment !== undefined) {
+    if (chosenOption === undefined) {
+      throw new Error(`${path}.amendment belongs to a chosen listed option, but the answer chose slot ${JSON.stringify(answer.chosen)}`);
+    }
+    requireNonEmptyString(answer.amendment, `${path}.amendment`);
+  }
   if (answer.correction !== undefined) requireNonEmptyString(answer.correction, `${path}.correction`);
   if (answer.rejectionReasons !== undefined) {
     if (!Array.isArray(answer.rejectionReasons)) {
       throw new Error(`${path}.rejectionReasons must be an array, got: ${JSON.stringify(answer.rejectionReasons)}`);
     }
     answer.rejectionReasons.forEach((reason, i) => requireNonEmptyString(reason, `${path}.rejectionReasons[${i}]`));
+    if (chosenOption?.ifClause !== undefined && answer.rejectionReasons.includes(chosenOption.ifClause)) {
+      throw new Error(
+        `${path}.rejectionReasons carries the chosen option's own if-clause ${JSON.stringify(chosenOption.ifClause)} — that is why it was chosen (chosenBecause), not why another lost`,
+      );
+    }
   }
   if (answer.disconfirmedPreferences !== undefined) {
     if (!Array.isArray(answer.disconfirmedPreferences)) {

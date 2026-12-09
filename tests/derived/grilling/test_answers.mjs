@@ -41,7 +41,7 @@ const S1Q2 = () => fixtureViewModel().questions[1];
 // S1Q1: A1 "Postgres" (no if-clause), A2 "SQLite" ("single-writer stays guaranteed").
 const S1Q1 = () => fixtureViewModel().questions[0];
 
-red.fails("the chosen option's if-clause is offered as why this one, the others' as why not", () => {
+test("the chosen option's if-clause is offered as why this one, the others' as why not", () => {
   const prompts = reasonPrompts(S1Q2(), 2);
   assert.deepEqual(prompts.chosenBecause, { slot: "A2", reason: "other skills need the renderer too" });
   assert.deepEqual(prompts.whyNot, [], "A1 has no if-clause, so nothing is offered as why not A1");
@@ -51,13 +51,13 @@ red.fails("the chosen option's if-clause is offered as why this one, the others'
   assert.deepEqual(reversed.whyNot, [{ slot: "A2", reason: "single-writer stays guaranteed" }]);
 });
 
-red.fails("a free-text ruling offers no why-this-one, and every listed if-clause as why not", () => {
+test("a free-text ruling offers no why-this-one, and every listed if-clause as why not", () => {
   const prompts = reasonPrompts(S1Q1(), 3);
   assert.equal(prompts.chosenBecause, undefined);
   assert.deepEqual(prompts.whyNot, [{ slot: "A2", reason: "single-writer stays guaranteed" }]);
 });
 
-red.fails("the chosen option's if-clause cannot be exported as a rejection reason", () => {
+test("the chosen option's if-clause cannot be exported as a rejection reason", () => {
   // The state a decider leaves after ticking A2's if-clause while A1 was
   // chosen, then switching to A2: the tick must not travel as a rejection.
   const exported = exportAnswer(S1Q2(), {
@@ -67,32 +67,32 @@ red.fails("the chosen option's if-clause cannot be exported as a rejection reaso
   assert.deepEqual(exported, { answer: "A2" });
 });
 
-red.fails("a ticked reason for the chosen option exports as chosenBecause", () => {
+test("a ticked reason for the chosen option exports as chosenBecause", () => {
   const exported = exportAnswer(S1Q2(), { chosen: 2, chosenBecause: "other skills need the renderer too" });
   assert.deepEqual(exported, { answer: "A2", chosenBecause: "other skills need the renderer too" });
 });
 
-red.fails("a chosenBecause left over from another option is not exported", () => {
+test("a chosenBecause left over from another option is not exported", () => {
   const exported = exportAnswer(S1Q2(), { chosen: 1, chosenBecause: "other skills need the renderer too" });
   assert.deepEqual(exported, { answer: "A1" });
 });
 
-red.fails('"A1, but use --patch" exports as chosen 1 with an amendment, not as the free-text slot', () => {
+test('"A1, but use --patch" exports as chosen 1 with an amendment, not as the free-text slot', () => {
   const exported = exportAnswer(S1Q1(), { chosen: 1, amendment: "use `--patch`" });
   assert.deepEqual(exported, { answer: "A1", amendment: "use `--patch`" });
 });
 
-red.fails("an amendment belongs to a listed option, never to the free-text slot", () => {
+test("an amendment belongs to a listed option, never to the free-text slot", () => {
   const exported = exportAnswer(S1Q1(), { chosen: 3, freeText: "DuckDB", amendment: "use `--patch`" });
   assert.deepEqual(exported, { answer: "A3", freeText: "DuckDB" });
 });
 
-red.fails("an open question exports nothing, a skipped one exports the skip", () => {
+test("an open question exports nothing, a skipped one exports the skip", () => {
   assert.equal(exportAnswer(S1Q1(), {}), undefined);
   assert.deepEqual(exportAnswer(S1Q1(), { skipped: true }), { skipped: true });
 });
 
-red.fails("exportAnswer keeps every field the page exported before", () => {
+test("exportAnswer keeps every field the page exported before", () => {
   const exported = exportAnswer(S1Q1(), {
     chosen: 3,
     freeText: "DuckDB, we already embed it elsewhere",
@@ -109,7 +109,7 @@ red.fails("exportAnswer keeps every field the page exported before", () => {
   });
 });
 
-red.fails("a copy carries only the answers new or changed since the last copy", () => {
+test("a copy carries only the answers new or changed since the last copy", () => {
   const copied = { S1Q1: { answer: "A1" }, S1Q2: { answer: "A2" } };
   const current = {
     S1Q1: { answer: "A1" },
@@ -122,12 +122,12 @@ red.fails("a copy carries only the answers new or changed since the last copy", 
   });
 });
 
-red.fails("a copy with nothing new or changed carries no answers", () => {
+test("a copy with nothing new or changed carries no answers", () => {
   const answers = { S1Q1: { answer: "A1", rejectionReasons: ["x", "y"] } };
   assert.deepEqual(answersSince(answers, structuredClone(answers)), {});
 });
 
-red.fails("the first copy of a fresh session carries every answer", () => {
+test("the first copy of a fresh session carries every answer", () => {
   const current = { S1Q1: { answer: "A2" } };
   assert.deepEqual(answersSince(current, {}), current);
 });

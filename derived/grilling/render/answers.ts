@@ -57,9 +57,11 @@ export interface ReasonPrompts {
  * @returns The chosen option's if-clause apart from the other options'.
  */
 export function reasonPrompts(q: QuestionViewModel, chosen: number): ReasonPrompts {
-  void q;
-  void chosen;
-  throw new Error("not implemented: reasonPrompts");
+  const chosenId = `A${chosen}`;
+  return {
+    chosenBecause: q.candidateReasons.find((candidate) => candidate.slot === chosenId),
+    whyNot: q.candidateReasons.filter((candidate) => candidate.slot !== chosenId),
+  };
 }
 
 /**
@@ -71,9 +73,26 @@ export function reasonPrompts(q: QuestionViewModel, chosen: number): ReasonPromp
  *   neither answered nor skipped.
  */
 export function exportAnswer(q: QuestionViewModel, state: AnswerState): ExportedAnswer | undefined {
-  void q;
-  void state;
-  throw new Error("not implemented: exportAnswer");
+  const disconfirmed = state.disconfirmedPreferences?.length ? { disconfirmedPreferences: state.disconfirmedPreferences } : {};
+  if (state.skipped) return { ...disconfirmed, skipped: true };
+  if (state.chosen === undefined) return undefined;
+  const prompts = reasonPrompts(q, state.chosen);
+  const listedChosen = !q.options[state.chosen - 1].freeText;
+  // A tick survives a change of choice in the page's state; only the
+  // chosen option's own if-clause can travel as chosenBecause, and only
+  // the other options' as rejection reasons.
+  const whyNot = new Set(prompts.whyNot.map((candidate) => candidate.reason));
+  const rejectionReasons = (state.rejectionReasons ?? []).filter((reason) => whyNot.has(reason));
+  const confirmed = state.chosenBecause !== undefined && state.chosenBecause === prompts.chosenBecause?.reason;
+  return {
+    answer: `A${state.chosen}`,
+    ...(state.freeText && { freeText: state.freeText }),
+    ...(confirmed && { chosenBecause: state.chosenBecause }),
+    ...(listedChosen && state.amendment && { amendment: state.amendment }),
+    ...(rejectionReasons.length && { rejectionReasons }),
+    ...(state.correction && { correction: state.correction }),
+    ...disconfirmed,
+  };
 }
 
 /**
@@ -85,7 +104,14 @@ export function exportAnswer(q: QuestionViewModel, state: AnswerState): Exported
  *   differently; empty when nothing changed.
  */
 export function answersSince(current: ExportedAnswers, copied: ExportedAnswers): ExportedAnswers {
-  void current;
-  void copied;
-  throw new Error("not implemented: answersSince");
+  // DECISION:SCOPE — an answer cleared since the last copy is not in the
+  // delta: the export has no shape for "no answer", so the earlier
+  // answer stands in the agent's session JSON until a new one replaces it.
+  // Both sides come from exportAnswer, which builds keys in one fixed
+  // order, so equal answers serialize equally.
+  const changed: ExportedAnswers = {};
+  for (const [id, answer] of Object.entries(current)) {
+    if (JSON.stringify(answer) !== JSON.stringify(copied[id])) changed[id] = answer;
+  }
+  return changed;
 }

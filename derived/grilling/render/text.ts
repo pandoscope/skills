@@ -14,6 +14,7 @@ import type { SessionViewModel, QuestionViewModel, OptionView } from "./view-mod
 export function renderMarkdown(vm: SessionViewModel): string {
   const lines: string[] = [`# ${vm.title}`, ""];
   for (const question of vm.questions) lines.push(...questionLines(question));
+  if (vm.agenda.length) lines.push("## Still to come", "", ...vm.agenda.map((topic) => `- ${topic}`), "");
   lines.push(`*${vm.answerHint}*`, "");
   return lines.join("\n");
 }

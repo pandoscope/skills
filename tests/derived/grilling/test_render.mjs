@@ -303,7 +303,7 @@ test("rejects sessions violating the schema, naming the offending field", () => 
   }
 });
 
-red.fails("the agenda renders as still to come, after the questions asked", () => {
+test("the agenda renders as still to come, after the questions asked", () => {
   const session = validSession();
   session.agenda = ["Naming of the CLI", "Where the store lives"];
   const path = sessionFile(session);
@@ -315,7 +315,7 @@ red.fails("the agenda renders as still to come, after the questions asked", () =
   assert.deepEqual(JSON.parse(embeddedJson(html)).agenda, session.agenda, "the page needs the agenda in its data");
 });
 
-red.fails("an empty agenda validates and renders no still-to-come section", () => {
+test("an empty agenda validates and renders no still-to-come section", () => {
   const session = validSession();
   session.agenda = [];
   const { status, stderr, outDir } = render(sessionFile(session));
@@ -323,7 +323,7 @@ red.fails("an empty agenda validates and renders no still-to-come section", () =
   assert.doesNotMatch(readFileSync(join(outDir, "session.md"), "utf8"), /Still to come/);
 });
 
-red.fails("a confirmed reason for the chosen option shows as the ruling's reason", () => {
+test("a confirmed reason for the chosen option shows as the ruling's reason", () => {
   const session = validSession();
   session.questions[1].answer = { chosen: 2, chosenBecause: "other skills need the renderer too" };
   const { status, stderr, outDir } = render(sessionFile(session));
@@ -333,7 +333,7 @@ red.fails("a confirmed reason for the chosen option shows as the ruling's reason
   assert.doesNotMatch(md, /Rejected: other skills need the renderer too/, "the chosen option's reason is no rejection");
 });
 
-red.fails("an amended option shows the option with its amendment", () => {
+test("an amended option shows the option with its amendment", () => {
   const session = validSession();
   session.questions[0].answer = { chosen: 1, amendment: "use `--patch`" };
   const { status, stderr, outDir } = render(sessionFile(session));
@@ -341,7 +341,7 @@ red.fails("an amended option shows the option with its amendment", () => {
   assert.match(readFileSync(join(outDir, "session.md"), "utf8"), /^> S1Q1A1: Postgres — amended: use `--patch`$/m);
 });
 
-red.fails("refuses answers that mix the chosen option's reason with the others'", () => {
+test("refuses answers that mix the chosen option's reason with the others'", () => {
   const cases = [
     [
       "the chosen option's if-clause as a rejection reason",
