@@ -131,3 +131,10 @@ test("the first copy of a fresh session carries every answer", () => {
   const current = { S1Q1: { answer: "A2" } };
   assert.deepEqual(answersSince(current, {}), current);
 });
+
+test("a skipped question keeps its disconfirmed preferences in the export", () => {
+  assert.deepEqual(exportAnswer(S1Q1(), { skipped: true, disconfirmedPreferences: ["prefer-boring-tech"] }), {
+    disconfirmedPreferences: ["prefer-boring-tech"],
+    skipped: true,
+  });
+});
