@@ -62,7 +62,7 @@ async function copyWith(page, className) {
   return JSON.parse(page.clipboard.at(-1));
 }
 
-red.fails("both copy buttons stand above the question with their labels, the raw text below", () => {
+test("both copy buttons stand above the question with their labels, the raw text below", () => {
   const page = fixturePage();
   const copyOne = page.one("copy-button");
   const copyAll = page.one("copy-all-button");
@@ -75,7 +75,7 @@ red.fails("both copy buttons stand above the question with their labels, the raw
   assert.ok(orderOf(page.app, page.one("export-box")) > orderOf(page.app, lastOption), "the raw text must stand below the question");
 });
 
-red.fails("the first copy button's label follows the question on screen", () => {
+test("the first copy button's label follows the question on screen", () => {
   const page = fixturePage();
   nav(page).next.click();
   assert.equal(page.one("copy-button").textContent, "Copy S1Q3 Answer");
@@ -84,7 +84,7 @@ red.fails("the first copy button's label follows the question on screen", () => 
   assert.equal(page.one("copy-button").textContent, "Copy S1Q1 Answer");
 });
 
-red.fails("the first copy button copies the answer of the question on screen only", async () => {
+test("the first copy button copies the answer of the question on screen only", async () => {
   const page = fixturePage();
   nav(page).prev.click();
   assert.deepEqual(await copyWith(page, "copy-button"), {
@@ -118,7 +118,7 @@ test("Copy All Answers copies every answer of the session", async () => {
   assert.deepEqual(copied.answers.S1Q2, { answer: "A1" });
 });
 
-red.fails("a changed answer disables the navigation and the page says why next to it", () => {
+test("a changed answer disables the navigation and the page says why next to it", () => {
   const page = fixturePage();
   assert.equal(nav(page).next.disabled, false);
   page.all("option")[1].click();
@@ -130,7 +130,7 @@ red.fails("a changed answer disables the navigation and the page says why next t
   assert.ok(page.one("question-nav").children.includes(why), "the reason must stand next to the buttons");
 });
 
-red.fails("a typed change disables the navigation as the decider types", async () => {
+test("a typed change disables the navigation as the decider types", async () => {
   const page = fixturePage();
   page.all("option")[1].click();
   await copyWith(page, "copy-button");
@@ -141,7 +141,7 @@ red.fails("a typed change disables the navigation as the decider types", async (
   assert.equal(page.one("nav-lock").hidden, false);
 });
 
-red.fails("a copy of the answer on screen enables the navigation again", async () => {
+test("a copy of the answer on screen enables the navigation again", async () => {
   const page = fixturePage();
   page.all("option")[1].click();
   await copyWith(page, "copy-button");
@@ -150,7 +150,7 @@ red.fails("a copy of the answer on screen enables the navigation again", async (
   assert.equal(page.one("nav-lock").hidden, true);
 });
 
-red.fails("Copy All Answers enables the navigation again", async () => {
+test("Copy All Answers enables the navigation again", async () => {
   const page = fixturePage();
   page.all("option")[1].click();
   await copyWith(page, "copy-all-button");
@@ -158,7 +158,7 @@ red.fails("Copy All Answers enables the navigation again", async () => {
   assert.equal(page.one("nav-lock").hidden, true);
 });
 
-red.fails("an answer changed back to the one last copied enables the navigation without a copy", () => {
+test("an answer changed back to the one last copied enables the navigation without a copy", () => {
   const page = fixturePage();
   const option = () => page.all("option")[1];
   option().click();
@@ -168,7 +168,7 @@ red.fails("an answer changed back to the one last copied enables the navigation 
   assert.deepEqual(page.clipboard, []);
 });
 
-red.fails("a skip stays on its question until it is copied", async () => {
+test("a skip stays on its question until it is copied", async () => {
   const page = fixturePage();
   page.one("skip-button").click();
   assert.equal(page.one("copy-button").textContent, "Copy S1Q2 Answer", "a skip must not leave its question uncopied");

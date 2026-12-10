@@ -124,3 +124,16 @@ export function answersSince(current: ExportedAnswers, copied: ExportedAnswers):
   }
   return changed;
 }
+
+/**
+ * Whether two exported answers say the same.
+ *
+ * @param a - One answer, or undefined for none.
+ * @param b - The other, or undefined for none.
+ * @returns True when both are absent or carry equal fields.
+ */
+export function sameAnswer(a: ExportedAnswer | undefined, b: ExportedAnswer | undefined): boolean {
+  // Both sides come from exportAnswer, which builds keys in one fixed
+  // order, so equal answers serialize equally.
+  return JSON.stringify(a) === JSON.stringify(b);
+}

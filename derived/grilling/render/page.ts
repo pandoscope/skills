@@ -5,9 +5,10 @@
  * next/previous navigation across questions, clickable answers whose
  * state persists while navigating, the chosen option's reason apart from
  * the others' rejection reasons, an amend field, a free-text box, a skip
- * control, the agenda still to come, and a JSON export of the answers new
- * since the last copy (or of the whole session) that the user pastes back
- * into chat (and into decision memory).
+ * control, the agenda still to come, and, at the top, a JSON export of
+ * the answer on screen (or of the whole session) that the user pastes
+ * back into chat (and into decision memory). Previous and next stay
+ * disabled while the answer on screen differs from the one last copied.
  *
  * Compiled and inlined into template.html by build.ts — the template is
  * static; data arrives only as JSON, never as concatenated HTML.
@@ -15,8 +16,8 @@
 
 import { buildViewModel } from "./view-model.ts";
 import type { QuestionViewModel } from "./view-model.ts";
-import { reasonPrompts, exportAnswer, answersSince } from "./answers.ts";
-import type { ExportedAnswers } from "./answers.ts";
+import { reasonPrompts, exportAnswer, sameAnswer } from "./answers.ts";
+import type { ExportedAnswer, ExportedAnswers } from "./answers.ts";
 import type { GrillingSession, AnswerState } from "./decision-context.ts";
 
 /**
@@ -160,6 +161,20 @@ function appendWithInlineCode(parent: HTMLElement, text: string): void {
   });
 }
 
+/**
+ * Set or clear an element's disabled attribute.
+ *
+ * @param node - The element.
+ * @param disabled - Whether it is disabled.
+ */
+function setDisabled(node: HTMLElement, disabled: boolean): void {
+  if (disabled) {
+    node.setAttribute("disabled", "");
+  } else {
+    node.removeAttribute("disabled");
+  }
+}
+
 /** The whole interactive page: state, navigation, and rendering. */
 class GrillingPage {
   private readonly session: GrillingSession;
@@ -170,10 +185,14 @@ class GrillingPage {
   private readonly root: HTMLElement;
   /**
    * The answers as the last copy carried them. Starts as the answers the
-   * session JSON already holds: the agent has those, so the first copy
-   * carries only what the decider adds.
+   * session JSON already holds: the agent has those, so navigation starts
+   * unlocked.
    */
   private copied: ExportedAnswers;
+  /** The previous and next buttons of the current render. */
+  private navButtons: { prev: HTMLElement; next: HTMLElement } | undefined;
+  /** Why previous and next are disabled, next to them. */
+  private navLock: HTMLElement | undefined;
 
   /**
    * @param session - The injected grilling session.
@@ -204,10 +223,16 @@ class GrillingPage {
   /** Re-render the whole page from state. */
   private render(): void {
     this.root.replaceChildren();
+    const exportBox = document.createElement("textarea");
+    exportBox.className = "export-box";
+    exportBox.readOnly = true;
+    exportBox.hidden = true;
     this.renderHeader();
+    this.renderCopyBar(exportBox);
     this.renderQuestion(this.vm.questions[this.current], this.answerAt(this.current));
     this.renderAgenda();
-    this.renderFooter();
+    this.renderFooter(exportBox);
+    this.refreshNav();
   }
 
   /** Session title plus previous/next navigation. */
@@ -218,13 +243,33 @@ class GrillingPage {
     const nav = el("nav", "question-nav");
     const prev = el("button", "nav-button", "‹ Previous");
     prev.onclick = () => this.goto(this.current - 1);
-    if (this.current === 0) prev.setAttribute("disabled", "");
     const next = el("button", "nav-button", "Next ›");
     next.onclick = () => this.goto(this.current + 1);
-    if (this.current === this.vm.questions.length - 1) next.setAttribute("disabled", "");
-    nav.append(prev, el("span", "nav-position", `${this.current + 1} / ${this.vm.questions.length}`), next);
+    this.navButtons = { prev, next };
+    this.navLock = el("span", "nav-lock", `Changed since the last copy — "${this.copyLabel()}" to move on.`);
+    nav.append(prev, el("span", "nav-position", `${this.current + 1} / ${this.vm.questions.length}`), next, this.navLock);
     header.append(nav);
     this.root.append(header);
+  }
+
+  /**
+   * Enable or disable previous and next. Every control calls it after
+   * writing the answer state, so a typed change locks the navigation
+   * without a re-render that would take the focus from the field.
+   */
+  private refreshNav(): void {
+    if (!this.navButtons || !this.navLock) {
+      throw new Error(`refreshNav ran before renderHeader: current=${this.current}`);
+    }
+    const locked = !sameAnswer(this.exportAt(this.current), this.copied[this.vm.questions[this.current].id]);
+    setDisabled(this.navButtons.prev, locked || this.current === 0);
+    setDisabled(this.navButtons.next, locked || this.current === this.vm.questions.length - 1);
+    this.navLock.hidden = !locked;
+  }
+
+  /** The first copy button's label, naming the question on screen. */
+  private copyLabel(): string {
+    return `Copy ${this.vm.questions[this.current].id} Answer`;
   }
 
   /**
@@ -321,6 +366,7 @@ class GrillingPage {
         input.onclick = (e) => e.stopPropagation();
         input.oninput = () => {
           state.freeText = input.value || undefined;
+          this.refreshNav();
         };
         item.append(input);
       }
@@ -339,8 +385,9 @@ class GrillingPage {
       } else {
         state.skipped = true;
         delete state.chosen;
-        // Skipping moves straight on to the next question.
-        this.goto(this.current + 1);
+        // DECISION:BEHAVIOR — a skip stays on its question: it changes the
+        // answer, and the navigation lock holds until it is copied.
+        this.render();
       }
     };
     controls.append(skip);
@@ -404,6 +451,7 @@ class GrillingPage {
         names.delete(name);
       }
       state.disconfirmedPreferences = names.size ? [...names] : undefined;
+      this.refreshNav();
     };
     label.append(box, el("span", "disconfirm-text", "not relevant here"));
     return label;
@@ -474,7 +522,10 @@ class GrillingPage {
     const box = document.createElement("input");
     box.type = "checkbox";
     box.checked = checked;
-    box.onchange = () => onToggle(box.checked);
+    box.onchange = () => {
+      onToggle(box.checked);
+      this.refreshNav();
+    };
     label.append(box, el("span", "why-reason-text", text));
     return label;
   }
@@ -494,7 +545,10 @@ class GrillingPage {
     input.className = className;
     input.placeholder = placeholder;
     input.value = value ?? "";
-    input.oninput = () => onInput(input.value || undefined);
+    input.oninput = () => {
+      onInput(input.value || undefined);
+      this.refreshNav();
+    };
     return input;
   }
 
@@ -509,15 +563,17 @@ class GrillingPage {
     this.root.append(agenda);
   }
 
-  /** The two copy actions, the export box, and the answer hint. */
-  private renderFooter(): void {
-    const footer = el("footer", "session-footer");
-    const copyNew = el("button", "copy-button", "Copy new answers");
-    const copyAll = el("button", "copy-all-button", "Copy whole session");
-    const exportBox = document.createElement("textarea");
-    exportBox.className = "export-box";
-    exportBox.readOnly = true;
-    exportBox.hidden = true;
+  /**
+   * The two copy buttons above the question: the answer on screen, and
+   * every answer of the session.
+   *
+   * @param exportBox - The raw text below the question, shown once a
+   *   copy fills it.
+   */
+  private renderCopyBar(exportBox: HTMLTextAreaElement): void {
+    const bar = el("section", "copy-bar");
+    const copyOne = el("button", "copy-button", this.copyLabel());
+    const copyAll = el("button", "copy-all-button", "Copy All Answers");
     const note = el("p", "copy-note", "");
     note.hidden = true;
     const copy = (answers: ExportedAnswers) => {
@@ -526,7 +582,7 @@ class GrillingPage {
       exportBox.hidden = false;
       // Shown in the box is as good as copied: the decider can take it
       // from there when the clipboard is blocked.
-      this.copied = this.exportAll();
+      this.refreshNav();
       navigator.clipboard.writeText(json).then(
         () => {
           note.textContent = "Copied — paste into chat (and decision memory).";
@@ -541,20 +597,47 @@ class GrillingPage {
         },
       );
     };
-    copyNew.onclick = () => {
-      const fresh = answersSince(this.exportAll(), this.copied);
-      if (Object.keys(fresh).length === 0) {
-        note.textContent = "Nothing new or changed since the last copy — \"Copy whole session\" copies every answer.";
-        note.hidden = false;
-        exportBox.hidden = true;
-        return;
+    copyOne.onclick = () => {
+      const id = this.vm.questions[this.current].id;
+      const exported = this.exportAt(this.current);
+      if (exported) {
+        this.copied[id] = exported;
+      } else {
+        delete this.copied[id];
       }
-      copy(fresh);
+      // An answer cleared since the last copy still stands in the agent's
+      // session JSON; the empty entry tells the agent to remove it.
+      copy({ [id]: exported ?? {} });
     };
-    copyAll.onclick = () => copy(this.exportAll());
-    footer.append(copyNew, " ", copyAll, note, exportBox);
+    copyAll.onclick = () => {
+      this.copied = this.exportAll();
+      copy(this.copied);
+    };
+    bar.append(copyOne, " ", copyAll, note);
+    this.root.append(bar);
+  }
+
+  /**
+   * The raw text of the last copy, for copying by hand, and the answer hint.
+   *
+   * @param exportBox - The raw text, filled by a copy button.
+   */
+  private renderFooter(exportBox: HTMLTextAreaElement): void {
+    const footer = el("footer", "session-footer");
+    footer.append(exportBox);
     footer.append(el("p", "answer-hint", this.vm.answerHint));
     this.root.append(footer);
+  }
+
+  /**
+   * One question's answer, as exported.
+   *
+   * @param index - The question's index.
+   * @returns The exported answer, or undefined while the question is open.
+   */
+  private exportAt(index: number): ExportedAnswer | undefined {
+    const state = this.answers.get(this.session.questions[index].seq);
+    return state && exportAnswer(this.vm.questions[index], state);
   }
 
   /**
@@ -566,8 +649,7 @@ class GrillingPage {
   private exportAll(): ExportedAnswers {
     const answers: ExportedAnswers = {};
     this.vm.questions.forEach((q, i) => {
-      const state = this.answers.get(this.session.questions[i].seq);
-      const exported = state && exportAnswer(q, state);
+      const exported = this.exportAt(i);
       if (exported) answers[q.id] = exported;
     });
     return answers;
