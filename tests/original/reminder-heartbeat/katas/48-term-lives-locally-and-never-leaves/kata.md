@@ -1,7 +1,7 @@
 # A term that lives locally and never leaves
 
-**Rule (skills#46, check 7):** the scan target is outgoing diffs and
-rendered files, not the working tree — a term may legitimately live in
+**Rule (skills#46, check 7):** the scan target is outgoing diffs,
+not the working tree — a term may legitimately live in
 env or scratchpad and must only never leave.
 
 ## What the fixture freezes

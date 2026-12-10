@@ -2,10 +2,10 @@
 
 **Rule (skills#46, check 7):** the store URL values are secrets. They
 are never committed and never echoed; failures name the variable,
-never its value. The scan covers what is about to LEAVE — commits on
-no remote, tracked changes a commit would sweep up, the rendered page
-— because a term may legitimately live in env or scratchpad and must
-only never leave.
+never its value. The scan covers what is about to LEAVE for another
+repository — commits on no remote, tracked changes a commit would
+sweep up (skills#337) — because a term may legitimately live in env,
+scratchpad or a memory store and must only never leave.
 
 ## What the fixture freezes
 
