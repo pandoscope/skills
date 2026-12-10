@@ -390,7 +390,7 @@ test("refuses answers that mix the chosen option's reason with the others'", () 
   }
 });
 
-red.fails("the text fallback names the page's copy buttons", () => {
+test("the text fallback names the page's copy buttons", () => {
   const { status, stderr, outDir } = render(join(FIXTURES, "session.json"));
   assert.equal(status, 0, `renderer failed: ${stderr}`);
   const md = readFileSync(join(outDir, "session.md"), "utf8");

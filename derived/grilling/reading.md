@@ -50,8 +50,11 @@ and the renderer refuses it among the rejection reasons.
 
 ## A paste from the page
 
-The page's "Copy new answers" carries only the answers new or changed since the last copy;
-"Copy whole session" carries every answer.
+The page's "Copy S«s»Q«q» Answer" carries the answer of the question on screen;
+"Copy All Answers" carries every answer of the session.
+The page keeps previous and next disabled until a changed answer is copied,
+but it knows that an answer was copied, not that it was pasted:
+when a paste seems to be missing, ask for "Copy All Answers".
 Both paste as `{"session": N, "answers": {"S«s»Q«q»": {…}}}`,
 where `"answer": "A2"` is `chosen: 2` and every other key is the answer state field of its name.
 Merge a paste into the session JSON:

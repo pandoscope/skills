@@ -77,7 +77,7 @@ test("recording.md records chosenBecause as the ruling's reason and keeps the am
   assert.match(recording, /`amendment`[^.]*record/, "the amendment must stay on the record");
 });
 
-red.fails("the skill names the page's copy buttons and what each paste carries", () => {
+test("the skill names the page's copy buttons and what each paste carries", () => {
   for (const name of ["SKILL.md", "reading.md"]) {
     const text = skillFile(name);
     assert.match(text, /"Copy S«s»Q«q» Answer"[^.]*the question on screen/, `${name} must name the first button and what it copies`);
