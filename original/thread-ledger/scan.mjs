@@ -10,6 +10,9 @@
 // came from — because echoing the value would put the secret in the
 // very channel this scanner guards.
 
+/** The variables whose values name the memory stores, and are built-in terms. */
+export const STORE_URL_VARIABLES = ["SESSION_MEMORY_URL", "DECISION_MEMORY_URL", "EVIDENCE_MEMORY_URL"];
+
 /**
  * The terms to scan for, labeled by source.
  *
@@ -25,7 +28,7 @@
  */
 export function blocklistTerms(env) {
   const terms = [];
-  for (const name of ["SESSION_MEMORY_URL", "DECISION_MEMORY_URL", "EVIDENCE_MEMORY_URL"]) {
+  for (const name of STORE_URL_VARIABLES) {
     if (env[name]) terms.push({ label: name, value: env[name] });
   }
   (env.PUSH_BLOCKLIST ?? "")

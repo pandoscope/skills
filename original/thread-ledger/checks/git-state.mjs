@@ -8,14 +8,33 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
-import { blocklistTerms, scanText, shellRef } from "../scan.mjs";
+import { blocklistTerms, scanText, shellRef, STORE_URL_VARIABLES } from "../scan.mjs";
 import { committedThisTurn, gitOrNull } from "../context.mjs";
+import { tail } from "../ledger.mjs";
+
+/**
+ * The owner/repo pairs of the memory stores the environment names.
+ *
+ * DECISION:IFACE — a clone is a store when its origin's trailing
+ * owner/repo pair matches a store URL variable's, not when the two
+ * strings are equal. Managed environments rewrite remotes through local
+ * proxies, and `storeCheckout` and the recorder's own origin check
+ * compare the same pair for the same reason; an exact match would scan
+ * the store again exactly where sessions run.
+ *
+ * @param {Record<string, string | undefined>} env the environment
+ * @returns {Set<string>} lowercase owner/repo pairs; empty when no store
+ *   URL variable is set
+ */
+function storeTails(env) {
+  return new Set(STORE_URL_VARIABLES.filter((name) => env[name]).map((name) => tail(env[name])));
+}
 
 /**
  * Check 7 — nothing outgoing carries a blocked term (skills#46).
  *
- * Scans what is about to LEAVE — commits on no remote, tracked changes
- * a commit would sweep up, and the rendered page — never untracked
+ * Scans what is about to LEAVE for another repository — commits on no
+ * remote, tracked changes a commit would sweep up — never untracked
  * files or the environment: a term may legitimately live in env or
  * scratchpad and must only never leave. Runs before the pushed check so
  * this block precedes that check's push instruction; a term caught here
@@ -23,6 +42,19 @@ import { committedThisTurn, gitOrNull } from "../context.mjs";
  * and the confirm command counts matches rather than printing them —
  * echoing either would put the secret in the very channel this check
  * guards.
+ *
+ * The memory stores and the rendered page are not scanned (skills#337):
+ * both are private and read by the principal alone, and one append-only
+ * event carrying a store URL blocked every turn for good.
+ *
+ * @param {{clones: {name: string, path: string}[]}} ctx the turn's
+ *   context; only `clones` is read
+ * @returns {{verdict: "unconfigured", detail: string}} when no store URL
+ *   variable and no PUSH_BLOCKLIST is set
+ * @returns {{verdict: "pass", detail: string}} when no clone outside the
+ *   memory stores carries a term in its outgoing diff
+ * @returns {{verdict: "fail", detail: string, reason: string}} naming
+ *   each hit by clone and source, never by value
  */
 export function checkPushBlocklist(ctx) {
   const terms = blocklistTerms(process.env);
@@ -34,8 +66,11 @@ export function checkPushBlocklist(ctx) {
       detail: "no store URL variables and no PUSH_BLOCKLIST — nothing to scan for",
     };
   }
+  const stores = storeTails(process.env);
   const hits = [];
   for (const repo of ctx.clones) {
+    const origin = gitOrNull(repo.path, "remote", "get-url", "origin");
+    if (origin && stores.has(tail(origin))) continue;
     const outgoing = [
       gitOrNull(repo.path, "log", "-p", "HEAD", "--not", "--remotes") ?? "",
       gitOrNull(repo.path, "diff", "HEAD") ?? "",
@@ -47,15 +82,6 @@ export function checkPushBlocklist(ctx) {
         confirm:
           `git -C ${repo.path} log -p HEAD --not --remotes | grep -cF ${shellRef(label)} && ` +
           `git -C ${repo.path} diff HEAD | grep -cF ${shellRef(label)}`,
-      });
-    }
-  }
-  if (ctx.renderPath && fs.existsSync(ctx.renderPath)) {
-    for (const label of scanText(fs.readFileSync(ctx.renderPath, "utf8"), terms)) {
-      hits.push({
-        source: label,
-        where: `the rendered page at ${ctx.renderPath}`,
-        confirm: `grep -cF ${shellRef(label)} ${ctx.renderPath}`,
       });
     }
   }
@@ -74,10 +100,10 @@ export function checkPushBlocklist(ctx) {
         `    confirm (match counts only): ${hit.confirm}`,
       ]),
       "",
-      "Remove the term from what would leave — amend or drop the commits, " +
-        "or re-render the page from a clean source — before anything is " +
-        "pushed or published. Untracked files and the environment are not " +
-        "scanned: a term may live there, it must only never leave.",
+      "Remove the term from what would leave — amend or drop the commits — " +
+        "before anything is pushed. Untracked files, the environment and " +
+        "the memory stores are not scanned: a term may live there, it must " +
+        "only never leave.",
     ].join("\n"),
   };
 }
