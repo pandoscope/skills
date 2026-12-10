@@ -17,7 +17,7 @@
 // is dumb and cumulative so that changing this file's mind about a
 // metric does not invalidate a corpus already recorded.
 //
-//     node diligence.mjs [--log <path>] [--json]
+//     node diligence.mjs [--log <path>] [--json] [--cut <ISO time>]
 
 import fs from "node:fs";
 import path from "node:path";
@@ -75,8 +75,22 @@ function pct(part, whole) {
   return whole ? `${Math.round((part / whole) * 100)}%` : "—";
 }
 
-/** The whole report as text. */
-export function report(records, disputes = []) {
+/** Blocks per turn as `0.50 (1/2)`, or `— (0/0)` with no turn to divide by. */
+function perTurn({ blocks, turns }) {
+  const rate = turns ? (blocks / turns).toFixed(2) : "—";
+  return `${rate} (${blocks}/${turns})`;
+}
+
+/**
+ * The whole report as text.
+ *
+ * @param {object[]} records the compliance log
+ * @param {object[]} disputes filed check defects
+ * @param {string|null} cut an ISO time; when given, the report adds the
+ *   blocked rounds per turn before and after it, per model and check
+ * @returns {string} the report
+ */
+export function report(records, disputes = [], cut = null) {
   const turns = turnsOf(records);
   if (!turns.length) return "No compliance records yet — nothing to measure.\n";
   const lines = [];
@@ -126,6 +140,17 @@ export function report(records, disputes = []) {
         `${pct(row.clean, row.turns).padStart(14)}   ${String(row.extra).padStart(12)}   ` +
         `${String(row.output).padStart(13)}`,
     );
+  }
+
+  if (cut) {
+    lines.push("");
+    lines.push(`Blocks per turn before and after ${cut}`);
+    lines.push("  model                  check              before          after");
+    for (const row of blocksAround(records, cut)) {
+      lines.push(
+        `  ${row.model.padEnd(22)} ${row.check.padEnd(18)} ${perTurn(row.before).padEnd(15)} ${perTurn(row.after)}`,
+      );
+    }
   }
 
   // Printed with the numbers, not filed in a ticket nobody reads beside
@@ -178,16 +203,24 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
         `${disputesFile} ignored — a dispute needs check, ticket, reason and from.\n`,
     );
   }
+  // When a change took effect: the report then splits blocked rounds
+  // per turn at that time (skills#341, skills#342).
+  const cat = argv.indexOf("--cut");
+  const cut = cat >= 0 ? argv[cat + 1] : null;
+  if (cat >= 0 && Number.isNaN(Date.parse(cut ?? ""))) {
+    throw new Error(`diligence: --cut needs an ISO time, got ${JSON.stringify(cut)}`);
+  }
   if (argv.includes("--json")) {
     const turns = turnsOf(records);
+    const around = cut ? { cut, rows: blocksAround(records, cut) } : null;
     process.stdout.write(
       `${JSON.stringify(
-        { turns, checks: perCheck(records, turns, disputes), models: perModel(turns), disputes },
+        { turns, checks: perCheck(records, turns, disputes), models: perModel(turns), disputes, around },
         null,
         2,
       )}\n`,
     );
   } else {
-    process.stdout.write(report(records, disputes));
+    process.stdout.write(report(records, disputes, cut));
   }
 }

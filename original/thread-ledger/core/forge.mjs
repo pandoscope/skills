@@ -251,6 +251,9 @@ export function knownPrs(events) {
  * this code: a GitLab org writes its own base and patterns and every
  * canonical form follows — tickets at `/-/issues`, merge requests at
  * `/-/merge_requests` — with nothing here naming a vendor.
+ *
+ * @returns {{repos: object, url: Function, base: string, patterns: {ticket: string, pr: string}}}
+ *   the shortcode map, the link builder, and the base and patterns it builds from
  */
 export function forgeOf(config) {
   const repos = config.repos ?? config;
@@ -264,7 +267,7 @@ export function forgeOf(config) {
       .replaceAll("{base}", base)
       .replaceAll("{repo}", repo)
       .replaceAll("{n}", String(num));
-  return { repos, url };
+  return { repos, url, base, patterns };
 }
 
 

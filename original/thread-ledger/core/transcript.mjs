@@ -142,6 +142,45 @@ export function lastAssistantText(text) {
 
 
 /**
+ * The text the assistant wrote during the turn's work (skills#342).
+ *
+ * The turn starts at `since`; its work ends at the turn's last tool
+ * call. Text after that call is the reply, which carries the turn's
+ * reference list, so the list cannot be built from what it is attached
+ * to. Run as a tool call, `ledger references` is that last call, and
+ * sees the same text the Stop hook sees.
+ *
+ * @param {string} text the transcript JSONL
+ * @param {string|Date|null} since the turn's start; null reads from the top
+ * @returns {string[]} the text blocks, in transcript order; empty when
+ *   the turn made no tool call
+ */
+export function turnWork(text, since) {
+  const boundary = since ? new Date(since).getTime() : null;
+  const blocks = [];
+  let worked = 0;
+  for (const line of String(text).split("\n")) {
+    if (!line.trim()) continue;
+    let record;
+    try {
+      record = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (record?.type !== "assistant") continue;
+    if (boundary && record.timestamp && new Date(record.timestamp).getTime() < boundary) continue;
+    const content = record.message?.content;
+    if (!Array.isArray(content)) continue;
+    for (const block of content) {
+      if (block?.type === "text" && block.text?.trim()) blocks.push(block.text);
+      if (block?.type === "tool_use") worked = blocks.length;
+    }
+  }
+  return blocks.slice(0, worked);
+}
+
+
+/**
  * `text` with fenced blocks and inline code removed.
  *
  * Code is quoted material, not prose: commit messages, ledger events
