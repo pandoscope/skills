@@ -531,18 +531,6 @@ function exportAnswer(q, state) {
         ...disconfirmed,
     };
 }
-function answersSince(current, copied) {
-    const changed = {};
-    for (const [id, answer] of Object.entries(current)) {
-        if (JSON.stringify(answer) !== JSON.stringify(copied[id]))
-            changed[id] = answer;
-    }
-    for (const id of Object.keys(copied)) {
-        if (!(id in current))
-            changed[id] = {};
-    }
-    return changed;
-}
 function sameAnswer(a, b) {
     return JSON.stringify(a) === JSON.stringify(b);
 }

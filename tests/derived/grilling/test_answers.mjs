@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildViewModel } from "../../../derived/grilling/render/view-model.ts";
-import { reasonPrompts, exportAnswer, answersSince } from "../../../derived/grilling/render/answers.ts";
+import { reasonPrompts, exportAnswer } from "../../../derived/grilling/render/answers.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -118,38 +118,6 @@ test("exportAnswer keeps every field the page exported before", () => {
     correction: "ops wants one engine",
     disconfirmedPreferences: ["prefer-boring-tech"],
   });
-});
-
-test("a copy carries only the answers new or changed since the last copy", () => {
-  const copied = { S1Q1: { answer: "A1" }, S1Q2: { answer: "A2" } };
-  const current = {
-    S1Q1: { answer: "A1" },
-    S1Q2: { answer: "A2", amendment: "pin the version" },
-    S1Q3: { skipped: true },
-  };
-  assert.deepEqual(answersSince(current, copied), {
-    S1Q2: { answer: "A2", amendment: "pin the version" },
-    S1Q3: { skipped: true },
-  });
-});
-
-test("a copy with nothing new or changed carries no answers", () => {
-  const answers = { S1Q1: { answer: "A1", rejectionReasons: ["x", "y"] } };
-  assert.deepEqual(answersSince(answers, structuredClone(answers)), {});
-});
-
-test("an answer cleared since the last copy travels as an empty entry", () => {
-  // S1Q1 was copied as A2, then unselected; S1Q2 was copied as skipped,
-  // then un-skipped. The agent's session JSON still holds both answers,
-  // so the copy must say that they are gone.
-  const copied = { S1Q1: { answer: "A2" }, S1Q2: { skipped: true }, S1Q3: { answer: "A1" } };
-  const current = { S1Q3: { answer: "A1" } };
-  assert.deepEqual(answersSince(current, copied), { S1Q1: {}, S1Q2: {} });
-});
-
-test("the first copy of a fresh session carries every answer", () => {
-  const current = { S1Q1: { answer: "A2" } };
-  assert.deepEqual(answersSince(current, {}), current);
 });
 
 test("a skipped question keeps its disconfirmed preferences in the export", () => {

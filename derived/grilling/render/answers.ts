@@ -1,6 +1,6 @@
 /**
  * Answer export of the grilling page: which reasons the page offers for
- * a choice, what one answer exports as, and which answers a copy carries.
+ * a choice, what one answer exports as, and whether two answers say the same.
  * Pure functions with no DOM, so the export is testable outside a
  * browser; page.ts only lays out what these return.
  *
@@ -99,30 +99,6 @@ export function exportAnswer(q: QuestionViewModel, state: AnswerState): Exported
     ...(state.correction && { correction: state.correction }),
     ...disconfirmed,
   };
-}
-
-/**
- * The answers that are new or changed since the last copy.
- *
- * @param current - Every answer the page exports now.
- * @param copied - The answers as the last copy carried them.
- * @returns The entries of `current` that `copied` lacks or holds
- *   differently, plus an empty entry for each answer `copied` holds and
- *   `current` no longer has; empty when nothing changed.
- */
-export function answersSince(current: ExportedAnswers, copied: ExportedAnswers): ExportedAnswers {
-  // Both sides come from exportAnswer, which builds keys in one fixed
-  // order, so equal answers serialize equally.
-  const changed: ExportedAnswers = {};
-  for (const [id, answer] of Object.entries(current)) {
-    if (JSON.stringify(answer) !== JSON.stringify(copied[id])) changed[id] = answer;
-  }
-  // An answer cleared since the last copy still stands in the agent's
-  // session JSON; the empty entry tells the agent to remove it.
-  for (const id of Object.keys(copied)) {
-    if (!(id in current)) changed[id] = {};
-  }
-  return changed;
 }
 
 /**
