@@ -4,8 +4,9 @@
 are never committed and never echoed; failures name the variable,
 never its value. The scan covers what is about to LEAVE for another
 repository — commits on no remote, tracked changes a commit would
-sweep up (skills#337) — because a term may legitimately live in env,
-scratchpad or a memory store and must only never leave.
+sweep up (skills#337, skills#339) — because a term may legitimately
+live in env, scratchpad, a memory store or the waybill and must only
+never leave.
 
 ## What the fixture freezes
 

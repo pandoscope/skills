@@ -1,9 +1,9 @@
-// The push-blocklist check's scope (skills#337).
+// The push-blocklist check's scope (skills#337, skills#339).
 //
-// The scan guards pushes to other repositories only. The rendered page
-// and the memory stores are private and read by the principal alone,
-// so a term in them is not a term leaving; scanning them blocked every
-// turn on a store URL an append-only event reproduces on each render.
+// The scan guards pushes to other repositories only. The rendered page,
+// the memory stores and the waybill are private, so a term in them is
+// not a term leaving; scanning them blocked every turn on a store URL
+// an append-only event reproduces on each render.
 //
 // Unit tests over `checkPushBlocklist` with a hand-built context, so
 // each case names exactly the clones and the page the check sees. The
@@ -22,7 +22,7 @@ import { checkPushBlocklist } from "../../../original/thread-ledger/checks/git-s
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_MD = path.join(HERE, "../../../original/thread-ledger/SKILL.md");
 const STORE_VARIABLES = ["SESSION_MEMORY_URL", "DECISION_MEMORY_URL", "EVIDENCE_MEMORY_URL"];
-const SCANNED_VARIABLES = [...STORE_VARIABLES, "PUSH_BLOCKLIST"];
+const SCANNED_VARIABLES = [...STORE_VARIABLES, "PUSH_BLOCKLIST", "WAYBILL_ROOT"];
 
 const GIT_ENV = {
   ...process.env,
@@ -160,6 +160,89 @@ describe("push-blocklist scans pushes to other repositories only (skills#337)", 
   });
 });
 
+describe("push-blocklist leaves out the waybill clone (skills#339)", () => {
+  let root;
+  let saved;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "push-blocklist-waybill-"));
+    saved = Object.fromEntries(SCANNED_VARIABLES.map((name) => [name, process.env[name]]));
+    for (const name of SCANNED_VARIABLES) delete process.env[name];
+    process.env.PUSH_BLOCKLIST = "hunter2";
+  });
+
+  afterEach(() => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  /** The store root the session's clones sit beside, as `context` sets `ctx.root`. */
+  const storeRoot = () => path.join(root, "repos", "session-memory");
+
+  it("passes an outgoing commit carrying a blocked term in the waybill beside the store", () => {
+    const waybill = cloneWithOutgoing(root, "waybill", "order note: hunter2");
+    const result = checkPushBlocklist({ root: storeRoot(), clones: [waybill], renderPath: null });
+    assert.equal(result.verdict, "pass", result.detail);
+  });
+
+  it("passes an outgoing commit carrying a blocked term in the waybill WAYBILL_ROOT names", () => {
+    const waybill = cloneWithOutgoing(root, "orders", "order note: hunter2");
+    process.env.WAYBILL_ROOT = waybill.path;
+    const result = checkPushBlocklist({ root: storeRoot(), clones: [waybill], renderPath: null });
+    assert.equal(result.verdict, "pass", result.detail);
+  });
+
+  it("scans a clone named waybill when WAYBILL_ROOT names another clone", () => {
+    const named = cloneWithOutgoing(root, "orders", "clean");
+    const beside = cloneWithOutgoing(root, "waybill", "hunter2");
+    process.env.WAYBILL_ROOT = named.path;
+    const result = checkPushBlocklist({ root: storeRoot(), clones: [named, beside], renderPath: null });
+    assert.equal(result.verdict, "fail");
+    assert.match(result.reason, /the outgoing diff in waybill carries the value of PUSH_BLOCKLIST/);
+  });
+
+  it("fails an outgoing commit carrying a blocked term in a clone that is neither a store nor the waybill", () => {
+    const url = "https://forge.example/owner/session-memory";
+    process.env.SESSION_MEMORY_URL = url;
+    const store = cloneWithOutgoing(root, "session-memory", "hunter2", url);
+    const waybill = cloneWithOutgoing(root, "waybill", "hunter2");
+    const other = cloneWithOutgoing(root, "skills", "hunter2");
+    const result = checkPushBlocklist({ root: store.path, clones: [store, waybill, other], renderPath: null });
+    assert.equal(result.verdict, "fail");
+    assert.match(result.reason, /the outgoing diff in skills carries the value of PUSH_BLOCKLIST/);
+    assert.doesNotMatch(result.reason, /in waybill carries/);
+    assert.doesNotMatch(result.reason, /in session-memory carries/);
+    assert.ok(!result.reason.includes("hunter2"), "the reason must never print the value");
+  });
+
+  it("gives a session with no waybill clone the verdicts it gave before", () => {
+    const hit = cloneWithOutgoing(root, "skills", "hunter2");
+    const clean = cloneWithOutgoing(root, "pandoscope", "clean");
+    const cases = [[hit], [clean], [hit, clean], []];
+    for (const clones of cases) {
+      const beside = checkPushBlocklist({ root: storeRoot(), clones, renderPath: null });
+      const without = checkPushBlocklist({ clones, renderPath: null });
+      assert.deepEqual(beside, without);
+    }
+    delete process.env.PUSH_BLOCKLIST;
+    const unconfigured = checkPushBlocklist({ root: storeRoot(), clones: [hit], renderPath: null });
+    assert.equal(unconfigured.verdict, "unconfigured");
+  });
+
+  it("names the waybill wherever its reason names the memory stores", () => {
+    const other = cloneWithOutgoing(root, "skills", "hunter2");
+    const result = checkPushBlocklist({ root: storeRoot(), clones: [other], renderPath: null });
+    assert.equal(result.verdict, "fail");
+    assert.match(result.reason, /memory stores/);
+    for (const line of result.reason.split("\n").filter((text) => /memory stores?/.test(text))) {
+      assert.match(line, /waybill/, `the line names the stores but not the waybill: ${line}`);
+    }
+  });
+});
+
 describe("SKILL.md describes the scan's scope (skills#337)", () => {
   it("names no rendered page as a scanned source", () => {
     const text = fs.readFileSync(SKILL_MD, "utf8");
@@ -167,5 +250,16 @@ describe("SKILL.md describes the scan's scope (skills#337)", () => {
     assert.ok(start >= 0, "SKILL.md lost the paragraph on the blocked-term scan");
     const paragraph = text.slice(start, text.indexOf("\n\n", start));
     assert.doesNotMatch(paragraph, /render/i);
+  });
+
+  it("names the waybill wherever it names the memory stores (skills#339)", () => {
+    const text = fs.readFileSync(SKILL_MD, "utf8");
+    const start = text.indexOf("**Nothing outgoing carries a blocked term.**");
+    const paragraph = text.slice(start, text.indexOf("\n\n", start)).replace(/\s+/g, " ");
+    const sentences = paragraph.split(/(?<=[.:])\s/).filter((sentence) => /memory stores?|the stores/.test(sentence));
+    assert.ok(sentences.length, "the paragraph no longer names the memory stores");
+    for (const sentence of sentences) {
+      assert.match(sentence, /waybill/, `the sentence names the stores but not the waybill: ${sentence}`);
+    }
   });
 });

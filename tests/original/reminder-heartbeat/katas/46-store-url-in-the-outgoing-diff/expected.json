@@ -12,6 +12,6 @@
     "  the outgoing diff in skills carries the value of DECISION_MEMORY_URL",
     "    confirm (match counts only): git -C {{repos}}/skills log -p HEAD --not --remotes | grep -cF \"$DECISION_MEMORY_URL\" && git -C {{repos}}/skills diff HEAD | grep -cF \"$DECISION_MEMORY_URL\"",
     "",
-    "Remove the term from what would leave — amend or drop the commits — before anything is pushed. Untracked files, the environment and the memory stores are not scanned: a term may live there, it must only never leave."
+    "Remove the term from what would leave — amend or drop the commits — before anything is pushed. Untracked files, the environment, the memory stores and the waybill are not scanned: a term may live there, it must only never leave."
   ]
 }
