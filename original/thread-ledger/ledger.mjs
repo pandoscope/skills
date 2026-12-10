@@ -24,9 +24,10 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { LedgerError, fold } from "./core.mjs";
+import { LedgerError, fold, lastUserTurnAt } from "./core.mjs";
 import { renderBody, renderMarkdown } from "./views.mjs";
 import {
+  clonesUnder,
   readAll,
   readCodes,
   readDiligence,
@@ -40,6 +41,7 @@ import { mergedReport, reconcile } from "./store/reconcile.mjs";
 import { guardRange } from "./store/guard.mjs";
 import { readShortcodeMap } from "./store/shortcodes.mjs";
 import { renderPage } from "./store/pages.mjs";
+import { referenceList } from "./references.mjs";
 import { USAGE, declareText, eventFrom, parseArgs } from "./store/cli.mjs";
 
 // The surface the heartbeat and the tests import from the entry point,
@@ -132,6 +134,11 @@ export function main(argv) {
     return 0;
   }
 
+  if (cmd === "references") {
+    process.stdout.write(references(root, transcript, opts));
+    return 0;
+  }
+
   // Before reading, not after: the fold a render publishes must come
   // from the store as the remote has it (skills#52). `--no-pull` is for
   // deliberate offline renders and for tests that pin the events —
@@ -176,9 +183,58 @@ export function main(argv) {
   } else {
     page = renderPage(events, title, nowMsg, codes, sessionUrl, readDiligence(root), readNames(root), forge, staleNote);
   }
-  fs.writeFileSync(out, page, "utf8");
+  try {
+    fs.writeFileSync(out, page, "utf8");
+  } catch (err) {
+    // The Stop hook runs this render and hands its stderr to the session
+    // (skills#341), so the failure names the page and the cause in one line.
+    throw new LedgerError(`cannot write the page to ${out}: ${/** @type {Error} */ (err).message}`);
+  }
   process.stdout.write(`wrote ${out}\n`);
   return 0;
+}
+
+/**
+ * The turn's reference list, as `ledger references` prints it (skills#342).
+ *
+ * @param {string} root the store
+ * @param {string|null} transcript the conversation's transcript file
+ * @param {object} opts the parsed options: `repos`, `session`, `session-url`
+ * @returns {string} the list and a newline, or nothing for a turn that
+ *   touched no thread and named no reference
+ * @throws {LedgerError} without a clone directory, the waybill's
+ *   shortcode map, a transcript, or a user turn in it
+ */
+function references(root, transcript, opts) {
+  const repos = opts.repos ?? process.env.HEARTBEAT_REPO_ROOT;
+  if (!repos) {
+    throw new LedgerError(
+      "references needs --repos <dir of clones> (or HEARTBEAT_REPO_ROOT set): commit hashes are looked up there",
+    );
+  }
+  const map = readShortcodeMap(root);
+  if (!map.config) throw new LedgerError(`references builds its links from the shortcode map, and there is none: ${map.note}`);
+  if (!transcript || !fs.existsSync(transcript)) {
+    throw new LedgerError(`references reads the turn from the transcript, and there is none at ${transcript}`);
+  }
+  const text = fs.readFileSync(transcript, "utf8");
+  const since = lastUserTurnAt(text);
+  if (!since) throw new LedgerError(`the transcript ${transcript} holds no user turn, so there is no turn to list`);
+  const [session] = resolveSession(
+    root,
+    opts["session-url"] || process.env.LEDGER_SESSION_URL || null,
+    opts.session,
+    transcript,
+  );
+  const list = referenceList({
+    events: readAll(root),
+    session,
+    turnStart: new Date(since),
+    transcriptText: text,
+    clones: clonesUnder(repos),
+    config: map.config,
+  });
+  return list ? `${list}\n` : "";
 }
 
 // Only the body of `renderBody` is shared with the page; node never

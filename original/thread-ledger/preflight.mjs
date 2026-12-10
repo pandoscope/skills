@@ -17,36 +17,21 @@ import process from "node:process";
 
 import { knownPrs, refViolations, stripCode } from "./core.mjs";
 import { runChecks } from "./checks/index.mjs";
-import { context, gitOrNull } from "./context.mjs";
+import { context } from "./context.mjs";
 import { logCompliance } from "./compliance.mjs";
+import { commitOf } from "./references.mjs";
 import { readShortcodeMap } from "./store/shortcodes.mjs";
 
 function escapeRe(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/**
- * Resolve a commit hash across the session's clones.
- *
- * The formulation ruled on skills#126: unique hit → a link to that
- * repo's commit page, built from the same shortcode map every other
- * link uses; anything else → leave the token and report why. The map,
- * not the clone's remote URL, names the repo — origin URLs come in
- * shapes (ssh, local mirrors) that no link should be derived from.
- */
+/** A commit hash as a link to its repository's commit page, or why not. */
 function resolveHash(clones, config, hash) {
-  const hits = clones.filter(
-    (repo) => gitOrNull(repo.path, "cat-file", "-e", `${hash}^{commit}`) !== null,
-  );
-  if (hits.length === 0) return { why: "resolves in no clone" };
-  if (hits.length > 1) return { why: `ambiguous — resolves in ${hits.length} clones` };
-  const [repo] = hits;
-  const repos = config.repos ?? config;
-  const fullName = Object.values(repos).find((name) => name.split("/").pop() === repo.name);
-  if (!fullName) return { why: `no shortcode maps to clone ${repo.name}` };
-  const full = gitOrNull(repo.path, "rev-parse", `${hash}^{commit}`);
+  const commit = commitOf(clones, config, hash);
+  if (!("full" in commit)) return commit;
   const base = config.forge ?? "https://github.com";
-  return { link: `[${repo.name}@${hash}](${base}/${fullName}/commit/${full})` };
+  return { link: `[${commit.clone}@${hash}](${base}/${commit.fullName}/commit/${commit.full})` };
 }
 
 /**

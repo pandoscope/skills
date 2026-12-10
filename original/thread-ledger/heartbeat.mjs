@@ -28,7 +28,7 @@
 //     HEARTBEAT_REPO_ROOT   directory holding the session's repo clones
 //     LEDGER_SESSION_URL    this conversation's URL — the log's identity
 //     DECISION_MEMORY_URL   the decision store, when the session has one
-//     LEDGER_RENDER_PATH    the rendered ledger page this session republishes
+//     LEDGER_RENDER_PATH    the ledger page the hook renders and the session republishes
 //     REINSET_ANSWERS       the session answers file the composer writes
 //                           (skills#179 §3) — named before it exists, so
 //                           absence is ordinary and reads as nothing
@@ -48,6 +48,7 @@ import { LedgerError } from "./core.mjs";
 import { digestOf, readLog, stretchOf } from "./diligence.mjs";
 import { append, push } from "./ledger.mjs";
 import { runChecks } from "./checks/index.mjs";
+import { renderIfStale } from "./checks/render.mjs";
 import {
   complianceRecord,
   cycleOf,
@@ -85,6 +86,10 @@ const MAX_BLOCKS = 3;
  */
 export function run(input) {
   const ctx = context(input);
+  // The render is fully determined by the store, so the hook runs it
+  // rather than handing the session a command (skills#341); the
+  // artifact-fresh check reads the outcome.
+  ctx.render = renderIfStale(ctx);
   const verdicts = runChecks(ctx);
   const failed = verdicts.find((verdict) => verdict.verdict === "fail");
   const reported = verdicts.map(({ check, verdict, detail }) => ({ check, verdict, detail }));

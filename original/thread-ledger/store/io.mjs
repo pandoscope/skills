@@ -49,6 +49,17 @@ export function gitOrNull(dir, ...args) {
 }
 
 
+/** Every git clone directly under `root`, by name. */
+export function clonesUnder(root) {
+  if (!root || !fs.existsSync(root)) return [];
+  return fs
+    .readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => ({ name: entry.name, path: path.join(root, entry.name) }))
+    .filter((repo) => fs.existsSync(path.join(repo.path, ".git")))
+    .sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
 export function tail(url) {
   const trimmed = String(url).replace(/\/+$/, "").replace(/\.git$/, "");
   const parts = trimmed.replace(/:/g, "/").split("/").filter(Boolean);

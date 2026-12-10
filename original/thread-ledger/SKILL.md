@@ -292,33 +292,51 @@ forms — the spellings its rule allows, in
 driver lab refused correct work three times over forms the rule text
 permitted.
 
-**Republish the page after appending.** The rendered file is compared
-against the newest event, so a stale artifact blocks the turn. Render
-with `--session-url`: a store holding several conversations refuses
-without one.
+**The hook renders the page; you republish it.** The render takes no
+argument a session could add, so the Stop hook runs it itself whenever
+the page at `LEDGER_RENDER_PATH` is older than the newest event
+([skills#341](https://github.com/pandoscope/skills/issues/341)).
+`artifact-fresh` blocks only when that render fails, with the command
+the hook ran and its error, or when this session publishes the page as
+an artifact and the page changed after the last publish: the publish is
+a tool call, so it stays yours. A session that publishes no ledger
+artifact is never held to a republish.
 
-**Responses follow the reference style, and mistakes are corrected as
-an exercise.** In prose, tickets and PRs are linked shortcode refs —
-`XXX#n` for tickets, `XXX!n` for PRs, each a markdown link to the page
-its sigil implies — with the shortcodes defined once, in the waybill's
-`shortcodes.json` (pandoscope/pandoscope#61), read from the session's
-waybill checkout: `WAYBILL_ROOT`, else `waybill` beside the store.
-That file is either a flat shortcode →
-`owner/repo` map (GitHub assumed) or structured —
+**The reply ends with the turn's reference list.** As the turn's last
+step, run
+
+```sh
+node "$LEDGER" references --repos "$HEARTBEAT_REPO_ROOT"
+```
+
+and end the reply with two parts: the attention lines — what the
+principal must read or answer this turn, and nothing that is only
+information — and the command's output, verbatim
+([skills#342](https://github.com/pandoscope/skills/issues/342)). The
+list names each thread active in the turn — `new thread: <slug>` for a
+thread opened this turn — and under it every ticket, pull request,
+commit and comment the turn's work named, linked in the shortcode form:
+`XXX#n` for tickets, `XXX!n` for PRs, `XXX@<hash>` for commits. The
+turn's work is the text up to the turn's last tool call, the tickets
+its tool calls wrote to, and the ledger's events; the reply after it is
+what the list is attached to. A turn that touched no thread and named
+no reference owes no list.
+
+The Stop hook builds the same list and compares: a reply that does not
+end with it blocks once, and the reason carries the finished list for
+one short closing message. The form of the references in the reply's
+body fails nothing.
+
+The shortcodes are defined once, in the waybill's `shortcodes.json`
+(pandoscope/pandoscope#61), read from the session's waybill checkout:
+`WAYBILL_ROOT`, else `waybill` beside the store. That file is either a
+flat shortcode → `owner/repo` map (GitHub assumed) or structured —
 `{forge, patterns: {ticket, pr}, repos}`, patterns interpolating
-`{base}`/`{repo}`/`{n}` — so the forge is org configuration,
-and no vendor is named in code.
+`{base}`/`{repo}`/`{n}` — so the forge is org configuration, and no
+vendor is named in code.
 Without a waybill checkout the check reports unconfigured and says where it looked.
 A map in the store beside it (`config/shortcodes.json` or `repo-codes.json`) fails every reader.
 A waybill map that does not parse, or is not an object, fails the response check and render.
-A thread opened this turn is announced as
-`new thread: <slug>`, and every thread the turn summary declares is
-named in the prose that discusses it. Code spans are quoted material
-and exempt; a bare `owner/repo#n` belongs in PR bodies and ledger
-events, where the forge autolinks it, never in prose. When the check
-fires, it names the canonical forms and the rewrite must contain them
-**verbatim** — deleting the offending refs is not correcting them, and
-the re-fire grades exactly that.
 
 ### Preflight — the same checks as an in-turn linter
 
@@ -359,7 +377,9 @@ the unprompted baseline, and everything above it is the reminder's price
 in round-trips. The report prints its own limits beside its numbers.
 `HEARTBEAT_OBSERVE` runs every check and logs every verdict while
 surfacing nothing: the unobserved arm, for measuring what the reminder
-itself changes.
+itself changes. `--cut <ISO time>` adds the blocked rounds per turn
+before and after that time, per model and check: the measure of a
+change that moves work from the model into the hook.
 
 A check defect that fires wrongly still lands in the corpus as model
 non-compliance. The correction is a **dispute**: a line in the store's
