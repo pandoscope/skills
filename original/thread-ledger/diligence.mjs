@@ -25,6 +25,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import {
+  blocksAround,
   digestOf,
   disputed,
   perCheck,
@@ -37,7 +38,7 @@ import {
 // The pure record analysis (turnsOf, perCheck, the stretch digest)
 // lives in core.mjs so the rendered page can project digests in the
 // browser; this module re-exports it so its callers keep one import.
-export { digestOf, disputed, perCheck, perModel, stretchOf, turnsOf, validDisputes };
+export { blocksAround, digestOf, disputed, perCheck, perModel, stretchOf, turnsOf, validDisputes };
 
 /** Records in the compliance log, oldest first. */
 export function readLog(file) {

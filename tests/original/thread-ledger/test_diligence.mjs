@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  blocksAround,
   digestOf,
   disputed,
   perCheck,
@@ -197,6 +198,53 @@ describe("Diligence", () => {
 });
 
 // ------------------------------------------------------------ stretches
+
+describe("BlocksAroundACut", () => {
+  // skills#341 and skills#342 move work from the model into the hook;
+  // what that bought is the blocked rounds per turn before the change
+  // against after it, per model and check.
+  const at = (day) => `2026-12-${String(day).padStart(2, "0")}T12:00:00+00:00`;
+  const records = [
+    { ...stamp(1, 1, { outcome: "blocked", fired: "artifact-fresh" }), at: at(1) },
+    { ...stamp(1, 2), at: at(1) },
+    { ...stamp(2, 1), at: at(2) },
+    { ...stamp(3, 1, { outcome: "blocked", fired: "artifact-fresh", model: "model-b" }), at: at(3) },
+    { ...stamp(3, 2, { outcome: "blocked", fired: "response-hygiene", model: "model-b" }), at: at(3) },
+    { ...stamp(3, 3, { model: "model-b" }), at: at(3) },
+    { ...stamp(4, 1), at: at(11) },
+    { ...stamp(5, 1, { outcome: "preflight", fired: "artifact-fresh" }), at: at(12) },
+    { ...stamp(5, 2, { outcome: "blocked", fired: "response-hygiene" }), at: at(12) },
+    { ...stamp(5, 3), at: at(12) },
+  ];
+  const cut = "2026-12-10T00:00:00Z";
+
+  it("counts blocked rounds and turns on each side of the cut, per model and check", () => {
+    const rows = blocksAround(records, cut);
+    const row = (model, check) => rows.find((r) => r.model === model && r.check === check);
+    assert.deepEqual(row("model-a", "artifact-fresh"), {
+      model: "model-a",
+      check: "artifact-fresh",
+      before: { blocks: 1, turns: 2 },
+      after: { blocks: 0, turns: 2 },
+    });
+    assert.deepEqual(row("model-a", "response-hygiene").after, { blocks: 1, turns: 2 });
+    assert.deepEqual(row("model-b", "artifact-fresh").before, { blocks: 1, turns: 1 });
+    assert.deepEqual(row("model-b", "response-hygiene").before, { blocks: 1, turns: 1 });
+    // A preflight round is a lint the session asked for, not a block.
+    assert.equal(rows.some((r) => r.before.blocks + r.after.blocks === 0), false);
+  });
+
+  it("prints the blocks per turn before and after the cut in the report", () => {
+    const text = report(records, [], cut);
+    assert.match(text, /Blocks per turn before and after 2026-12-10T00:00:00Z/);
+    assert.match(text, /model-a\s+artifact-fresh\s+0\.50 \(1\/2\)\s+0\.00 \(0\/2\)/);
+    assert.match(text, /model-b\s+response-hygiene\s+1\.00 \(1\/1\)\s+— \(0\/0\)/);
+  });
+
+  it("prints no such section without a cut", () => {
+    assert.doesNotMatch(report(records), /Blocks per turn before and after/);
+  });
+});
 
 describe("Stretches", () => {
   it("the first stretch spans the whole log, with no baseline", () => {

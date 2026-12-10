@@ -135,6 +135,7 @@ function evidenceUrl(dir, spec) {
 function expand(text, dir, spec) {
   return text
     .replaceAll("{{ledger}}", LEDGER)
+    .replaceAll("{{kata}}", dir)
     .replaceAll("{{home}}", path.join(dir, "home"))
     .replaceAll("{{store}}", storeOf(dir, spec))
     .replaceAll("{{repos}}", path.join(dir, "repos"))
@@ -417,6 +418,23 @@ function assertKata(name, dir, spec, result) {
     );
   }
   assert.equal(record.guarded, spec.stop_hook_active ?? false);
+
+  // The hook renders the page itself (skills#341): after the Stop, the
+  // page on disk is at least as new as the newest event it should show.
+  // Seals are left out, as the check leaves them out.
+  if (spec.page_newer_than_events) {
+    const page = path.join(dir, spec.render_path);
+    assert.ok(fs.existsSync(page), `${name}: the hook left no page at ${page}`);
+    const newest = Math.max(
+      ...ledgerEventsIn(dir, spec, log)
+        .filter((event) => event.ev !== "sealed")
+        .map((event) => new Date(event.at).getTime()),
+    );
+    assert.ok(
+      fs.statSync(page).mtime.getTime() >= newest,
+      `${name}: the page on disk predates the newest event`,
+    );
+  }
 
   // Seal phase 3: the checks gated the seal, the seal gates the push.
   // Proven on the store's own git state — a clean tree with nothing

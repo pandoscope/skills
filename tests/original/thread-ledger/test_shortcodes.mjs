@@ -101,18 +101,29 @@ describe("the shortcode map", () => {
 });
 
 describe("the response check and the shortcode map", () => {
+  // The turn's work names AET#3 before its last tool call; the reply
+  // after it does not carry the list (skills#342).
+  const work = [
+    { type: "assistant", timestamp: "2026-01-01T00:00:01Z", message: { content: [{ type: "text", text: "Merging AET#3." }] } },
+    { type: "assistant", timestamp: "2026-01-01T00:00:02Z", message: { content: [{ type: "tool_use", id: "t", name: "Bash", input: {} }] } },
+  ];
   const ctx = (root) => ({
     root,
     turnStart: new Date(0),
     assistantText: "Merged AET#3.",
+    transcriptText: work.map((record) => JSON.stringify(record)).join("\n"),
+    clones: [],
     events: [],
     session: "s",
   });
 
-  it("checks references against the waybill's map", () => {
+  it("builds the reference list's links from the waybill's map", () => {
     const verdict = checkResponseHygiene(ctx(session()));
     assert.equal(verdict.verdict, "fail");
-    assert.match(String(verdict.reason ?? verdict.detail), /AET#3/);
+    assert.match(
+      String(verdict.reason),
+      /\[AET#3\]\(https:\/\/github\.com\/pandoscope\/agentic-engineering-template\/issues\/3\)/,
+    );
   });
 
   it("fails when the store holds a second map", () => {

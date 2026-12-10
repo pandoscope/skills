@@ -1,0 +1,13 @@
+{
+  "status": "active",
+  "stop_hook_active": false,
+  "summary_written_at": "2026-08-02T18:08:40.000Z",
+  "render_path": "artifact/ledger.html",
+  "exit": 2,
+  "check": "artifact-fresh",
+  "sealed": false,
+  "page_newer_than_events": true,
+  "reason": [
+    "The turn is not complete until the published ledger artifact shows the page the Stop hook rendered. {{render}} changed after this session last published it: republish the artifact from that file."
+  ]
+}

@@ -29,14 +29,19 @@ non-seal event postdates the rendered page named by
 ## What was undecided, now decided
 
 The freshness stamp is the rendered file's own mtime against the
-newest **non-seal** event. Publishing leaves no file evidence — the
-Artifact call is a harness tool — so the verifiable half is the
-render, and the block lands at the moment the republish is one step
-away. Seals are excluded from the comparison because the hook writes
-one after every green turn, after the render: counting them would put
-every turn one render behind its own seal, forever.
+newest **non-seal** event. Seals are excluded from the comparison
+because the hook writes one after every green turn, after the render:
+counting them would put every turn one render behind its own seal,
+forever.
+
+The render takes no argument the session could add, so the Stop hook
+runs it itself whenever the page is older than the newest event
+(skills#341). Handing the session the command cost a model round over
+the whole context each time, and `artifact-fresh` blocked 195 times in
+the store's diligence records.
 
 ## Expected
 
-Check 5 fires with the render command, `--session-url` included so the
-command works against a store holding several conversations.
+The turn ends green and sealed, with no `artifact-fresh` block, and
+the page on disk is newer than the newest event. The session publishes
+no ledger artifact, so no republish is owed.

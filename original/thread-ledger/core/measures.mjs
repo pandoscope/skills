@@ -238,6 +238,16 @@ export function perModel(turns) {
 }
 
 
+/**
+ * Blocked rounds per turn on each side of `cut`, per model and check.
+ *
+ * Stub (skills#341, skills#342): not built yet.
+ */
+export function blocksAround(records, cut) {
+  return [];
+}
+
+
 // ------------------------------------------------------------ stretches
 
 /**

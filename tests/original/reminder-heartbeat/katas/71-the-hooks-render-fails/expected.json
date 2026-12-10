@@ -1,0 +1,19 @@
+{
+  "status": "active",
+  "stop_hook_active": false,
+  "summary_written_at": "2026-08-02T18:08:40.000Z",
+  "render_path": "missing/ledger.html",
+  "exit": 2,
+  "check": "artifact-fresh",
+  "sealed": false,
+  "reason": [
+    "The turn is not complete until the ledger page renders. The Stop hook rendered it with",
+    "",
+    "  node {{ledger}} --root {{store}} --session-url https://claude.test/code/session_kata_render --transcript {{transcript}} render --out {{render}} --title \"Thread ledger\"",
+    "",
+    "and the render failed:",
+    "",
+    "  no waybill shortcode map at {{kata}}/waybill/shortcodes.json: the session has no waybill checkout beside the store, so no shortcode map was read; tickets render under their repository names",
+    "  ledger: cannot write the page to {{render}}: ENOENT: no such file or directory, open '{{render}}'"
+  ]
+}
