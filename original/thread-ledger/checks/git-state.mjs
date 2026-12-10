@@ -11,6 +11,7 @@ import process from "node:process";
 import { blocklistTerms, scanText, shellRef, STORE_URL_VARIABLES } from "../scan.mjs";
 import { committedThisTurn, gitOrNull } from "../context.mjs";
 import { tail } from "../ledger.mjs";
+import { waybillOf } from "../store/shortcodes.mjs";
 
 /**
  * The owner/repo pairs of the memory stores the environment names.
@@ -31,6 +32,25 @@ function storeTails(env) {
 }
 
 /**
+ * The path of the session's waybill clone, or null when no store root
+ * or `WAYBILL_ROOT` names one.
+ *
+ * DECISION:IFACE — found by `waybillOf`, the lookup the shortcode map
+ * reads: `WAYBILL_ROOT`, else `waybill` beside the store. The review
+ * driver finds its result file under `waybill` in the repo root
+ * instead; in a session both name the same clone, and a clone either
+ * way misses is scanned, which is the verdict it got before skills#339.
+ *
+ * @param {string | null | undefined} root the store root, `ctx.root`
+ * @param {Record<string, string | undefined>} env the environment
+ * @returns {string | null} the resolved path
+ */
+function waybillPath(root, env) {
+  if (!root && !env.WAYBILL_ROOT) return null;
+  return path.resolve(waybillOf(root ?? "", env));
+}
+
+/**
  * Check 7 — nothing outgoing carries a blocked term (skills#46).
  *
  * Scans what is about to LEAVE for another repository — commits on no
@@ -43,16 +63,16 @@ function storeTails(env) {
  * echoing either would put the secret in the very channel this check
  * guards.
  *
- * The memory stores and the rendered page are not scanned (skills#337):
- * both are private and read by the principal alone, and one append-only
- * event carrying a store URL blocked every turn for good.
+ * The memory stores, the waybill and the rendered page are not scanned
+ * (skills#337, skills#339): all are private, and one append-only event
+ * carrying a store URL blocked every turn for good.
  *
- * @param {{clones: {name: string, path: string}[]}} ctx the turn's
- *   context; only `clones` is read
+ * @param {{root?: string | null, clones: {name: string, path: string}[]}} ctx
+ *   the turn's context; `root`, the store root, places the waybill
  * @returns {{verdict: "unconfigured", detail: string}} when no store URL
  *   variable and no PUSH_BLOCKLIST is set
  * @returns {{verdict: "pass", detail: string}} when no clone outside the
- *   memory stores carries a term in its outgoing diff
+ *   memory stores and the waybill carries a term in its outgoing diff
  * @returns {{verdict: "fail", detail: string, reason: string}} naming
  *   each hit by clone and source, never by value
  */
@@ -67,8 +87,10 @@ export function checkPushBlocklist(ctx) {
     };
   }
   const stores = storeTails(process.env);
+  const waybill = waybillPath(ctx.root, process.env);
   const hits = [];
   for (const repo of ctx.clones) {
+    if (waybill && path.resolve(repo.path) === waybill) continue;
     const origin = gitOrNull(repo.path, "remote", "get-url", "origin");
     if (origin && stores.has(tail(origin))) continue;
     const outgoing = [
@@ -101,8 +123,8 @@ export function checkPushBlocklist(ctx) {
       ]),
       "",
       "Remove the term from what would leave — amend or drop the commits — " +
-        "before anything is pushed. Untracked files, the environment and " +
-        "the memory stores are not scanned: a term may live there, it must " +
+        "before anything is pushed. Untracked files, the environment, " +
+        "the memory stores and the waybill are not scanned: a term may live there, it must " +
         "only never leave.",
     ].join("\n"),
   };
