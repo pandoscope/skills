@@ -2,7 +2,7 @@
 //
 // skills#126: same checks, same wording, run as a tool call while the
 // reply is still a draft. Preflight REPORTS — it never seals, never
-// blocks, never writes ledger events or the correction exercise — and
+// blocks, never writes ledger events — and
 // with --fix it repairs notation in the draft file (refs, commit
 // hashes) and nothing else. These tests spawn the CLI exactly as an
 // agent would, against the staged state of kata 43 (a clean turn whose
@@ -97,20 +97,13 @@ describe("preflight", () => {
     assert.deepEqual(outcomes, ["preflight"]);
   });
 
-  it("names the canonical form for a bare ref and exits nonzero", () => {
+  it("fails nothing over a bare ref in the draft", () => {
+    // skills#342: the reply's body may name references in any form; the
+    // hook compares the reference list the reply ends with instead.
     const dir = stage();
     const result = preflight(dir, "Merged skills#97 and pushed the follow-up.\n");
-    assert.equal(result.status, 1);
-    assert.match(
-      result.stdout,
-      /\[skills#97\]\(https:\/\/github\.com\/pandoscope\/skills\/issues\/97\)/,
-    );
-    // Reporting is not the exercise: preflight assigns no homework the
-    // Stop hook would later grade.
-    assert.equal(
-      fs.existsSync(path.join(dir, "home", ".claude", "hygiene-corrections.json")),
-      false,
-    );
+    assert.equal(result.status, 0, `expected a clean preflight:\n${result.stdout}${result.stderr}`);
+    assert.doesNotMatch(result.stdout, /rewrite/i);
   });
 
   it("--fix rewrites a bare ref to its canonical link in the draft", () => {
