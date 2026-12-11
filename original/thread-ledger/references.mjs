@@ -50,8 +50,10 @@ function withFamily(nodes, ids) {
     shown.add(id);
     for (const child of nodes.get(id).children) down(child);
   };
+  for (const id of ids) down(id);
+  // Headings after every walk: a heading marked first would stop the
+  // walk of a ticket the turn named after one of its pull requests.
   for (const id of ids) {
-    down(id);
     for (let up = nodes.get(id)?.parent; up; up = nodes.get(up)?.parent) shown.add(up);
   }
   return shown;
