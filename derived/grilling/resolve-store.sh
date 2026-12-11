@@ -52,14 +52,24 @@ store_path() {
 
 # Decision records that exist on some branch but have not reached the
 # default branch. Empty output = the store is settled.
+#
+# A record the default branch holds with the same content has reached it,
+# whatever branch still carries it: a pull request merged as a rebased or
+# squashed copy leaves the session branch no ancestor of the default
+# branch, so ancestry alone reports every merged record (pandoscope/skills#368).
 unmerged_records() {
-    local dir base ref
+    local dir base ref path
     dir=$(store_path)
     base=$(git -C "$dir" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
     git -C "$dir" rev-parse --verify --quiet "$base" >/dev/null || return 0
     for ref in $(git -C "$dir" for-each-ref --format='%(refname)' refs/heads refs/remotes/origin); do
         [ "$ref" = "refs/remotes/$base" ] && continue
-        git -C "$dir" diff --name-only --diff-filter=A "$base...$ref" -- decisions/ 2>/dev/null || true
+        while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            # Same blob id = same content; a path the base lacks has none.
+            [ "$(git -C "$dir" rev-parse --verify --quiet "$base:$path" || true)" = "$(git -C "$dir" rev-parse "$ref:$path")" ] && continue
+            echo "$path"
+        done < <(git -C "$dir" diff --name-only --diff-filter=A "$base...$ref" -- decisions/ 2>/dev/null || true)
     done | sort -u
 }
 
