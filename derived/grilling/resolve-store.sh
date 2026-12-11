@@ -50,12 +50,18 @@ store_path() {
     echo "$dir"
 }
 
+# The store's default branch as a remote ref, origin/main unless the
+# clone names another.
+default_ref() {
+    git -C "$1" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main
+}
+
 # Decision records that exist on some branch but have not reached the
 # default branch. Empty output = the store is settled.
 unmerged_records() {
     local dir base ref
     dir=$(store_path)
-    base=$(git -C "$dir" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
+    base=$(default_ref "$dir")
     git -C "$dir" rev-parse --verify --quiet "$base" >/dev/null || return 0
     for ref in $(git -C "$dir" for-each-ref --format='%(refname)' refs/heads refs/remotes/origin); do
         [ "$ref" = "refs/remotes/$base" ] && continue
@@ -88,8 +94,17 @@ preferences_json() {
 # for a failure of the script itself, which exits 1 through die or set -e.
 NEEDS_DECISION=3
 
+# The principal's override of "one session at a time", their sentence
+# from chat word for word. Empty: the rule holds.
+# DECISION:IFACE — an explicit argument per run, never an environment
+# variable: a variable would hold for every session until removed.
+override=""
+
 store_mode() {
     local dir unmerged record
+    if [ -n "$override" ]; then
+        echo "one session at a time: overridden by the principal: \"$override\""
+    fi
     if [ -z "${DECISION_MEMORY_URL:-}" ]; then
         echo "store mode: none (DECISION_MEMORY_URL is unset)"
         echo "recorded: no records; rulings and their rejection reasons go only to the session's target artifact."
@@ -116,6 +131,16 @@ store_mode() {
         echo "unmerged records: none, so nothing blocks recording."
         return 0
     fi
+    if [ -n "$override" ]; then
+        echo "store mode: repo, recording at once (one session at a time is overridden)"
+        echo "recorded: each ruling as a record in the decision store at $dir, at once, on this session's own branch from $(default_ref "$dir" | sed 's|^origin/||'), for the principal to review; rejection reasons also in the session's target artifact."
+        echo "predictions: from the store's active preference set."
+        echo "unmerged records of the open sessions, which this session's pull request lists beside the override sentence:"
+        while IFS= read -r record; do
+            echo "  $record"
+        done <<<"$unmerged"
+        return 0
+    fi
     echo "store mode: repo, recording blocked (records of an earlier session are unmerged)"
     echo "recorded: each ruling as a record in the decision store at $dir, once the earlier records merge; rejection reasons also in the session's target artifact."
     echo "predictions: from the store's active preference set."
@@ -124,14 +149,31 @@ store_mode() {
         echo "  $record"
     done <<<"$unmerged"
     echo "decide before the first question: clear the backlog (review and merge the earlier session's records)," \
-        "or go on (this session's records wait until the backlog merges, and check.sh fails until then)."
+        "go on (this session's records wait until the backlog merges, and check.sh fails until then)," \
+        "or override one session at a time with a sentence in chat" \
+        "(run 'mode --override <sentence>'; this session then records at once on its own branch)."
     return "$NEEDS_DECISION"
 }
 
-case "${1:-path}" in
+command="${1:-path}"
+[ "$#" -eq 0 ] || shift
+if [ "${1:-}" = "--override" ]; then
+    [ "$command" = mode ] || die "--override BELONGS TO MODE" \
+        "usage: resolve-store.sh mode --override <sentence>"
+    [ -n "${2:-}" ] || die "AN OVERRIDE NEEDS THE PRINCIPAL'S SENTENCE" \
+        "usage: resolve-store.sh mode --override <sentence>" \
+        "Pass the principal's sentence from chat, word for word: it is the override."
+    override="$2"
+    shift 2
+fi
+[ "$#" -eq 0 ] || die "UNEXPECTED ARGUMENT" \
+    "Got: $*" \
+    "usage: resolve-store.sh [mode [--override <sentence>]|path|unmerged|preferences]"
+
+case "$command" in
     mode) store_mode ;;
     path) store_path ;;
     unmerged) unmerged_records ;;
     preferences) preferences_json ;;
-    *) die "UNKNOWN SUBCOMMAND" "usage: resolve-store.sh [mode|path|unmerged|preferences]" ;;
+    *) die "UNKNOWN SUBCOMMAND" "usage: resolve-store.sh [mode [--override <sentence>]|path|unmerged|preferences]" ;;
 esac
