@@ -12,6 +12,7 @@
 
 export * from "./core/schema.mjs";
 export * from "./core/transcript.mjs";
+export * from "./core/attribution.mjs";
 export * from "./core/forge.mjs";
 export * from "./core/state.mjs";
 export * from "./core/validate.mjs";

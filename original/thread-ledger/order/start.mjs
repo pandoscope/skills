@@ -8,7 +8,9 @@
 // It holds no link to the session: the link is the id behind https://claude.ai/code/,
 // and nobody clicks inside a JSON file.
 // The driver then posts the session's id and link as one comment on the order's pull request (skills#315),
-// with a footer that names the session's id and says the driver posted it, not the model.
+// with one footer: a line that names the session's id and says the driver posted it, not the model,
+// then the attribution line by which thread-ledger tells an agent's post from a human's.
+// The session's GitHub route appends that line to a post that lacks it, so a body without it ends in two footers.
 // The comment is the one write a worker's session makes to the tracker,
 // an exception to decision 81, and the driver makes it, not the worker.
 //
@@ -24,6 +26,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+import { ATTRIBUTION_FOOTER } from "../core/attribution.mjs";
 import { git } from "./git.mjs";
 import { orderOf } from "./order.mjs";
 
@@ -236,13 +239,15 @@ function pullRequestOf(env) {
 }
 
 /**
- * The comment on the order's pull request: the session's id and link, then the driver's attribution footer.
+ * The comment on the order's pull request: the session's id and link, then one footer.
+ * The footer holds the driver's line and then the attribution line,
+ * so the session's GitHub route finds the line and appends no second footer.
  * @param {Identity} identity
  * @returns {string}
  */
 export function commentBody(identity) {
-  const footer = `---\n_Posted by the driver of the session \`${identity.session_id}\`, not by the model._`;
-  return `${identity.session_id}\n${identity.session_url}\n\n${footer}`;
+  const driver = `_Posted by the driver of the session \`${identity.session_id}\`, not by the model._`;
+  return `${identity.session_id}\n${identity.session_url}\n\n---\n${driver}\n\n${ATTRIBUTION_FOOTER}`;
 }
 
 /**

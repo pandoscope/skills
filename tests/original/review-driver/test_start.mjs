@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 
+import { ATTRIBUTION_FOOTER } from "../../../original/thread-ledger/core/attribution.mjs";
 import { repositoryOf } from "../../../original/thread-ledger/order/start.mjs";
 import { findingsProblems } from "../../../original/thread-ledger/review/policy.mjs";
 import {
@@ -100,14 +101,26 @@ describe("session start", () => {
   });
 
   // The footer says the driver posted the comment, not the model (review-principal-sk320-1, finding 3).
-  it("posts one comment on the order's pull request: the session's id and link, then the driver's footer", () => {
+  // It is one `---` block: the driver's line, then the attribution line,
+  // so the session's GitHub route appends no second footer (review-principal-sk320-2, finding 0).
+  it("posts one comment on the order's pull request: the session's id and link, then one footer", () => {
     const s = stage(IMPLEMENTER_ID, IMPLEMENTER_ORDER);
     assert.equal(fire(s, START).code, 0);
     const posted = comments(s);
     assert.equal(posted.length, 1);
-    const footer = `---\n_Posted by the driver of the session \`${SESSION_ID}\`, not by the model._`;
+    const footer = `---\n_Posted by the driver of the session \`${SESSION_ID}\`, not by the model._\n\n${ATTRIBUTION_FOOTER}`;
     assert.equal(posted[0].body, `${SESSION_ID}\n${SESSION_URL}\n\n${footer}`);
     assert.equal(posted[0].path, `repos/${ORDER_REPO}/issues/${ORDER_PR}/comments`);
+  });
+
+  it("ends the comment in one footer that carries the attribution line once, as its last line", () => {
+    const s = stage(IMPLEMENTER_ID, IMPLEMENTER_ORDER);
+    assert.equal(fire(s, START).code, 0);
+    const [{ body }] = comments(s);
+    const lines = body.split("\n");
+    assert.equal(lines.filter((line) => line === "---").length, 1);
+    assert.equal(body.split(ATTRIBUTION_FOOTER).length - 1, 1);
+    assert.equal(lines.at(-1), ATTRIBUTION_FOOTER);
   });
 
   it("puts no store address and no environment value but the session's id into the file or the comment", () => {
@@ -128,7 +141,8 @@ describe("session start", () => {
     ];
     const env = hookEnv(s, extra);
     for (const [text, links] of texts) {
-      assert.deepEqual(text.match(/[a-z]+:\/\/[^"\s]+/g), links, text);
+      // The attribution line links to Claude Code, not to a store (review-principal-sk320-2, finding 0).
+      assert.deepEqual(text.replace(ATTRIBUTION_FOOTER, "").match(/[a-z]+:\/\/[^"\s]+/g), links, text);
       for (const [name, value] of Object.entries(env)) {
         if (name === "CLAUDE_CODE_REMOTE_SESSION_ID" || !value || value.length < 8) continue;
         assert.ok(!text.includes(value), `${name}=${value} is in ${text}`);
