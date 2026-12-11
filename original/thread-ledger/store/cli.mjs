@@ -182,6 +182,8 @@ export const USAGE = `ledger — a session's open-work record
   ledger guard --range <before>..<after>   # append-only + fold guard, for store CI
   ledger merged-report --repos <dir>       # live threads whose branch merged; reports, never gates
   ledger reconcile                         # ledger vs forge divergences, needs gh
+  ledger references [--repos <dir>]        # the turn's reference list, the reply's last part
+                (--repos defaults to HEARTBEAT_REPO_ROOT)
 
 Global: --root <dir> --session <name> --session-url <url> --transcript <file>
 Store: SESSION_MEMORY_URL (required; unset fails)

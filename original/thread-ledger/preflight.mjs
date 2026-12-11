@@ -3,7 +3,9 @@
 // Invoked as a tool call — `node heartbeat.mjs --preflight --draft
 // <file> [--fix]` — it runs every check against observed state with the
 // draft standing in for the response, prints every verdict, and exits 1
-// when anything would fail. It never seals, never blocks, and never
+// when a check would fail. An unlinked reference in the draft's body is
+// reported, and linked with `--fix`, but fails nothing, as it fails
+// nothing at the Stop (skills#355). It never seals, never blocks, and never
 // writes ledger events, summaries, or waivers: preflight reports, the
 // agent does the work. `--fix` is the one write it owns, and it edits
 // notation only — refs to their canonical linked forms, commit hashes
@@ -17,36 +19,21 @@ import process from "node:process";
 
 import { knownPrs, refViolations, stripCode } from "./core.mjs";
 import { runChecks } from "./checks/index.mjs";
-import { context, gitOrNull } from "./context.mjs";
+import { context } from "./context.mjs";
 import { logCompliance } from "./compliance.mjs";
+import { commitOf } from "./references.mjs";
 import { readShortcodeMap } from "./store/shortcodes.mjs";
 
 function escapeRe(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/**
- * Resolve a commit hash across the session's clones.
- *
- * The formulation ruled on skills#126: unique hit → a link to that
- * repo's commit page, built from the same shortcode map every other
- * link uses; anything else → leave the token and report why. The map,
- * not the clone's remote URL, names the repo — origin URLs come in
- * shapes (ssh, local mirrors) that no link should be derived from.
- */
+/** A commit hash as a link to its repository's commit page, or why not. */
 function resolveHash(clones, config, hash) {
-  const hits = clones.filter(
-    (repo) => gitOrNull(repo.path, "cat-file", "-e", `${hash}^{commit}`) !== null,
-  );
-  if (hits.length === 0) return { why: "resolves in no clone" };
-  if (hits.length > 1) return { why: `ambiguous — resolves in ${hits.length} clones` };
-  const [repo] = hits;
-  const repos = config.repos ?? config;
-  const fullName = Object.values(repos).find((name) => name.split("/").pop() === repo.name);
-  if (!fullName) return { why: `no shortcode maps to clone ${repo.name}` };
-  const full = gitOrNull(repo.path, "rev-parse", `${hash}^{commit}`);
+  const commit = commitOf(clones, config, hash);
+  if (!("full" in commit)) return commit;
   const base = config.forge ?? "https://github.com";
-  return { link: `[${repo.name}@${hash}](${base}/${fullName}/commit/${full})` };
+  return { link: `[${commit.clone}@${hash}](${base}/${commit.fullName}/commit/${commit.full})` };
 }
 
 /**
@@ -104,7 +91,12 @@ function lintDraft(text, ctx, config, fix) {
   return { text: out, findings, changed: out !== text };
 }
 
-/** Run every check advisorily against the draft. Returns the exit code. */
+/**
+ * Run every check advisorily against the draft.
+ *
+ * @returns {number} 1 when a check would fail, else 0 — an unlinked
+ *   reference in the draft is reported and never sets it
+ */
 export function preflight(input, opts) {
   const ctx = context(input);
   ctx.preflight = true;
@@ -147,5 +139,5 @@ export function preflight(input, opts) {
     "preflight",
     failed[0]?.check ?? null,
   );
-  return failed.length || findings.length ? 1 : 0;
+  return failed.length ? 1 : 0;
 }

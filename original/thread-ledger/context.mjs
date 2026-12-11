@@ -13,13 +13,14 @@ import process from "node:process";
 
 import {
   LedgerError,
+  activeThreads,
   countUserTurns,
   lastAssistantText,
-  lastUserTurnAt,
   transcriptUsage,
 } from "./core.mjs";
 import { readAnswers } from "./answers.mjs";
 import { readAll, resolveRoot, resolveSession, tail } from "./ledger.mjs";
+import { clonesUnder } from "./store/io.mjs";
 import { turnBoundary } from "./compliance.mjs";
 import { localFile } from "./paths.mjs";
 
@@ -110,17 +111,6 @@ export function readTurnSummary(file = null) {
 }
 
 // ---------------------------------------------------------------- repos
-
-/** Every git clone directly under `root`, by name. */
-function clonesUnder(root) {
-  if (!root || !fs.existsSync(root)) return [];
-  return fs
-    .readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => ({ name: entry.name, path: path.join(root, entry.name) }))
-    .filter((repo) => fs.existsSync(path.join(repo.path, ".git")))
-    .sort((a, b) => (a.name < b.name ? -1 : 1));
-}
 
 /**
  * Run git in `repo`, or return null when the command legitimately fails.
@@ -300,29 +290,9 @@ export const PROBE_EXEMPT = {
 /** Origins whose passed list is a spawner's claim (skills#179 §3.3). */
 export const SPAWNED_ORIGINS = new Set(["spawner", "webhook", "poll"]);
 
-/**
- * The threads this turn touched, OBSERVED from the ledger (skills#153).
- *
- * Derived, never declared: an event counts when it landed after the
- * turn began, so a thread carried over from an earlier turn does not
- * answer for this one. The writer set includes the NAMED ones — the
- * close-loop's bot completing a thread mid-turn leaves the ledger
- * exactly what the turn produced, and blocking there punishes the
- * mechanism for working (#89). An event from another conversation
- * still does not count, because two sessions on one thread would
- * otherwise excuse each other's bookkeeping; a `by` writer is not a
- * conversation and has no bookkeeping to excuse.
- */
+/** The threads this turn touched: `activeThreads` over the turn's ctx. */
 export function observedThreads(ctx) {
-  if (!ctx.turnStart) return new Set();
-  const start = ctx.turnStart.getTime();
-  return new Set(
-    ctx.events
-      .filter((event) => event.anchor?.session === ctx.session || event.by)
-      .filter((event) => event.at && new Date(event.at).getTime() >= start)
-      .map((event) => event.thread)
-      .filter(Boolean),
-  );
+  return activeThreads(ctx.events, ctx.session, ctx.turnStart);
 }
 
 // --------------------------------------------------------------- context
@@ -362,12 +332,7 @@ export function context(input) {
   // Resolved once, here, so all thirteen checks measure the same turn.
   // Recomputed on the guarded fire it would land after this hook's own
   // block feedback and shorten the turn to nothing.
-  const turnKey = turnBoundary(
-    localFile("reminder-compliance.jsonl"),
-    guarded,
-    session,
-    lastUserTurnAt(text),
-  );
+  const turnKey = turnBoundary(localFile("reminder-compliance.jsonl"), session, text, guarded);
   return {
     root,
     transcript,

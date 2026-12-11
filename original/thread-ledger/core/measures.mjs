@@ -238,6 +238,56 @@ export function perModel(turns) {
 }
 
 
+/**
+ * Blocked rounds per turn on each side of `cut`, per model and check.
+ *
+ * The measurement for a change that moves work from the model into the
+ * hook (skills#341, skills#342): the same check's blocks per turn
+ * before the change landed against after it. A turn falls on the side
+ * its first record does, and is billed to the model that finished it.
+ * Preflight rounds are lints the session asked for: neither a turn's
+ * record nor a block.
+ *
+ * @param {object[]} records the compliance log
+ * @param {string} cut an ISO time, when the change took effect
+ * @returns {{model: string, check: string, before: {blocks: number, turns: number},
+ *   after: {blocks: number, turns: number}}[]} one row per model and
+ *   check that blocked at least once, by model then check
+ */
+export function blocksAround(records, cut) {
+  const boundary = Date.parse(cut);
+  const turns = turnsOf(records.filter((record) => record.outcome !== "preflight"));
+  const sideOf = new Map();
+  const turnCount = new Map();
+  for (const turn of turns) {
+    const side = turn.at && Date.parse(turn.at) >= boundary ? "after" : "before";
+    const model = turn.model ?? "(unrecorded)";
+    sideOf.set(`${turn.session}\u0000${turn.msg}`, { side, model });
+    const counts = turnCount.get(model) ?? { before: 0, after: 0 };
+    counts[side] += 1;
+    turnCount.set(model, counts);
+  }
+  const rows = new Map();
+  for (const record of records) {
+    if (record.outcome !== "blocked" || !record.fired) continue;
+    const { side, model } = sideOf.get(`${record.session}\u0000${record.msg}`);
+    const key = `${model}\u0000${record.fired}`;
+    if (!rows.has(key)) {
+      rows.set(key, {
+        model,
+        check: record.fired,
+        before: { blocks: 0, turns: turnCount.get(model).before },
+        after: { blocks: 0, turns: turnCount.get(model).after },
+      });
+    }
+    rows.get(key)[side].blocks += 1;
+  }
+  return [...rows.values()].sort((a, b) =>
+    a.model === b.model ? a.check.localeCompare(b.check) : a.model.localeCompare(b.model),
+  );
+}
+
+
 // ------------------------------------------------------------ stretches
 
 /**

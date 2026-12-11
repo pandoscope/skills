@@ -2,7 +2,7 @@
 //
 // skills#126: same checks, same wording, run as a tool call while the
 // reply is still a draft. Preflight REPORTS — it never seals, never
-// blocks, never writes ledger events or the correction exercise — and
+// blocks, never writes ledger events — and
 // with --fix it repairs notation in the draft file (refs, commit
 // hashes) and nothing else. These tests spawn the CLI exactly as an
 // agent would, against the staged state of kata 43 (a clean turn whose
@@ -21,10 +21,10 @@ const HEARTBEAT = path.join(HERE, "../../../original/thread-ledger/heartbeat.mjs
 const KATAS = path.join(HERE, "katas");
 const BASE = "43-unlinked-ref-in-the-response";
 
-/** Stage kata 43's state in a throwaway directory, as the runner does. */
-function stage() {
+/** Stage a kata's state in a throwaway directory, as the runner does. */
+function stage(kata = BASE) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "preflight-"));
-  fs.cpSync(path.join(KATAS, BASE), dir, { recursive: true });
+  fs.cpSync(path.join(KATAS, kata), dir, { recursive: true });
   fs.cpSync(path.join(KATAS, "_lib.sh"), path.join(dir, "_lib.sh"));
   fs.mkdirSync(path.join(dir, "repos"), { recursive: true });
   const built = spawnSync("bash", [path.join(dir, "setup.sh")], { cwd: dir, encoding: "utf8" });
@@ -97,20 +97,13 @@ describe("preflight", () => {
     assert.deepEqual(outcomes, ["preflight"]);
   });
 
-  it("names the canonical form for a bare ref and exits nonzero", () => {
+  it("fails nothing over a bare ref in the draft", () => {
+    // skills#342: the reply's body may name references in any form; the
+    // hook compares the reference list the reply ends with instead.
     const dir = stage();
     const result = preflight(dir, "Merged skills#97 and pushed the follow-up.\n");
-    assert.equal(result.status, 1);
-    assert.match(
-      result.stdout,
-      /\[skills#97\]\(https:\/\/github\.com\/pandoscope\/skills\/issues\/97\)/,
-    );
-    // Reporting is not the exercise: preflight assigns no homework the
-    // Stop hook would later grade.
-    assert.equal(
-      fs.existsSync(path.join(dir, "home", ".claude", "hygiene-corrections.json")),
-      false,
-    );
+    assert.equal(result.status, 0, `expected a clean preflight:\n${result.stdout}${result.stderr}`);
+    assert.doesNotMatch(result.stdout, /rewrite/i);
   });
 
   it("--fix rewrites a bare ref to its canonical link in the draft", () => {
@@ -159,13 +152,55 @@ describe("preflight", () => {
     );
   });
 
+  it("reports a bare hash that resolves in one clone and exits 0", () => {
+    // skills#355: preflight may report and --fix may link a reference in
+    // the body, but one never fails it, as it never fails the Stop hook.
+    const dir = stage();
+    const full = spawnSync("git", ["-C", path.join(dir, "repos", "skills"), "rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).stdout.trim();
+    const short = full.slice(0, 7);
+    const text = `The fix landed as \`${short}\` on the branch.\n`;
+    const result = preflight(dir, text);
+    assert.equal(result.status, 0, `a bare hash must not fail preflight:\n${result.stdout}${result.stderr}`);
+    assert.match(result.stdout, new RegExp(`commit-ref: ${short} — bare commit hash`));
+    assert.equal(fs.readFileSync(result.draft, "utf8"), text);
+  });
+
   it("leaves an unresolvable hash alone and reports it", () => {
     const dir = stage();
     const result = preflight(dir, "Reverted `deadbeefcafe` before the release.\n", ["--fix"]);
-    assert.equal(result.status, 1);
+    assert.equal(result.status, 0, `an unresolvable hash must not fail preflight:\n${result.stdout}`);
     assert.match(result.stdout, /deadbeefcafe/);
     assert.match(result.stdout, /no clone/);
     assert.match(fs.readFileSync(result.draft, "utf8"), /`deadbeefcafe`/);
+  });
+
+  it("fails a draft that ends without the turn's reference list", () => {
+    // skills#342 stands: the list is what the reply is compared on.
+    const dir = stage("74-a-list-that-differs");
+    const result = preflight(dir, "Opened the rollout; skills#97 comes next.\n\nNothing here needs your answer.\n");
+    assert.equal(result.status, 1, `a missing list must fail preflight:\n${result.stdout}`);
+    assert.match(result.stdout, /^fail +response-hygiene/m);
+    assert.match(result.stdout, /\[skills#99\]\(https:\/\/github\.com\/pandoscope\/skills\/issues\/99\)/);
+  });
+
+  it("fails a draft whose list differs from the turn's", () => {
+    const dir = stage("74-a-list-that-differs");
+    const draft = [
+      "Opened the rollout; skills#97 comes next.",
+      "",
+      "Nothing here needs your answer.",
+      "",
+      "**References this turn**",
+      "",
+      "- new thread: hygiene-rollout",
+      "  - [skills#98](https://github.com/pandoscope/skills/issues/98)",
+      "",
+    ].join("\n");
+    const result = preflight(dir, draft);
+    assert.equal(result.status, 1, `a differing list must fail preflight:\n${result.stdout}`);
+    assert.match(result.stdout, /^fail +response-hygiene/m);
   });
 
   it("never touches hashes inside fenced blocks", () => {
