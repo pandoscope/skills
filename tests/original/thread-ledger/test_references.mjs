@@ -104,6 +104,16 @@ function transcriptOf(base, records) {
   return file;
 }
 
+/** The hook's compliance log under the session's home, holding `records`. */
+function complianceLog(base, records) {
+  const dir = path.join(base, ".claude");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "reminder-compliance.jsonl"),
+    records.map((record) => JSON.stringify({ session: SESSION, ...record })).join("\n") + "\n",
+  );
+}
+
 function references(env, args) {
   return spawnSync(process.execPath, [LEDGER, ...args], {
     encoding: "utf8",
@@ -190,6 +200,59 @@ describe("ReferenceList", () => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /  - \[sk!40\]\(https:\/\/github\.com\/pandoscope\/skills\/pull\/40\)/);
     assert.match(result.stdout, new RegExp(`  - \\[sk#12 comment\\]\\(${comment.replaceAll(/[.?]/g, "\\$&")}\\)`));
+  });
+
+  it("lists the whole turn after the hook blocked it (skills#360)", () => {
+    // The block's feedback reaches the transcript as a user turn; the
+    // turn still began where the blocking Stop recorded it.
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")]);
+    const short = s.hash.slice(0, 7);
+    const transcript = transcriptOf(s.base, [
+      text("2026-12-10T10:01:00.000Z", `Picked up sk#12; #34 blocks it, and ${short} is the fix.`),
+      toolUse("2026-12-10T10:01:01.000Z", "t1"),
+      toolResult("2026-12-10T10:01:02.000Z", "t1"),
+      text("2026-12-10T10:02:00.000Z", "Done."),
+      { type: "user", timestamp: "2026-12-10T10:02:30.000Z", message: { role: "user", content: "Stop hook feedback: end the reply with the list." } },
+    ]);
+    complianceLog(s.base, [{ msg: 1, turnKey: TURN, outcome: "blocked" }]);
+    const result = references(s, [
+      "--root", s.root, "--session-url", URL, "--transcript", transcript,
+      "references", "--repos", s.repos,
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      result.stdout,
+      [
+        "**References this turn**",
+        "",
+        "- new thread: fix-it",
+        "  - [sk#12](https://github.com/pandoscope/skills/issues/12)",
+        "  - [sk#34](https://github.com/pandoscope/skills/issues/34)",
+        `  - [sk@${short}](https://github.com/pandoscope/skills/commit/${s.hash})`,
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("lists the turn from the last user turn when the hook has not blocked it", () => {
+    // The log holds the previous turn's seal; the principal spoke since.
+    const s = sessionRoot([opened("2026-12-10T09:00:05+00:00")]);
+    const transcript = transcriptOf(s.base, [
+      text("2026-12-10T10:01:00.000Z", "Picked up sk#12."),
+      toolUse("2026-12-10T10:01:01.000Z", "t1"),
+      toolResult("2026-12-10T10:01:02.000Z", "t1"),
+      text("2026-12-10T10:02:00.000Z", "Done."),
+      { type: "user", timestamp: "2026-12-10T10:03:00.000Z", message: { role: "user", content: "Now sk#77." } },
+      toolUse("2026-12-10T10:03:30.000Z", "t2"),
+      toolResult("2026-12-10T10:03:31.000Z", "t2"),
+    ]);
+    complianceLog(s.base, [{ msg: 1, turnKey: TURN, outcome: "sealed" }]);
+    const result = references(s, [
+      "--root", s.root, "--session-url", URL, "--transcript", transcript,
+      "references", "--repos", s.repos,
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "");
   });
 
   it("fails without a clone directory to look commits up in", () => {
