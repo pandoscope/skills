@@ -156,7 +156,7 @@ export function buildViewModel(session: GrillingSession): SessionViewModel {
     questions: session.questions.map((q) => buildQuestion(q, session.session, session.preferences ?? [], session.preferenceDocs ?? {})),
     agenda: session.agenda ?? [],
     answerHint:
-      'Reply in chat with the answer id ("S1Q2A1" or just "1"), or "N, but actually because …" ("N, BAB …") to accept an option while overriding its stated reason. In the artifact page: click your answers, then use "Copy new answers" and paste the result into chat; "Copy whole session" copies every answer.',
+      'Reply in chat with the answer id ("S1Q2A1" or just "1"), or "N, but actually because …" ("N, BAB …") to accept an option while overriding its stated reason. In the artifact page: click your answer, then use the button at the top that names the question on screen ("Copy S1Q2 Answer") and paste the result into chat; "Copy All Answers" copies every answer. Previous and next wait until a changed answer is copied.',
   };
 }
 

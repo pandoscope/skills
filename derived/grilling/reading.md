@@ -30,7 +30,7 @@ Read them as typed events, not as a preference score:
   On the prediction slot it is an amended hit:
   the prediction picked the right option, but not all of what it entails.
   On any other slot the miss stands, with its amendment.
-- **Skipped** — no ruling. Not a miss, not a hit, and not evidence
+- **Skipped** — a skip given in chat: no ruling. Not a miss, not a hit, and not evidence
   either way.
 - **`disconfirmedPreferences`** — rules the decider says do not apply
   here. Neither win nor loss; recorded distinctly so a rule is not
@@ -50,8 +50,11 @@ and the renderer refuses it among the rejection reasons.
 
 ## A paste from the page
 
-The page's "Copy new answers" carries only the answers new or changed since the last copy;
-"Copy whole session" carries every answer.
+The page's "Copy S«s»Q«q» Answer" carries the answer of the question on screen;
+"Copy All Answers" carries every answer of the session.
+The page keeps previous and next disabled until a changed answer is copied,
+but it knows that an answer was copied, not that it was pasted:
+when a paste seems to be missing, ask for "Copy All Answers".
 Both paste as `{"session": N, "answers": {"S«s»Q«q»": {…}}}`,
 where `"answer": "A2"` is `chosen: 2` and every other key is the answer state field of its name.
 Merge a paste into the session JSON:

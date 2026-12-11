@@ -269,11 +269,6 @@
     margin: 0.25rem 0;
     cursor: pointer;
   }
-  .question-controls {
-    display: flex;
-    justify-content: flex-end;
-  }
-  .skip-button,
   .copy-button,
   .copy-all-button {
     color: var(--muted);
@@ -293,6 +288,14 @@
   .session-footer {
     border-top: 1px solid var(--border);
     padding-top: 0.5rem;
+  }
+  .copy-bar {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.5rem;
+  }
+  .nav-lock {
+    color: var(--accent);
+    font-size: 0.85rem;
   }
   .near-tie {
     margin: 0;
@@ -362,7 +365,7 @@ function buildViewModel(session) {
         title: `Grilling S${session.session}`,
         questions: session.questions.map((q) => buildQuestion(q, session.session, session.preferences ?? [], session.preferenceDocs ?? {})),
         agenda: session.agenda ?? [],
-        answerHint: 'Reply in chat with the answer id ("S1Q2A1" or just "1"), or "N, but actually because …" ("N, BAB …") to accept an option while overriding its stated reason. In the artifact page: click your answers, then use "Copy new answers" and paste the result into chat; "Copy whole session" copies every answer.',
+        answerHint: 'Reply in chat with the answer id ("S1Q2A1" or just "1"), or "N, but actually because …" ("N, BAB …") to accept an option while overriding its stated reason. In the artifact page: click your answer, then use the button at the top that names the question on screen ("Copy S1Q2 Answer") and paste the result into chat; "Copy All Answers" copies every answer. Previous and next wait until a changed answer is copied.',
     };
 }
 function buildQuestion(q, session, preferences, preferenceDocs) {
@@ -523,17 +526,8 @@ function exportAnswer(q, state) {
         ...disconfirmed,
     };
 }
-function answersSince(current, copied) {
-    const changed = {};
-    for (const [id, answer] of Object.entries(current)) {
-        if (JSON.stringify(answer) !== JSON.stringify(copied[id]))
-            changed[id] = answer;
-    }
-    for (const id of Object.keys(copied)) {
-        if (!(id in current))
-            changed[id] = {};
-    }
-    return changed;
+function sameAnswer(a, b) {
+    return JSON.stringify(a) === JSON.stringify(b);
 }
 
 function el(tag, className, text) {
@@ -636,6 +630,14 @@ function appendWithInlineCode(parent, text) {
         }
     });
 }
+function setDisabled(node, disabled) {
+    if (disabled) {
+        node.setAttribute("disabled", "");
+    }
+    else {
+        node.removeAttribute("disabled");
+    }
+}
 class GrillingPage {
     constructor(session, root) {
         this.current = 0;
@@ -659,10 +661,16 @@ class GrillingPage {
     }
     render() {
         this.root.replaceChildren();
+        const exportBox = document.createElement("textarea");
+        exportBox.className = "export-box";
+        exportBox.readOnly = true;
+        exportBox.hidden = true;
         this.renderHeader();
+        this.renderCopyBar(exportBox);
         this.renderQuestion(this.vm.questions[this.current], this.answerAt(this.current));
         this.renderAgenda();
-        this.renderFooter();
+        this.renderFooter(exportBox);
+        this.refreshNav();
     }
     renderHeader() {
         const header = el("header", "session-header");
@@ -670,15 +678,28 @@ class GrillingPage {
         const nav = el("nav", "question-nav");
         const prev = el("button", "nav-button", "‹ Previous");
         prev.onclick = () => this.goto(this.current - 1);
-        if (this.current === 0)
-            prev.setAttribute("disabled", "");
         const next = el("button", "nav-button", "Next ›");
         next.onclick = () => this.goto(this.current + 1);
-        if (this.current === this.vm.questions.length - 1)
-            next.setAttribute("disabled", "");
-        nav.append(prev, el("span", "nav-position", `${this.current + 1} / ${this.vm.questions.length}`), next);
+        this.navButtons = { prev, next };
+        this.navLock = el("span", "nav-lock", `Changed since the last copy — "${this.copyLabel()}" to move on.`);
+        nav.append(prev, el("span", "nav-position", `${this.current + 1} / ${this.vm.questions.length}`), next, this.navLock);
         header.append(nav);
         this.root.append(header);
+    }
+    refreshNav() {
+        if (!this.navButtons || !this.navLock || !this.copyOneButton) {
+            throw new Error(`refreshNav ran before renderHeader and renderCopyBar: current=${this.current}`);
+        }
+        const exported = this.exportAt(this.current);
+        const copied = this.copied[this.vm.questions[this.current].id];
+        const locked = !sameAnswer(exported, copied);
+        setDisabled(this.navButtons.prev, locked || this.current === 0);
+        setDisabled(this.navButtons.next, locked || this.current === this.vm.questions.length - 1);
+        this.navLock.hidden = !locked;
+        setDisabled(this.copyOneButton, exported === undefined && copied === undefined);
+    }
+    copyLabel() {
+        return `Copy ${this.vm.questions[this.current].id} Answer`;
     }
     goto(index) {
         this.current = Math.min(Math.max(index, 0), this.vm.questions.length - 1);
@@ -760,6 +781,7 @@ class GrillingPage {
                 input.onclick = (e) => e.stopPropagation();
                 input.oninput = () => {
                     state.freeText = input.value || undefined;
+                    this.refreshNav();
                 };
                 item.append(input);
             }
@@ -768,21 +790,6 @@ class GrillingPage {
         this.root.append(list);
         if (state.chosen !== undefined)
             this.renderWhyBlock(q, state, state.chosen);
-        const controls = el("div", "question-controls");
-        const skip = el("button", "skip-button", state.skipped ? "Skipped — undo" : "Skip this question");
-        skip.onclick = () => {
-            if (state.skipped) {
-                delete state.skipped;
-                this.render();
-            }
-            else {
-                state.skipped = true;
-                delete state.chosen;
-                this.goto(this.current + 1);
-            }
-        };
-        controls.append(skip);
-        this.root.append(controls);
         if (q.nearTieNote)
             this.root.append(el("p", "near-tie", q.nearTieNote));
         const lineage = el("section", "lineage");
@@ -836,6 +843,7 @@ class GrillingPage {
                 names.delete(name);
             }
             state.disconfirmedPreferences = names.size ? [...names] : undefined;
+            this.refreshNav();
         };
         label.append(box, el("span", "disconfirm-text", "not relevant here"));
         return label;
@@ -883,7 +891,10 @@ class GrillingPage {
         const box = document.createElement("input");
         box.type = "checkbox";
         box.checked = checked;
-        box.onchange = () => onToggle(box.checked);
+        box.onchange = () => {
+            onToggle(box.checked);
+            this.refreshNav();
+        };
         label.append(box, el("span", "why-reason-text", text));
         return label;
     }
@@ -893,7 +904,10 @@ class GrillingPage {
         input.className = className;
         input.placeholder = placeholder;
         input.value = value ?? "";
-        input.oninput = () => onInput(input.value || undefined);
+        input.oninput = () => {
+            onInput(input.value || undefined);
+            this.refreshNav();
+        };
         return input;
     }
     renderAgenda() {
@@ -907,21 +921,18 @@ class GrillingPage {
         agenda.append(list);
         this.root.append(agenda);
     }
-    renderFooter() {
-        const footer = el("footer", "session-footer");
-        const copyNew = el("button", "copy-button", "Copy new answers");
-        const copyAll = el("button", "copy-all-button", "Copy whole session");
-        const exportBox = document.createElement("textarea");
-        exportBox.className = "export-box";
-        exportBox.readOnly = true;
-        exportBox.hidden = true;
+    renderCopyBar(exportBox) {
+        const bar = el("section", "copy-bar");
+        const copyOne = el("button", "copy-button", this.copyLabel());
+        this.copyOneButton = copyOne;
+        const copyAll = el("button", "copy-all-button", "Copy All Answers");
         const note = el("p", "copy-note", "");
         note.hidden = true;
         const copy = (answers) => {
             const json = JSON.stringify({ session: this.session.session, answers }, null, 2);
             exportBox.value = json;
             exportBox.hidden = false;
-            this.copied = this.exportAll();
+            this.refreshNav();
             navigator.clipboard.writeText(json).then(() => {
                 note.textContent = "Copied — paste into chat (and decision memory).";
                 note.hidden = false;
@@ -931,26 +942,48 @@ class GrillingPage {
                 exportBox.select();
             });
         };
-        copyNew.onclick = () => {
-            const fresh = answersSince(this.exportAll(), this.copied);
-            if (Object.keys(fresh).length === 0) {
-                note.textContent = "Nothing new or changed since the last copy — \"Copy whole session\" copies every answer.";
-                note.hidden = false;
-                exportBox.hidden = true;
-                return;
+        copyOne.onclick = () => {
+            const id = this.vm.questions[this.current].id;
+            const exported = this.exportAt(this.current);
+            if (exported) {
+                this.copied[id] = exported;
             }
-            copy(fresh);
+            else {
+                delete this.copied[id];
+            }
+            copy({ [id]: exported ?? {} });
         };
-        copyAll.onclick = () => copy(this.exportAll());
-        footer.append(copyNew, " ", copyAll, note, exportBox);
+        copyAll.onclick = () => {
+            const answers = this.exportAll();
+            const carried = {};
+            for (const { id } of this.vm.questions) {
+                if (answers[id]) {
+                    carried[id] = answers[id];
+                }
+                else if (this.copied[id]) {
+                    carried[id] = {};
+                }
+            }
+            this.copied = answers;
+            copy(carried);
+        };
+        bar.append(copyOne, " ", copyAll, note);
+        this.root.append(bar);
+    }
+    renderFooter(exportBox) {
+        const footer = el("footer", "session-footer");
+        footer.append(exportBox);
         footer.append(el("p", "answer-hint", this.vm.answerHint));
         this.root.append(footer);
+    }
+    exportAt(index) {
+        const state = this.answers.get(this.session.questions[index].seq);
+        return state && exportAnswer(this.vm.questions[index], state);
     }
     exportAll() {
         const answers = {};
         this.vm.questions.forEach((q, i) => {
-            const state = this.answers.get(this.session.questions[i].seq);
-            const exported = state && exportAnswer(q, state);
+            const exported = this.exportAt(i);
             if (exported)
                 answers[q.id] = exported;
         });
