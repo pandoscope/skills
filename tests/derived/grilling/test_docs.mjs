@@ -160,14 +160,14 @@ const FIVE_STEPS = [
 ];
 
 for (const name of ["SKILL.md", "recording.md"]) {
-  red.fails(`${name} states the five end-of-session steps`, () => {
+  test(`${name} states the five end-of-session steps`, () => {
     const text = skillFile(name);
     for (const [pattern, step] of FIVE_STEPS) {
       assert.match(text, pattern, `${name} must state step ${step}`);
     }
   });
 
-  red.fails(`${name} states the principal's override of one session at a time`, () => {
+  test(`${name} states the principal's override of one session at a time`, () => {
     const text = skillFile(name);
     assert.match(text, /--override/, `${name} must name the override argument`);
     assert.match(text, /principal's sentence/, `${name} must say the override is the principal's sentence`);
@@ -175,13 +175,13 @@ for (const name of ["SKILL.md", "recording.md"]) {
   });
 }
 
-red.fails("recording.md says what the session's pull request carries under an override", () => {
+test("recording.md says what the session's pull request carries under an override", () => {
   const recording = skillFile("recording.md");
   assert.match(recording, /quotes the (override )?sentence/);
   assert.match(recording, /lists the sessions that were open/);
 });
 
-red.fails("recording.md keeps the backlog wait for a principal who goes on without the override", () => {
+test("recording.md keeps the backlog wait for a principal who goes on without the override", () => {
   const recording = skillFile("recording.md");
   assert.match(recording, /without the override[^.]*wait until the backlog merges/);
   assert.doesNotMatch(recording, /promotion into the active set is human-only/, "an agent writes the promotion commit now");
@@ -199,7 +199,7 @@ function skillText() {
     .join(" ");
 }
 
-red.fails("the skill names the seven verdicts on a candidate", () => {
+test("the skill names the seven verdicts on a candidate", () => {
   const text = skillText();
   const verdicts = [
     "promote as recommended",
@@ -215,7 +215,7 @@ red.fails("the skill names the seven verdicts on a candidate", () => {
   }
 });
 
-red.fails("the skill says how a candidate becomes a grilling question", () => {
+test("the skill says how a candidate becomes a grilling question", () => {
   const text = skillText();
   assert.match(text, /Each candidate is one question/);
   for (const part of ["original wording", "shortened recommendation", "count of sessions", "neighbouring rule", "counters"]) {
