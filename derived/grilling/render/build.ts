@@ -93,7 +93,10 @@ const placeholder = "/*__PAGE_JS__*/";
 if (!src.includes(placeholder)) {
   throw new Error(`template.src.html is missing the ${placeholder} placeholder`);
 }
+// The doctype comes first, before the banner:
+// the artifact service refuses a page whose first line is a comment.
 const banner = [
+  "<!DOCTYPE html>",
   "<!--",
   "  GENERATED FILE - do not edit.",
   "  Source: template.src.html + page.ts + view-model.ts + answers.ts.",

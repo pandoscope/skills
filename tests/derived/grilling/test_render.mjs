@@ -424,7 +424,7 @@ test("template.html stays under the repo's file token cap", () => {
 
 // The artifact service refuses a page whose first line is a comment
 // (pandoscope/skills#366), so the doctype comes before the build banner.
-red.fails("the rendered page starts with a doctype line", () => {
+test("the rendered page starts with a doctype line", () => {
   const { status, stderr, outDir } = render(join(FIXTURES, "session.json"));
   assert.equal(status, 0, stderr);
   const html = readFileSync(join(outDir, "session.html"), "utf8");
