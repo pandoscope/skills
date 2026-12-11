@@ -207,3 +207,19 @@ mksession() {
   [[ "$output" == *"predictions: cold"* ]]
   [[ "$output" == *"unmerged records: "*"until the clone resolves"* ]]
 }
+
+# recording.md lets the principal decide on an unmerged backlog, so
+# check.sh names the rule that holds rather than a flat refusal.
+@test "check.sh on unmerged records leaves the next session to the principal" {
+  mksession "Prefers machine checks over model checks wherever feasible." \
+            "Builds only what a concrete case demands."
+  git -C "$STORE" checkout -q -b session/1
+  echo '{}' > "$STORE/decisions/20260815T000000Z-x.json"
+  git -C "$STORE" add -A
+  git -C "$STORE" commit -qm "decision(x): x"
+  run "$SKILL/check.sh" "$TMP/s.json"
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"no new grilling session may open"* ]]
+  [[ "$output" == *"not finished until the records merge"* ]]
+  [[ "$output" == *"the principal decides"* ]]
+}
