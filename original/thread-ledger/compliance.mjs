@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { lastUserTurnAt } from "./core.mjs";
 import { localFile } from "./paths.mjs";
 
 /** Every compliance record for `session`, oldest first. */
@@ -47,8 +48,17 @@ function recordsFor(file, session) {
  * principal spoke. A guarded fire inherits that boundary from the record
  * the opening fire wrote rather than recomputing it from a transcript
  * this hook has since added to.
+ *
+ * @param {string} file the compliance log
+ * @param {string|null} session the conversation's log name
+ * @param {string} text the transcript
+ * @param {boolean|null} [guarded] the hook's `stop_hook_active`; null
+ *   for a caller the platform does not tell
+ * @returns {string|null} the stamp the turn began at, or null for a
+ *   transcript that holds no user turn
  */
-export function turnBoundary(file, guarded, session, computed) {
+export function turnBoundary(file, session, text, guarded = null) {
+  const computed = lastUserTurnAt(text);
   if (!guarded) return computed;
   const prior = recordsFor(file, session);
   const last = prior[prior.length - 1];
