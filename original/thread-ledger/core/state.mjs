@@ -236,6 +236,16 @@ function parseAt(text) {
 
 
 /**
+ * The events this session wrote inside the turn (skills#367).
+ *
+ * Stub: not built yet.
+ */
+export function turnEvents(events, session, turnStart) {
+  throw new Error(`turnEvents is not built: session=${session} turnStart=${turnStart}`);
+}
+
+
+/**
  * The threads this turn touched, OBSERVED from the ledger (skills#153).
  *
  * Derived, never declared: an event counts when this conversation wrote
