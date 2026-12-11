@@ -133,6 +133,29 @@ describe("ReferenceTree", () => {
     );
   });
 
+  it("shows a ticket named after one of its pull requests with all its pull requests and their orders", () => {
+    const s = treeSession();
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Reviewed sk!40 of sk#12.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const [, turn] = result.stdout.split("\n---\n");
+    assert.equal(
+      turn,
+      [
+        "",
+        "**This turn**",
+        "",
+        "- fix-it",
+        `  - OPEN: ${SK12} - Fix it`,
+        `    - OPEN: ${PR40} - Fix it, part one`,
+        `      - OPEN: ${PROSE_LINE}`,
+        `      - OPEN: ${SPEC_LINE}`,
+        `    - MERGED: ${PR41} - Fix it, part two`,
+        "",
+      ].join("\n"),
+    );
+  });
+
   it("shows a named pull request alone under its ticket, with its orders", () => {
     const s = treeSession();
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Reviewed sk!40.", "t1"));
