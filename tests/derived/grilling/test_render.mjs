@@ -303,6 +303,93 @@ test("rejects sessions violating the schema, naming the offending field", () => 
   }
 });
 
+test("the agenda renders as still to come, after the questions asked", () => {
+  const session = validSession();
+  session.agenda = ["Naming of the CLI", "Where the store lives"];
+  const path = sessionFile(session);
+  const { status, stderr, outDir } = render(path);
+  assert.equal(status, 0, `renderer failed: ${stderr}`);
+  const md = readFileSync(join(outDir, "session.md"), "utf8");
+  assert.match(md, /^## S1Q3 [\s\S]*^## Still to come\n\n- Naming of the CLI\n- Where the store lives\n/m, "agenda missing or out of order");
+  const html = readFileSync(join(outDir, "session.html"), "utf8");
+  assert.deepEqual(JSON.parse(embeddedJson(html)).agenda, session.agenda, "the page needs the agenda in its data");
+});
+
+test("an empty agenda validates and renders no still-to-come section", () => {
+  const session = validSession();
+  session.agenda = [];
+  const { status, stderr, outDir } = render(sessionFile(session));
+  assert.equal(status, 0, `renderer failed: ${stderr}`);
+  assert.doesNotMatch(readFileSync(join(outDir, "session.md"), "utf8"), /Still to come/);
+});
+
+test("an agenda topic must be one line", () => {
+  // The text fallback writes each topic as one list item; a line break
+  // would split the item and the agenda would no longer be one line per topic.
+  for (const topic of ["naming\nstorage", "naming\r\nstorage", "naming\rstorage"]) {
+    const session = validSession();
+    session.agenda = ["first topic", topic];
+    const { status, stderr } = render(sessionFile(session));
+    assert.equal(status, 1, `${JSON.stringify(topic)}: expected rejection, got exit ${status}`);
+    assert.match(stderr, /agenda\[1\].*one line/, `${JSON.stringify(topic)}: error does not name the field`);
+  }
+});
+
+test("a confirmed reason for the chosen option shows as the ruling's reason", () => {
+  const session = validSession();
+  session.questions[1].answer = { chosen: 2, chosenBecause: "other skills need the renderer too" };
+  const { status, stderr, outDir } = render(sessionFile(session));
+  assert.equal(status, 0, `renderer failed: ${stderr}`);
+  const md = readFileSync(join(outDir, "session.md"), "utf8");
+  assert.match(md, /^> S1Q2A2: Separate npm package — because other skills need the renderer too$/m);
+  assert.doesNotMatch(md, /Rejected: other skills need the renderer too/, "the chosen option's reason is no rejection");
+});
+
+test("an amended option shows the option with its amendment", () => {
+  const session = validSession();
+  session.questions[0].answer = { chosen: 1, amendment: "use `--patch`" };
+  const { status, stderr, outDir } = render(sessionFile(session));
+  assert.equal(status, 0, `renderer failed: ${stderr}`);
+  assert.match(readFileSync(join(outDir, "session.md"), "utf8"), /^> S1Q1A1: Postgres — amended: use `--patch`$/m);
+});
+
+test("refuses answers that mix the chosen option's reason with the others'", () => {
+  const cases = [
+    [
+      "the chosen option's if-clause as a rejection reason",
+      (s) => (s.questions[1].answer = { chosen: 2, rejectionReasons: ["other skills need the renderer too"] }),
+      /rejectionReasons.*chosen/,
+    ],
+    [
+      "chosenBecause naming another option's if-clause",
+      (s) => (s.questions[1].answer = { chosen: 1, chosenBecause: "other skills need the renderer too" }),
+      /chosenBecause/,
+    ],
+    [
+      "chosenBecause on the free-text slot",
+      (s) => (s.questions[0].answer.chosenBecause = "single-writer stays guaranteed"),
+      /chosenBecause/,
+    ],
+    [
+      "an amendment on the free-text slot",
+      (s) => (s.questions[0].answer.amendment = "use `--patch`"),
+      /amendment/,
+    ],
+    ["an amendment on a skipped question", (s) => (s.questions[2].answer.amendment = "later"), /amendment/],
+    ["an empty amendment", (s) => (s.questions[1].answer = { chosen: 1, amendment: " " }), /amendment/],
+    ["an agenda that is no list", (s) => (s.agenda = "naming"), /agenda/],
+    ["an empty agenda topic", (s) => (s.agenda = ["naming", ""]), /agenda\[1\]/],
+    ["a topic twice on the agenda", (s) => (s.agenda = ["naming", "naming"]), /agenda.*naming/],
+  ];
+  for (const [name, mutate, expected] of cases) {
+    const session = validSession();
+    mutate(session);
+    const { status, stderr } = render(sessionFile(session));
+    assert.equal(status, 1, `${name}: expected rejection, got exit ${status}`);
+    assert.match(stderr, expected, `${name}: error does not name the field/value`);
+  }
+});
+
 // Guard, not a red-cycle behavior: template.html is generated (declared
 // managed duplication); this pins it to a rebuild of its sources.
 test("committed template.html is the build output of its sources", () => {

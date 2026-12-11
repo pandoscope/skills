@@ -20,6 +20,18 @@ file carries only what grilling itself owes.
   [reading.md](reading.md).
 - **The numbers for the session PR.** The store requires hit rates in
   two streams; grilling is what knows them.
+- **Answer fields the store names otherwise.**
+  `chosenBecause` is the ruling's reason: record it as the record's `operative_reason`, with `operative_reason_source` `stated`.
+  `rejectionReasons` stay with the options they name, as their operative rejections.
+  An `amendment` stays on the record as a field `amendment`, and `chosen` names the option with its amendment.
+  The store has no outcome for an amended hit:
+  its validator refuses `refined` on the prediction slot,
+  so an amended pick of the prediction slot records `outcome` `hit`, with its `amendment`.
+  The store then counts it as a plain hit and confirms the prediction's rules
+  (pandoscope/agentic-engineering-template#368).
+  Until that is fixed, the session PR names each amended hit,
+  reports amended hits as a stream of their own beside the plain hits,
+  and reverts the confirmations they earned.
 
 ## One session at a time
 

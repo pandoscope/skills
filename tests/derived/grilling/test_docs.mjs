@@ -1,0 +1,94 @@
+// Tests that the grilling skill's reference files say what the page now
+// exports: the agent reads these files, not the page's source, to know
+// what a pasted answer means and how it is recorded.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SKILL_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../../derived/grilling");
+
+// Strict expected-failure helper, as in test_render.mjs: the test PASSES
+// only while its body fails.
+const red = {
+  fails(name, fn) {
+    test(name, async () => {
+      try {
+        await fn();
+      } catch {
+        return;
+      }
+      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
+    });
+  },
+};
+
+/**
+ * One reference file of the skill, with its line breaks folded to spaces
+ * so a phrase matches across semantic line breaks.
+ *
+ * @param {string} name - File name inside derived/grilling/.
+ * @returns {string} The file's text on one line.
+ */
+function skillFile(name) {
+  return readFileSync(join(SKILL_DIR, name), "utf8").replace(/\s*\n\s*/g, " ");
+}
+
+test("reading.md says how an amended hit counts in the hit rates", () => {
+  const reading = skillFile("reading.md");
+  assert.match(reading, /`amendment`/, "the answer state list must name amendment");
+  assert.match(reading, /\*\*Amendment\*\*/, "an amendment must be read as an event of its own");
+  assert.match(reading, /amended hit/, "an amended pick of the prediction slot must be named an amended hit");
+  assert.match(
+    reading,
+    /Amended hits are a stream of their own in the hit rates/,
+    "the hit-rate section must give amended hits a stream of their own, as pandoscope/skills#324 asks",
+  );
+});
+
+test("recording.md keeps an amended hit out of the plain hits and their rule confirmations", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /counts it as a plain hit and confirms the prediction's rules/, "must say what the store does with it");
+  assert.match(recording, /amended hits as a stream of their own/, "the session PR must report them apart");
+  assert.match(recording, /reverts the confirmations/, "the confirmations a plain hit earns must not stand");
+  assert.match(recording, /agentic-engineering-template#368/, "must name the store's ticket");
+});
+
+test("reading.md reads chosenBecause as the ruling's reason, apart from the rejection reasons", () => {
+  const reading = skillFile("reading.md");
+  assert.match(reading, /`chosenBecause`[^.]*the ruling's reason/);
+  assert.match(reading, /`rejectionReasons`[^.]*why the other options lost/);
+});
+
+test("reading.md lets no choice alone turn the chosen if-clause into a reason", () => {
+  const reading = skillFile("reading.md");
+  assert.doesNotMatch(
+    reading,
+    /confirms that option's if-clause as the operative rejection reason/,
+    "the old rule reads the chosen if-clause as a rejection reason without a tick",
+  );
+  assert.match(reading, /The choice alone confirms no reason/);
+});
+
+test("recording.md records chosenBecause as the ruling's reason and keeps the amendment", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /`chosenBecause`[^.]*`operative_reason`/, "chosenBecause must map to the record's operative reason");
+  assert.match(recording, /`amendment`[^.]*record/, "the amendment must stay on the record");
+});
+
+test("the skill says how to merge a paste that carries only the new answers", () => {
+  for (const name of ["SKILL.md", "reading.md"]) {
+    assert.match(skillFile(name), /new or changed since the last copy/, `${name} must say what a paste carries`);
+  }
+  assert.match(skillFile("reading.md"), /questions the paste does not name keep their answers/);
+});
+
+test("reading.md says that an empty entry in a paste clears the answer", () => {
+  assert.match(skillFile("reading.md"), /An empty entry `\{\}` clears that question's answer/);
+});
+
+test("format.md and SKILL.md tell the agent to keep the agenda current", () => {
+  assert.match(skillFile("format.md"), /`agenda`/);
+  assert.match(skillFile("SKILL.md"), /`agenda`/);
+});
