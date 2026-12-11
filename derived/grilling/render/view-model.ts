@@ -9,7 +9,7 @@
  * out ViewModel fields, they never derive wording from the raw session.
  */
 
-import type { GrillingSession, DecisionQuestion, AnswerState } from "./decision-context.ts";
+import type { GrillingSession, DecisionQuestion, AnswerState, PreferenceRef } from "./decision-context.ts";
 
 /**
  * Lexicographic weights for an ordered list of n items: rank i gets
@@ -118,15 +118,21 @@ export interface LineageView {
   footnotes: {
     marker: number;
     anchorId: string;
+    /** The rule's id: what the session cites and a disconfirmation names. */
     name: string;
+    /** The rule as the reader sees it: `id: text`, or the id alone when no text rides along. */
+    label: string;
     rank: number;
     weightPct: number;
     disposition?: string;
     /** Promotion-doc URL, when the session records one for this rule. */
     url?: string;
   }[];
-  /** Rules considered but not matched by any option (e.g. set aside). */
-  rules: { name: string; disposition: string }[];
+  /**
+   * Rules considered but not matched by any option (e.g. set aside):
+   * id, display label as in the footnotes, and disposition.
+   */
+  rules: { name: string; label: string; disposition: string }[];
 }
 
 /** Display of a recorded answer. */
@@ -165,12 +171,19 @@ export function buildViewModel(session: GrillingSession): SessionViewModel {
  *
  * @param q - The question.
  * @param session - The session number (for the S«s»Q«q» id).
- * @param preferences - The session's ordered preference names.
- * @param preferenceDocs - Promotion-doc URLs per preference name.
+ * @param preferenceRefs - The session's ordered preference set.
+ * @param preferenceDocs - Promotion-doc URLs per preference id.
  * @returns The question view model.
  */
-function buildQuestion(q: DecisionQuestion, session: number, preferences: string[], preferenceDocs: Record<string, string>): QuestionViewModel {
+function buildQuestion(
+  q: DecisionQuestion,
+  session: number,
+  preferenceRefs: PreferenceRef[],
+  preferenceDocs: Record<string, string>,
+): QuestionViewModel {
   const id = `S${session}Q${q.seq}`;
+  const preferences = preferenceRefs.map((ref) => ref.id);
+  const labelOf = (name: string) => ruleLabel(preferenceRefs.find((ref) => ref.id === name)!);
   const weights = lexicographicWeights(preferences.length);
   const topWeight = weights[0] ?? 1;
 
@@ -185,6 +198,7 @@ function buildQuestion(q: DecisionQuestion, session: number, preferences: string
       marker: i + 1,
       anchorId: `${id}-pref-${i + 1}`,
       name,
+      label: labelOf(name),
       rank,
       weightPct: Math.round(weights[rank - 1] * 100),
       disposition: q.lineage.rulesConsidered.find((r) => r.name === name)?.disposition,
@@ -277,11 +291,22 @@ function buildQuestion(q: DecisionQuestion, session: number, preferences: string
       footnotes,
       rules: q.lineage.rulesConsidered
         .filter((rule) => !matchedNames.includes(rule.name))
-        .map((rule) => ({ name: rule.name, disposition: rule.disposition })),
+        .map((rule) => ({ name: rule.name, label: labelOf(rule.name), disposition: rule.disposition })),
     },
     candidateReasons: q.options.flatMap((option, i) => (option.ifClause ? [{ slot: `A${i + 1}`, reason: option.ifClause }] : [])),
     answered: q.answer ? buildAnswered(q.answer, id, options) : undefined,
   };
+}
+
+/**
+ * A cited rule as the reader sees it: the store's line form `id: text`
+ * when the text rides along, else the id alone.
+ *
+ * @param ref - One entry of the session's preference set.
+ * @returns The display label.
+ */
+function ruleLabel(ref: PreferenceRef): string {
+  return ref.rule ? `${ref.id}: ${ref.rule}` : ref.id;
 }
 
 /**

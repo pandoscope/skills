@@ -362,10 +362,10 @@ class GrillingPage {
         link.href = note.url;
         link.target = "_blank";
         link.rel = "noopener";
-        link.textContent = note.name;
+        link.textContent = note.label;
         item.append(link);
       } else {
-        item.append(el("span", "lineage-rule-name", note.name));
+        item.append(el("span", "lineage-rule-name", note.label));
       }
       item.append(el("span", "lineage-rule-weight", ` (rank ${note.rank}, weight ${note.weightPct}%)`));
       if (note.disposition) item.append(el("span", "lineage-rule-disposition", ` — ${note.disposition}`));
@@ -374,7 +374,7 @@ class GrillingPage {
     }
     for (const rule of q.lineage.rules) {
       const item = el("li", "lineage-rule");
-      item.append(el("span", "lineage-rule-name", rule.name));
+      item.append(el("span", "lineage-rule-name", rule.label));
       item.append(el("span", "lineage-rule-disposition", ` — ${rule.disposition}`));
       item.append(this.disconfirmToggle(rule.name, state));
       rules.append(item);
@@ -387,7 +387,7 @@ class GrillingPage {
    * "Not relevant here" toggle for a presented rule — records the rule as
    * disconfirmed: it counts as neither a win nor a loss in extraction.
    *
-   * @param name - The preference name as presented.
+   * @param name - The rule's id, as the answer state records it.
    * @param state - The current question's answer state.
    * @returns The toggle element.
    */
