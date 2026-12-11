@@ -177,3 +177,22 @@ mksession() {
   [[ "$output" == *"fix the configuration"* ]]
   [[ "$output" == *"go on in mode none"* ]]
 }
+
+# A store root the environment names by hand is trusted no further than
+# one found under SESSION_ROOT: no clone there, no recording.
+@test "mode: a DECISION_MEMORY_ROOT that holds no clone blocks recording" {
+  export DECISION_MEMORY_ROOT="$TMP/not-a-clone"
+  mkdir -p "$DECISION_MEMORY_ROOT"
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"recording blocked"* ]]
+  [[ "$output" == *"DECISION_MEMORY_ROOT"* ]]
+  [[ "$output" != *"nothing blocks recording"* ]]
+}
+
+@test "path: a DECISION_MEMORY_ROOT that does not exist names the fix" {
+  export DECISION_MEMORY_ROOT="$TMP/nonexistent"
+  run "$RESOLVE" path
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"DECISION_MEMORY_ROOT"* ]]
+}

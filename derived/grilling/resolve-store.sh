@@ -27,6 +27,10 @@ store_path() {
         "DECISION_MEMORY_URL is unset, so nothing can be recorded this session." \
         "Tell the user out loud: a silent skip is indistinguishable from a successful record."
     if [ -n "${DECISION_MEMORY_ROOT:-}" ]; then
+        [ -d "$DECISION_MEMORY_ROOT/.git" ] || die "DECISION_MEMORY_ROOT HOLDS NO CLONE OF THE STORE" \
+            "Expected a git clone at $DECISION_MEMORY_ROOT." \
+            "Ask the user to point DECISION_MEMORY_ROOT at the harness clone of the store," \
+            "or to unset it so the clone is found under SESSION_ROOT. Record nothing until it resolves."
         echo "$DECISION_MEMORY_ROOT"
         return
     fi
