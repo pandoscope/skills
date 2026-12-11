@@ -18,6 +18,7 @@
     "tests/original/review-driver/fixtures.mjs",
     "tests/original/review-driver/test_driver.mjs",
     "tests/original/review-driver/test_gh.mjs",
+    "tests/original/review-driver/test_release.mjs",
     "tests/original/review-driver/test_session.mjs",
     "tests/original/review-driver/test_start.mjs"
   ]
