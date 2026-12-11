@@ -365,8 +365,10 @@ function buildViewModel(session) {
         answerHint: 'Reply in chat with the answer id ("S1Q2A1" or just "1"), or "N, but actually because …" ("N, BAB …") to accept an option while overriding its stated reason. In the artifact page: click your answers, then use "Copy new answers" and paste the result into chat; "Copy whole session" copies every answer.',
     };
 }
-function buildQuestion(q, session, preferences, preferenceDocs) {
+function buildQuestion(q, session, preferenceRefs, preferenceDocs) {
     const id = `S${session}Q${q.seq}`;
+    const preferences = preferenceRefs.map((ref) => ref.id);
+    const labelOf = (name) => ruleLabel(preferenceRefs.find((ref) => ref.id === name));
     const weights = lexicographicWeights(preferences.length);
     const topWeight = weights[0] ?? 1;
     const matchedNames = [...new Set(q.options.flatMap((o) => o.matches ?? []))].sort((a, b) => preferences.indexOf(a) - preferences.indexOf(b));
@@ -376,6 +378,7 @@ function buildQuestion(q, session, preferences, preferenceDocs) {
             marker: i + 1,
             anchorId: `${id}-pref-${i + 1}`,
             name,
+            label: labelOf(name),
             rank,
             weightPct: Math.round(weights[rank - 1] * 100),
             disposition: q.lineage.rulesConsidered.find((r) => r.name === name)?.disposition,
@@ -456,11 +459,14 @@ function buildQuestion(q, session, preferences, preferenceDocs) {
             footnotes,
             rules: q.lineage.rulesConsidered
                 .filter((rule) => !matchedNames.includes(rule.name))
-                .map((rule) => ({ name: rule.name, disposition: rule.disposition })),
+                .map((rule) => ({ name: rule.name, label: labelOf(rule.name), disposition: rule.disposition })),
         },
         candidateReasons: q.options.flatMap((option, i) => (option.ifClause ? [{ slot: `A${i + 1}`, reason: option.ifClause }] : [])),
         answered: q.answer ? buildAnswered(q.answer, id, options) : undefined,
     };
+}
+function ruleLabel(ref) {
+    return ref.rule ? `${ref.id}: ${ref.rule}` : ref.id;
 }
 function buildAnswered(answer, id, options) {
     const disconfirmed = (answer.disconfirmedPreferences ?? []).map((name) => `Disconfirmed: ${name}`);
@@ -800,11 +806,11 @@ class GrillingPage {
                 link.href = note.url;
                 link.target = "_blank";
                 link.rel = "noopener";
-                link.textContent = note.name;
+                link.textContent = note.label;
                 item.append(link);
             }
             else {
-                item.append(el("span", "lineage-rule-name", note.name));
+                item.append(el("span", "lineage-rule-name", note.label));
             }
             item.append(el("span", "lineage-rule-weight", ` (rank ${note.rank}, weight ${note.weightPct}%)`));
             if (note.disposition)
@@ -814,7 +820,7 @@ class GrillingPage {
         }
         for (const rule of q.lineage.rules) {
             const item = el("li", "lineage-rule");
-            item.append(el("span", "lineage-rule-name", rule.name));
+            item.append(el("span", "lineage-rule-name", rule.label));
             item.append(el("span", "lineage-rule-disposition", ` — ${rule.disposition}`));
             item.append(this.disconfirmToggle(rule.name, state));
             rules.append(item);

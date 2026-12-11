@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# The store-backed gates: resolve-never-clone discovery, verbatim
-# citations, and the refusal to run ahead of an unmerged session.
+# The store-backed gates: resolve-never-clone discovery, citations by
+# rule id, and the refusal to run ahead of an unmerged session.
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
@@ -13,7 +13,7 @@ setup() {
   git init -q -b main "$STORE"
   git -C "$STORE" config user.email t@t
   git -C "$STORE" config user.name t
-  printf 'Prefers machine checks over model checks wherever feasible.\nBuilds only what a concrete case demands.\n' > "$STORE/preferences.txt"
+  printf 'machine-over-model: Prefers machine checks over model checks wherever feasible.\nconcrete-case: Builds only what a concrete case demands.\n' > "$STORE/preferences.txt"
   mkdir -p "$STORE/decisions"
   git -C "$STORE" add -A
   git -C "$STORE" commit -qm seed
@@ -24,20 +24,49 @@ setup() {
 
 teardown() { rm -rf "$TMP"; }
 
-# The fixture session with its two placeholder rule names rewritten to
-# the given strings everywhere they appear -- citations, lineage and
-# answer state stay consistent, so only the citation text varies.
+# The fixture session with its two placeholder rule ids rewritten to the
+# given ids everywhere they appear -- citations, lineage and answer state
+# stay consistent, so only the cited id varies. Each rule's text rides
+# along as the store's line for that id says it now, when it has one.
 mksession() {
   node -e '
     const fs = require("fs");
-    const [fixture, out, ...prefs] = process.argv.slice(1);
+    const [fixture, store, out, ...ids] = process.argv.slice(1);
+    const texts = new Map(
+      fs.readFileSync(store, "utf8").split("\n").filter(Boolean)
+        .map((line) => [line.slice(0, line.indexOf(": ")), line.slice(line.indexOf(": ") + 2)]),
+    );
     let text = fs.readFileSync(fixture, "utf8");
-    const placeholders = JSON.parse(text).preferences;
-    placeholders.forEach((name, i) => {
-      text = text.split(JSON.stringify(name)).join(JSON.stringify(prefs[i]));
+    JSON.parse(text).preferences.forEach((pref, i) => {
+      text = text.split(JSON.stringify(pref.id)).join(JSON.stringify(ids[i]));
     });
-    fs.writeFileSync(out, text);
-  ' "$REPO_ROOT/tests/derived/grilling/fixtures/session.json" "$TMP/s.json" "$@"
+    const session = JSON.parse(text);
+    session.preferences = ids.map((id) => (texts.has(id) ? { id, rule: texts.get(id) } : { id }));
+    fs.writeFileSync(out, JSON.stringify(session));
+  ' "$REPO_ROOT/tests/derived/grilling/fixtures/session.json" "$STORE/preferences.txt" "$TMP/s.json" "$@"
+}
+
+# A record on a session branch, cut from the store's main as it is now.
+record_on_branch() {
+  local branch="$1" content="$2"
+  git -C "$STORE" checkout -q -b "$branch" main
+  mkdir -p "$STORE/decisions"
+  echo "$content" > "$STORE/decisions/20260815T000000Z-x.json"
+  git -C "$STORE" add -A
+  git -C "$STORE" commit -qm "decision(x): x"
+  git -C "$STORE" checkout -q main
+}
+
+# Main takes a record as a commit of its own -- the copy a rebase or a
+# squash merge leaves -- so no session branch is an ancestor of it.
+record_on_main() {
+  local content="$1"
+  git -C "$STORE" checkout -q main
+  mkdir -p "$STORE/decisions"
+  echo "$content" > "$STORE/decisions/20260815T000000Z-x.json"
+  git -C "$STORE" add -A
+  git -C "$STORE" commit -qm "decision(x): x (rebased copy)"
+  git -C "$STORE" update-ref refs/remotes/origin/main HEAD
 }
 
 @test "the store resolves to the harness clone, never a fresh one" {
@@ -61,10 +90,27 @@ mksession() {
   [[ "$output" == *"session sources"* || "$output" == *"SESSION_ROOT"* ]]
 }
 
-@test "preferences are emitted verbatim for mechanical injection" {
+@test "preferences are emitted with their rule ids for mechanical injection" {
   run "$RESOLVE" preferences
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Prefers machine checks over model checks wherever feasible."* ]]
+  node -e '
+    const got = JSON.parse(process.argv[1]);
+    const want = [
+      { id: "machine-over-model", rule: "Prefers machine checks over model checks wherever feasible." },
+      { id: "concrete-case", rule: "Builds only what a concrete case demands." },
+    ];
+    if (JSON.stringify(got) !== JSON.stringify(want)) {
+      throw new Error("got " + JSON.stringify(got));
+    }
+  ' "$output"
+}
+
+@test "a store line without a rule id fails, naming the line" {
+  printf 'machine-over-model: Prefers machine checks over model checks wherever feasible.\nBuilds only what a concrete case demands.\n' > "$STORE/preferences.txt"
+  run "$RESOLVE" preferences
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Builds only what a concrete case demands."* ]]
+  [[ "$output" == *"rule id"* ]]
 }
 
 @test "a settled store reports no unmerged records" {
@@ -83,24 +129,68 @@ mksession() {
   [[ "$output" == *"decisions/20260815T000000Z-x.json"* ]]
 }
 
-@test "check.sh accepts citations that are verbatim store lines" {
-  mksession "Prefers machine checks over model checks wherever feasible." \
-            "Builds only what a concrete case demands."
+@test "check.sh accepts citations by the store's rule ids" {
+  mksession machine-over-model concrete-case
   run "$SKILL/check.sh" "$TMP/s.json"
   [ "$status" -eq 0 ]
 }
 
-@test "check.sh rejects a citation missing the line's trailing period" {
-  mksession "Prefers machine checks over model checks wherever feasible" \
-            "Builds only what a concrete case demands."
+# pandoscope/skills#368: the text rides along for the reader; the store
+# rewording a rule after the session leaves the citation standing.
+@test "check.sh accepts a citation by id after the store rewords the rule" {
+  mksession machine-over-model concrete-case
+  printf 'machine-over-model: Prefers a machine check to a model check wherever one is feasible.\nconcrete-case: Builds only what a concrete case demands.\n' > "$STORE/preferences.txt"
+  run "$SKILL/check.sh" "$TMP/s.json"
+  [ "$status" -eq 0 ]
+}
+
+@test "check.sh rejects a citation whose id is not in the store" {
+  mksession machine-over-model ghost-rule
   run "$SKILL/check.sh" "$TMP/s.json"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"verbatim"* || "$output" == *"DOES NOT MATCH THE STORE"* ]]
+  [[ "$output" == *"NOT IN THE STORE"* ]]
+  [[ "$output" == *"ghost-rule"* ]]
+  [ "$(grep -o 'NOT IN THE STORE' <<<"$output" | wc -l)" -eq 1 ]
+}
+
+@test "check.sh gives a session citing plain text one message naming the format" {
+  run "$SKILL/check.sh" "$REPO_ROOT/tests/derived/grilling/fixtures/session-plain-text.json"
+  [ "$status" -eq 1 ]
+  [ "$(grep -o 'the session format before rule ids' <<<"$output" | wc -l)" -eq 1 ]
+  [[ "$output" == *"resolve-store.sh preferences"* ]]
+  [[ "$output" != *"NOT IN THE STORE"* ]]
+}
+
+# pandoscope/skills#368: a session branch whose records main took as a
+# rebased or squashed copy is no ancestor of main, yet nothing on it is
+# unmerged.
+@test "records main holds as a rebased copy are not reported" {
+  record_on_branch session/1 '{"id": "x"}'
+  record_on_main '{"id": "x"}'
+  run "$RESOLVE" unmerged
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check.sh passes when the session branch's records merged as a squashed copy" {
+  mksession machine-over-model concrete-case
+  record_on_branch session/1 '{"id": "x"}'
+  record_on_main '{"id": "x"}'
+  run "$SKILL/check.sh" "$TMP/s.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"NOT MERGED"* ]]
+}
+
+@test "a record whose content differs from main's is still reported" {
+  record_on_branch session/1 '{"id": "x", "chosen": "A1"}'
+  record_on_main '{"id": "x", "chosen": "A2"}'
+  run "$RESOLVE" unmerged
+  [ "$status" -eq 0 ]
+  [ "$output" = "decisions/20260815T000000Z-x.json" ]
 }
 
 @test "check.sh fails while a previous session's records are unmerged" {
-  mksession "Prefers machine checks over model checks wherever feasible." \
-            "Builds only what a concrete case demands."
+  mksession machine-over-model concrete-case
   git -C "$STORE" checkout -q -b session/1
   echo '{}' > "$STORE/decisions/20260815T000000Z-x.json"
   git -C "$STORE" add -A
@@ -211,8 +301,7 @@ mksession() {
 # recording.md lets the principal decide on an unmerged backlog, so
 # check.sh names the rule that holds rather than a flat refusal.
 @test "check.sh on unmerged records leaves the next session to the principal" {
-  mksession "Prefers machine checks over model checks wherever feasible." \
-            "Builds only what a concrete case demands."
+  mksession machine-over-model concrete-case
   git -C "$STORE" checkout -q -b session/1
   echo '{}' > "$STORE/decisions/20260815T000000Z-x.json"
   git -C "$STORE" add -A

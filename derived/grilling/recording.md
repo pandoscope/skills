@@ -20,6 +20,13 @@ file carries only what grilling itself owes.
   [reading.md](reading.md).
 - **The numbers for the session PR.** The store requires hit rates in
   two streams; grilling is what knows them.
+- **Citations by rule id.**
+  A record's `rules_cited` carries the ids the session's `matches` name.
+  The store resolves a citation by searching the rule's text for it,
+  so its counter bumps and its conflict tally miss an id
+  (pandoscope/agentic-engineering-template#373).
+  Until that is fixed, the session PR names the rules its hits confirm,
+  since the store's submit warns instead of bumping them.
 - **Answer fields the store names otherwise.**
   `chosenBecause` is the ruling's reason: record it as the record's `operative_reason`, with `operative_reason_source` `stated`.
   `rejectionReasons` stay with the options they name, as their operative rejections.

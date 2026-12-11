@@ -146,3 +146,23 @@ test("SKILL.md holds back the records at session end while the backlog is unmerg
     "step 8 must not record over the backlog that step 2 and recording.md hold the records back for",
   );
 });
+
+// pandoscope/skills#368: a session cites a preference by its rule id, and
+// the text rides along for the reader. The agent learns the citation form
+// from these files, so they must teach the id, not the verbatim line.
+test("SKILL.md and format.md teach the citation by rule id", () => {
+  const skill = skillFile("SKILL.md");
+  const format = skillFile("format.md");
+  for (const [name, text] of [["SKILL.md", skill], ["format.md", format]]) {
+    assert.match(text, /rule id/, `${name} must name the rule id as the citation`);
+    assert.doesNotMatch(text, /verbatim store line|store line verbatim|verbatim line of the store/, `${name} must not ask for the store's line verbatim`);
+  }
+  assert.match(format, /\{ ?"id"/, "format.md must show a preference entry carrying its id");
+  assert.match(format, /not compared/, "format.md must say the riding text is not compared");
+});
+
+test("recording.md names the store ticket its tally and bumps wait on to read ids", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /agentic-engineering-template#373/, "must name the store's ticket");
+  assert.match(recording, /rules_cited/, "must say the record's citations are the rule ids");
+});

@@ -102,10 +102,15 @@
     }
   ],
   "preferences": [
-    "tools-travel-with-their-skill",
-    "prefer-boring-tech"
+    {
+      "id": "tools-travel-with-their-skill",
+      "rule": "Keeps a skill's tooling inside the skill's own folder."
+    },
+    {
+      "id": "prefer-boring-tech"
+    }
   ],
   "preferenceDocs": {
-    "tools-travel-with-their-skill": "https://github.com/pandoscope/decision-memory/blob/main/proposals/tools-travel-with-their-skill.md"
+    "tools-travel-with-their-skill": "https://example.com/proposals/tools-travel-with-their-skill.md"
   }
 }

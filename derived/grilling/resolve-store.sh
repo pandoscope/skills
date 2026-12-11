@@ -52,32 +52,66 @@ store_path() {
 
 # Decision records that exist on some branch but have not reached the
 # default branch. Empty output = the store is settled.
+#
+# A record the default branch holds with the same content has reached it,
+# whatever branch still carries it: a pull request merged as a rebased or
+# squashed copy leaves the session branch no ancestor of the default
+# branch, so ancestry alone reports every merged record (pandoscope/skills#368).
 unmerged_records() {
-    local dir base ref
+    local dir base ref path
     dir=$(store_path)
     base=$(git -C "$dir" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
     git -C "$dir" rev-parse --verify --quiet "$base" >/dev/null || return 0
     for ref in $(git -C "$dir" for-each-ref --format='%(refname)' refs/heads refs/remotes/origin); do
         [ "$ref" = "refs/remotes/$base" ] && continue
-        git -C "$dir" diff --name-only --diff-filter=A "$base...$ref" -- decisions/ 2>/dev/null || true
+        while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            # Same blob id = same content; a path the base lacks has none.
+            [ "$(git -C "$dir" rev-parse --verify --quiet "$base:$path" || true)" = "$(git -C "$dir" rev-parse "$ref:$path")" ] && continue
+            echo "$path"
+        done < <(git -C "$dir" diff --name-only --diff-filter=A "$base...$ref" -- decisions/ 2>/dev/null || true)
     done | sort -u
 }
 
-# The active set as a JSON array, ready to paste into the session's
-# `preferences` field. Citations are copied, never retyped: a rule
-# rekeyed by hand loses a trailing period and scores nothing.
+# The active set as a JSON array of {"id", "rule"}, ready to paste into
+# the session's `preferences` field. A session cites a rule by its id;
+# the text rides along for the reader and is never compared, so a rule
+# the store rewords later still resolves.
+#
+# Each store line reads `<id>: <text>`. Id grammar authority: the store's
+# docs/conventions.md § Rule ids; this parse mirrors it only to split the
+# line, and a line it cannot split fails, naming the line.
 preferences_json() {
     local dir
     dir=$(store_path)
     [ -f "$dir/preferences.txt" ] || die "NO PREFERENCES.TXT IN THE STORE" \
         "Looked in $dir. There is no active set to cite." \
         "Say so out loud rather than citing rules from memory."
-    node -e '
+    local parsed
+    parsed=$(node -e '
         const fs = require("fs");
+        const word = "[0-9]*[a-z][a-z0-9]*";
+        const line_re = new RegExp(`^(${word}(?:-${word})*): (\\S.*)$`);
         const lines = fs.readFileSync(process.argv[1], "utf8")
             .split("\n").map((l) => l.trim()).filter(Boolean);
-        console.log(JSON.stringify(lines, null, 2));
-    ' "$dir/preferences.txt"
+        const bad = lines.find((line) => !line_re.test(line));
+        if (bad !== undefined) {
+            console.log("BAD\t" + bad);
+            process.exit(0);
+        }
+        const rules = lines.map((line) => {
+            const [, id, rule] = line.match(line_re);
+            return { id, rule };
+        });
+        console.log(JSON.stringify(rules, null, 2));
+    ' "$dir/preferences.txt")
+    if [[ "$parsed" == BAD$'\t'* ]]; then
+        die "A STORE LINE CARRIES NO RULE ID" \
+            "Line of $dir/preferences.txt: ${parsed#BAD$'\t'}" \
+            "Every line reads '<id>: <text>', and a session cites the rule by its id." \
+            "Ask the user to bring the store up to rule ids; cite nothing until it has them."
+    fi
+    echo "$parsed"
 }
 
 # The store mode this session runs in, for the agent to state before the
