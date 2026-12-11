@@ -606,8 +606,20 @@ class GrillingPage {
       copy({ [id]: exported ?? {} });
     };
     copyAll.onclick = () => {
-      this.copied = this.exportAll();
-      copy(this.copied);
+      const answers = this.exportAll();
+      // Every answer cleared since the last copy goes as the empty entry,
+      // as with the first button: a paste that leaves a question out
+      // keeps its old answer in the agent's session JSON.
+      const carried: ExportedAnswers = {};
+      for (const { id } of this.vm.questions) {
+        if (answers[id]) {
+          carried[id] = answers[id];
+        } else if (this.copied[id]) {
+          carried[id] = {};
+        }
+      }
+      this.copied = answers;
+      copy(carried);
     };
     bar.append(copyOne, " ", copyAll, note);
     this.root.append(bar);

@@ -132,6 +132,18 @@ test("Copy All Answers copies every answer of the session", async () => {
   assert.deepEqual(copied.answers.S1Q2, { answer: "A1" });
 });
 
+test("Copy All Answers holds {} for an answer cleared since the last copy", async () => {
+  const page = fixturePage();
+  nav(page).prev.click();
+  page.all("option")[2].click();
+  assert.equal(nav(page).next.disabled, true, "the clearing must lock the navigation");
+  const copied = await copyWith(page, "copy-all-button");
+  assert.deepEqual(copied.answers, { S1Q1: {}, S1Q3: { skipped: true } });
+  assert.deepEqual(Object.keys(copied.answers), ["S1Q1", "S1Q3"], "the copy keeps the order of the questions");
+  assert.equal(nav(page).next.disabled, false, "a copy that carries the clearing enables the navigation");
+  assert.deepEqual((await copyWith(page, "copy-all-button")).answers, { S1Q3: { skipped: true } }, "a clearing once carried is not carried again");
+});
+
 test("a changed answer disables the navigation and the page says why next to it", () => {
   const page = fixturePage();
   assert.equal(nav(page).next.disabled, false);

@@ -954,8 +954,18 @@ class GrillingPage {
             copy({ [id]: exported ?? {} });
         };
         copyAll.onclick = () => {
-            this.copied = this.exportAll();
-            copy(this.copied);
+            const answers = this.exportAll();
+            const carried = {};
+            for (const { id } of this.vm.questions) {
+                if (answers[id]) {
+                    carried[id] = answers[id];
+                }
+                else if (this.copied[id]) {
+                    carried[id] = {};
+                }
+            }
+            this.copied = answers;
+            copy(carried);
         };
         bar.append(copyOne, " ", copyAll, note);
         this.root.append(bar);
