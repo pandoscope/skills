@@ -324,6 +324,11 @@ turn's work is the text up to the turn's last tool call, the tickets
 its tool calls wrote to, and the ledger's events; the reply after it is
 what the list is attached to. A turn that touched no thread and named
 no reference owes no list.
+After the hook has blocked, the command still lists the whole turn:
+the hook's feedback reaches the transcript as a user turn,
+so the command takes the turn's start from the same boundary as the hook,
+the one the blocking Stop recorded
+([skills#360](https://github.com/pandoscope/skills/issues/360)).
 
 The Stop hook builds the same list and compares: a reply that does not
 end with it blocks once, and the reason carries the finished list for
