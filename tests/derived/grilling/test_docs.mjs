@@ -92,3 +92,57 @@ test("format.md and SKILL.md tell the agent to keep the agenda current", () => {
   assert.match(skillFile("format.md"), /`agenda`/);
   assert.match(skillFile("SKILL.md"), /`agenda`/);
 });
+
+test("the skill's first step states the store mode before any question", () => {
+  const skill = skillFile("SKILL.md");
+  const steps = skill.slice(skill.indexOf("## Steps"));
+  assert.match(steps, /^## Steps 1\. `resolve-store\.sh mode`/, "the mode report must be step 1");
+  assert.match(steps, /before the first question/, "the mode must be stated before any question");
+  assert.match(
+    steps,
+    /go on, fix the configuration, or clear the backlog/,
+    "mode none or blocked recording must put the three choices to the principal, as pandoscope/skills#325 asks",
+  );
+});
+
+test("recording.md lets the principal decide on an unmerged backlog", () => {
+  const recording = skillFile("recording.md");
+  assert.doesNotMatch(recording, /Do not open a grilling session while/, "the flat refusal predates the principal's choice");
+  assert.match(recording, /`resolve-store\.sh mode`/);
+});
+
+test("recording.md takes the ticket's rulings from the renderer", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /`render\.ts <session\.json> --ticket`/, "the rulings section must come from the session, as pandoscope/skills#327 asks");
+});
+
+/**
+ * One numbered step of SKILL.md, from its number to the next step's.
+ *
+ * @param {number} n - The step's number.
+ * @returns {string} The step's text on one line.
+ */
+function skillStep(n) {
+  const skill = skillFile("SKILL.md");
+  const steps = skill.slice(skill.indexOf("## Steps"), skill.indexOf("## Question rules"));
+  const start = steps.indexOf(` ${n}. `);
+  const end = steps.indexOf(` ${n + 1}. `);
+  assert.ok(start >= 0, `SKILL.md must have a step ${n}`);
+  return steps.slice(start, end < 0 ? undefined : end);
+}
+
+test("SKILL.md says that going on from an unresolved clone is mode none", () => {
+  assert.match(
+    skillStep(2),
+    /clone does not resolve and principal goes on → mode none/,
+    "the script offers 'go on in mode none'; the steps must define it, or step 3 runs `preferences` on no clone",
+  );
+});
+
+test("SKILL.md holds back the records at session end while the backlog is unmerged", () => {
+  assert.match(
+    skillStep(8),
+    /went on over an unmerged backlog[^.]*records wait until (it|the backlog) merges/,
+    "step 8 must not record over the backlog that step 2 and recording.md hold the records back for",
+  );
+});

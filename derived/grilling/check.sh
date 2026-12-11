@@ -68,12 +68,15 @@ if store=$("$HERE/resolve-store.sh" path 2>/dev/null); then
     fi
 
     # One session at a time: records the principal has not reviewed and
-    # merged must not be overtaken by a second session's.
+    # merged must not be overtaken by a second session's. Whether a next
+    # session opens over them is the principal's call, put by
+    # `resolve-store.sh mode` at its start (recording.md).
     unmerged=$("$HERE/resolve-store.sh" unmerged || true)
     if [ -n "$unmerged" ]; then
         err "DECISION RECORDS ARE NOT MERGED" \
-            "This session is not finished, and no new grilling session may open." \
-            "The principal reviews and merges the records first:" \
+            "This session is not finished until the records merge." \
+            "At the start of a next session, the principal decides whether to clear them first or go on." \
+            "The unmerged records:" \
             "$unmerged"
     fi
 else

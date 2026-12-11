@@ -27,6 +27,10 @@ store_path() {
         "DECISION_MEMORY_URL is unset, so nothing can be recorded this session." \
         "Tell the user out loud: a silent skip is indistinguishable from a successful record."
     if [ -n "${DECISION_MEMORY_ROOT:-}" ]; then
+        [ -d "$DECISION_MEMORY_ROOT/.git" ] || die "DECISION_MEMORY_ROOT HOLDS NO CLONE OF THE STORE" \
+            "Expected a git clone at $DECISION_MEMORY_ROOT." \
+            "Ask the user to point DECISION_MEMORY_ROOT at the harness clone of the store," \
+            "or to unset it so the clone is found under SESSION_ROOT. Record nothing until it resolves."
         echo "$DECISION_MEMORY_ROOT"
         return
     fi
@@ -76,9 +80,58 @@ preferences_json() {
     ' "$dir/preferences.txt"
 }
 
+# The store mode this session runs in, for the agent to state before the
+# first question: what is recorded where, and whether unmerged records
+# block. Exit 0: the session can record. Exit 3: the principal decides
+# first whether to go on, fix the configuration or clear the backlog.
+# DECISION:IFACE — 3, not 1, so a principal's decision is never mistaken
+# for a failure of the script itself, which exits 1 through die or set -e.
+NEEDS_DECISION=3
+
+store_mode() {
+    local dir unmerged record
+    if [ -z "${DECISION_MEMORY_URL:-}" ]; then
+        echo "store mode: none (DECISION_MEMORY_URL is unset)"
+        echo "recorded: no records; rulings and their rejection reasons go only to the session's target artifact."
+        echo "predictions: cold, since there is no preference set to draw on."
+        echo "unmerged records: there is no store to hold any."
+        echo "decide before the first question: go on in mode none, or fix the configuration" \
+            "(set DECISION_MEMORY_URL in this environment and add the store to its session sources)."
+        return "$NEEDS_DECISION"
+    fi
+    # store_path names its own fix on stderr when the clone does not resolve.
+    if ! dir=$(store_path); then
+        echo "store mode: repo, recording blocked (the store is named, but its clone does not resolve; the fix is stated above)"
+        echo "recorded: nothing reaches the store until the clone resolves; rulings go to the session's target artifact."
+        echo "predictions: cold, since the store's preference set cannot be read until the clone resolves."
+        echo "unmerged records: not readable until the clone resolves."
+        echo "decide before the first question: fix the configuration, or go on in mode none."
+        return "$NEEDS_DECISION"
+    fi
+    unmerged=$(unmerged_records)
+    if [ -z "$unmerged" ]; then
+        echo "store mode: repo"
+        echo "recorded: each ruling as a record in the decision store at $dir, on this session's branch, for the principal to review and merge; rejection reasons also in the session's target artifact."
+        echo "predictions: from the store's active preference set."
+        echo "unmerged records: none, so nothing blocks recording."
+        return 0
+    fi
+    echo "store mode: repo, recording blocked (records of an earlier session are unmerged)"
+    echo "recorded: each ruling as a record in the decision store at $dir, once the earlier records merge; rejection reasons also in the session's target artifact."
+    echo "predictions: from the store's active preference set."
+    echo "unmerged records, which block recording until they merge:"
+    while IFS= read -r record; do
+        echo "  $record"
+    done <<<"$unmerged"
+    echo "decide before the first question: clear the backlog (review and merge the earlier session's records)," \
+        "or go on (this session's records wait until the backlog merges, and check.sh fails until then)."
+    return "$NEEDS_DECISION"
+}
+
 case "${1:-path}" in
+    mode) store_mode ;;
     path) store_path ;;
     unmerged) unmerged_records ;;
     preferences) preferences_json ;;
-    *) die "UNKNOWN SUBCOMMAND" "usage: resolve-store.sh [path|unmerged|preferences]" ;;
+    *) die "UNKNOWN SUBCOMMAND" "usage: resolve-store.sh [mode|path|unmerged|preferences]" ;;
 esac

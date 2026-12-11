@@ -36,12 +36,14 @@ file carries only what grilling itself owes.
 ## One session at a time
 
 Records land unmerged, and stay unmerged until the principal reviews
-them. Do not open a grilling session while a previous session's records
-are still unmerged: a second session recorded on top makes the first
-un-reviewable in isolation, and the principal's review is the only gate
-the whole pipeline has. `check.sh` fails while the store carries
-unmerged records — the session is not finished when the PR opens, but
-when it merges.
+them.
+`resolve-store.sh mode` names an earlier session's unmerged records before the first question,
+and the principal decides there: clear the backlog first, or go on.
+When the principal goes on, record this session's rulings only after the backlog merges:
+records on top of an unmerged session make that session un-reviewable in isolation,
+and the principal's review is the only gate the whole pipeline has.
+`check.sh` fails while the store carries unmerged records:
+the session is not finished when the PR opens, but when it merges.
 
 ## Extraction
 
@@ -53,10 +55,12 @@ own, and promotion into the active set is human-only either way.
 
 ## Artifact embedding
 
-Grilling's only write outside the store. Rejection reasons for
+Grilling's only write outside the store, and the only one in mode none.
+Rejection reasons for
 non-chosen options go into the session's target artifact (design doc,
-ADR, spec), adjacent to the decided item — e.g. a "Considered
-alternatives" subsection: option | rejection reason, one line each.
+ADR, spec), adjacent to the decided item.
+`render.ts <session.json> --ticket` prints the rulings section of a finished session.
+Post or merge that text as printed; its wording comes from the session.
 
 - The artifact form is project-framed and shareable.
   Personal-preference framing — rule confirmations, prediction scores —
