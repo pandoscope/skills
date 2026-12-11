@@ -236,20 +236,44 @@ function parseAt(text) {
 
 
 /**
- * The threads this turn touched, OBSERVED from the ledger (skills#153).
+ * The events this session wrote inside the turn: the one answer to
+ * whose turn an event belongs to (skills#353, skills#367).
  *
- * Derived, never declared: an event counts when it landed after the
+ * An event belongs to the turn when this conversation wrote it after the
  * turn began, so a thread carried over from an earlier turn does not
- * answer for this one. The writer set includes the NAMED ones — the
- * close-loop's bot completing a thread mid-turn leaves the ledger
- * exactly what the turn produced, and blocking there punishes the
- * mechanism for working (#89). An event from another conversation
- * still does not count, because two sessions on one thread would
- * otherwise excuse each other's bookkeeping; a `by` writer is not a
- * conversation and has no bookkeeping to excuse.
+ * answer for this one. A pull of the store brings in other sessions'
+ * events and the close-loop's, stamped inside the turn, for threads of
+ * other sessions and for this session's own threads whose tickets
+ * closed; none of them is work this turn did. The close-loop writes
+ * under its own name, so the anchor alone tells them apart. An event of
+ * another conversation does not count either, because two sessions on
+ * one thread would otherwise excuse each other's bookkeeping.
  *
- * The ledger references command and the Stop hook both read it, so the
- * list a session posts and the list the hook expects name one set.
+ * Every check that asks what the turn wrote, and the reference list,
+ * read it through here, so no two of them can draw the line differently.
+ *
+ * @param {object[]} events the store's events
+ * @param {string} session this conversation's log name
+ * @param {Date|null} turnStart where the turn began; null owns nothing
+ * @returns {object[]} the turn's events, in the order given; an event
+ *   without a stamp is in no turn
+ */
+export function turnEvents(events, session, turnStart) {
+  if (!turnStart) return [];
+  const start = turnStart.getTime();
+  return events
+    .filter((event) => event.anchor?.session === session)
+    .filter((event) => event.at && new Date(event.at).getTime() >= start);
+}
+
+
+/**
+ * The threads this turn touched, OBSERVED from the ledger (skills#153):
+ * the threads of `turnEvents`.
+ *
+ * Derived, never declared. The ledger references command and the Stop
+ * hook both read it, so the list a session posts and the list the hook
+ * expects name one set.
  *
  * @param {object[]} events the store's events
  * @param {string} session this conversation's log name
@@ -257,12 +281,8 @@ function parseAt(text) {
  * @returns {Set<string>} thread slugs, in the order of their first event this turn
  */
 export function activeThreads(events, session, turnStart) {
-  if (!turnStart) return new Set();
-  const start = turnStart.getTime();
   return new Set(
-    events
-      .filter((event) => event.anchor?.session === session || event.by)
-      .filter((event) => event.at && new Date(event.at).getTime() >= start)
+    turnEvents(events, session, turnStart)
       .map((event) => event.thread)
       .filter(Boolean),
   );

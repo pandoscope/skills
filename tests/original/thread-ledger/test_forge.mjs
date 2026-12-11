@@ -362,6 +362,128 @@ describe("TicketWrites", () => {
     });
     assert.deepEqual([...ticketWrites(text)].sort(), ["o/r#228", "x/y#5"]);
   });
+
+  // A cloud session's only forge tool is `gh api` (skills#353): its
+  // writes reach the ticket as surely as an MCP call's.
+  const shell = (command, id = "toolu_w") =>
+    JSON.stringify({
+      type: "assistant",
+      timestamp: "2026-08-03T15:14:00.000Z",
+      message: {
+        role: "assistant",
+        content: [{ type: "tool_use", id, name: "Bash", input: { command } }],
+      },
+    });
+
+  it("a comment posted with gh api writes its ticket (skills#353)", () => {
+    const text = shell("gh api repos/o/r/issues/61/comments -f body='done'");
+    assert.deepEqual([...ticketWrites(text)], ["o/r#61"]);
+  });
+
+  it("an edit made with gh api writes its ticket (skills#353)", () => {
+    const text = shell("gh api -X PATCH repos/o/r/issues/61 -f state=closed");
+    assert.deepEqual([...ticketWrites(text)], ["o/r#61"]);
+  });
+
+  it("an edit through --method, a host flag and a leading slash still names its ticket", () => {
+    const text = shell("gh api --hostname github.com --method PATCH /repos/O/R/issues/61 --input body.json");
+    assert.deepEqual([...ticketWrites(text)], ["o/r#61"]);
+  });
+
+  it("a ticket created with gh api counts once its result names the number (skills#353)", () => {
+    const text = [
+      shell("gh api repos/o/r/issues -f title='t' -F body=@body.md --jq .html_url"),
+      result("toolu_w", "https://github.com/o/r/issues/180"),
+    ].join("\n");
+    assert.deepEqual([...ticketWrites(text)], ["o/r#180"]);
+  });
+
+  it("a gh api write inside a longer command line still counts", () => {
+    const text = shell(
+      'cd /tmp && gh api repos/o/r/issues/7 --jq .title; gh api repos/o/r/issues/8/comments --field body="x" | head -1',
+    );
+    assert.deepEqual([...ticketWrites(text)], ["o/r#8"]);
+  });
+
+  it("a comment body from a here-document is text, not a command", () => {
+    const text = shell(
+      [
+        "gh api repos/o/r/issues/12/comments -F body=@- <<'EOF'",
+        "Don't run gh api -X PATCH repos/o/r/issues/99 -f state=closed yet.",
+        "EOF",
+        "gh api repos/o/r/issues/13 --jq .title",
+      ].join("\n"),
+    );
+    assert.deepEqual([...ticketWrites(text)], ["o/r#12"]);
+  });
+
+  it("reading a ticket with gh api is not updating it", () => {
+    const text = [
+      shell("gh api repos/o/r/issues/61"),
+      shell("gh api 'repos/o/r/issues/61/comments?per_page=100' --jq '.[].body'"),
+      shell("gh api -X GET repos/o/r/issues/61/comments -f per_page=100"),
+    ].join("\n");
+    assert.deepEqual([...ticketWrites(text)], []);
+  });
+
+  it("a gh api write counts only on the ticket's own path and its comments", () => {
+    const text = [
+      shell("gh api -X POST repos/o/r/issues/61/labels -f 'labels[]=bug'"),
+      shell("gh api -X POST repos/o/r/pulls/61/comments -f body=x"),
+      shell("gh api -X PATCH repos/o/r/issues/comments/9001 -f body=x"),
+    ].join("\n");
+    assert.deepEqual([...ticketWrites(text)], []);
+  });
+
+  // The common create of a cloud session prints the bare number
+  // (skills#367): its output holds no link to read the number from.
+  it("a create whose --jq selects .number counts the number it prints (skills#367)", () => {
+    const text = [
+      shell("gh api repos/o/r/issues -f title='t' -F body=@body.md --jq .number"),
+      result("toolu_w", "181"),
+    ].join("\n");
+    assert.deepEqual([...ticketWrites(text)], ["o/r#181"]);
+  });
+
+  it("a .number selection counts in each way gh takes the flag", () => {
+    const text = [
+      shell("gh api repos/o/r/issues -f title=a --jq=.number", "toolu_1"),
+      result("toolu_1", "181\n"),
+      shell("gh api repos/o/r/issues -f title=b -q '.number'", "toolu_2"),
+      result("toolu_2", "182"),
+      shell("gh api repos/o/r/issues -f title=c --jq ' .number '", "toolu_3"),
+      result("toolu_3", "183"),
+    ].join("\n");
+    assert.deepEqual([...ticketWrites(text)].sort(), ["o/r#181", "o/r#182", "o/r#183"]);
+  });
+
+  it("two creates in one call count both tickets (skills#367)", () => {
+    const text = [
+      shell("gh api repos/o/r/issues -f title=A --jq .html_url; gh api repos/o/r/issues -f title=B --jq .html_url"),
+      result("toolu_w", "https://github.com/o/r/issues/181\nhttps://github.com/o/r/issues/182"),
+    ].join("\n");
+    assert.deepEqual([...ticketWrites(text)].sort(), ["o/r#181", "o/r#182"]);
+  });
+
+  it("two bare-number creates in one call count each number for its own repository", () => {
+    const text = [
+      shell("gh api repos/o/r/issues -f title=A --jq .number && gh api repos/x/y/issues -f title=B --jq .number"),
+      result("toolu_w", "181\n7"),
+    ].join("\n");
+    assert.deepEqual([...ticketWrites(text)].sort(), ["o/r#181", "x/y#7"]);
+  });
+
+  it("a number in the output that no create produced is not a write (skills#367)", () => {
+    const text = [
+      shell("gh api repos/o/r/issues -f title=A --jq .number && gh api repos/o/r/issues/5 --jq .comments", "toolu_1"),
+      result("toolu_1", "181\n3"),
+      shell("gh api repos/o/r/issues -f title=B --jq .html_url; gh api repos/o/r/issues/6 --jq .comments", "toolu_2"),
+      result("toolu_2", "https://github.com/o/r/issues/182\n42"),
+      shell("gh api repos/o/r/issues/9 --jq .number", "toolu_3"),
+      result("toolu_3", "9"),
+    ].join("\n");
+    assert.deepEqual([...ticketWrites(text)].sort(), ["o/r#181", "o/r#182"]);
+  });
 });
 
 describe("GrillingInvoked", () => {

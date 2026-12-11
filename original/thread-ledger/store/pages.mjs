@@ -31,6 +31,7 @@ function bundle() {
   const sources = [
     "core/schema.mjs",
     "core/transcript.mjs",
+    "core/shell.mjs",
     "core/forge.mjs",
     "core/state.mjs",
     "core/validate.mjs",

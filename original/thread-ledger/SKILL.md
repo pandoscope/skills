@@ -211,7 +211,18 @@ no account check.
 **Every ticket the turn declared heard about it.** The declared
 `tickets:` set diffs against issue-writing tool calls in the
 transcript (skills#46, check 4) — reading a ticket is not updating
-it. The per-ticket escape is a `no-update: <owner/repo#n> <why>` line
+it. A `gh api` call in a Bash command writes ticket n when gh sends it
+with POST, PATCH or PUT to `repos/<owner>/<repo>/issues/<n>` or its
+`comments` path
+([skills#353](https://github.com/pandoscope/skills/issues/353)).
+A POST to `repos/<owner>/<repo>/issues` creates a ticket,
+and a create writes every ticket its output links for that repository,
+or, when its `--jq` selects `.number`, the bare number it prints.
+One Bash call can hold several creates, and each one counts;
+bare numbers pair with the `.number` creates in command order,
+and a number no create printed writes nothing
+([skills#367](https://github.com/pandoscope/skills/issues/367)).
+The per-ticket escape is a `no-update: <owner/repo#n> <why>` line
 in the same summary file: logged as a claim, never verified, so
 declining to update is a visible act rather than a silence.
 
@@ -229,7 +240,11 @@ sees until the compliance data earns it more.
 PR owes the corpus a kata: the trigger is mechanical, the adequacy is
 not, so the hook reminds exactly once per thread — the fresh-incident
 moment is when a kata is cheap — and afterwards records only the
-claim. A question-shaped close without a `blocked` event is observed
+claim.
+The trigger is a `completed` event with a PR that this session wrote in
+the turn; the close-loop's completions are not the turn's
+([skills#367](https://github.com/pandoscope/skills/issues/367)).
+A question-shaped close without a `blocked` event is observed
 and never blocked on: the detector is imperfect by admission, and an
 imperfect detector is measured before it may nag.
 
@@ -324,8 +339,15 @@ commit and comment the turn's work named, linked in the shortcode form:
 `XXX#n` for tickets, `XXX!n` for PRs, `XXX@<hash>` for commits. The
 turn's work is the text up to the turn's last tool call, the tickets
 its tool calls wrote to, and the ledger's events; the reply after it is
-what the list is attached to. A turn that touched no thread and named
-no reference owes no list.
+what the list is attached to.
+A thread is active in the turn when this session wrote an event to it
+in the turn; another session's events and the close-loop's do not make
+it active, even when a pull brings them in stamped inside the turn
+([skills#353](https://github.com/pandoscope/skills/issues/353)).
+One function, `turnEvents`, decides which events are the turn's,
+for the reference list and for every check that reads them
+([skills#367](https://github.com/pandoscope/skills/issues/367)).
+A turn that touched no thread and named no reference owes no list.
 After the hook has blocked, the command still lists the whole turn:
 the hook's feedback reaches the transcript as a user turn,
 so the command takes the turn's start from the same boundary as the hook,

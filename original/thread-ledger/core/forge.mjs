@@ -4,6 +4,8 @@
 // recognized from the tool calls a turn made, because the forge itself
 // is not reachable from here. Pure and browser-safe.
 
+import { ghApiWrites } from "./shell.mjs";
+
 /**
  * The attribution footer every Claude-authored forge post carries.
  *
@@ -171,6 +173,11 @@ const PR_BODY_REF = /\b(?:CLOSES|FIXES|ADVANCES)\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)
  * body with a canonical CLOSES/FIXES/ADVANCES reference writes the
  * ticket's timeline through the forge, so the ticket heard about the
  * turn without a comment of its own.
+ *
+ * A cloud session writes with `gh api` in a Bash call (skills#353):
+ * its writes to a ticket's path and its comments path count the same
+ * way, and a create through `gh api` completes from its output. One
+ * call can hold several creates, and each counts (skills#367).
  */
 export function ticketWrites(text, since) {
   const boundary = since ? new Date(since).getTime() : null;
@@ -192,11 +199,12 @@ export function ticketWrites(text, since) {
     if (record.type === "user") {
       for (const block of content) {
         if (block?.type !== "tool_result") continue;
-        const repo = pendingCreates.get(block.tool_use_id);
-        if (!repo) continue;
+        const creates = pendingCreates.get(block.tool_use_id);
+        if (!creates) continue;
         pendingCreates.delete(block.tool_use_id);
-        const n = /\/issues\/(\d+)/.exec(resultText(block.content))?.[1];
-        if (n) written.add(`${repo}#${n}`.toLowerCase());
+        for (const ticket of createdTickets(resultText(block.content), creates)) {
+          written.add(ticket.toLowerCase());
+        }
       }
       continue;
     }
@@ -204,6 +212,18 @@ export function ticketWrites(text, since) {
     for (const block of content) {
       if (block?.type !== "tool_use") continue;
       const input = block.input ?? {};
+      if (block.name === "Bash") {
+        const creates = [];
+        for (const write of ghApiWrites(input.command ?? "")) {
+          if (write.n !== null) {
+            written.add(`${write.repo}#${write.n}`.toLowerCase());
+          } else {
+            creates.push({ repo: write.repo, bare: write.bare });
+          }
+        }
+        if (creates.length && block.id) pendingCreates.set(block.id, creates);
+        continue;
+      }
       if (!input.owner || !input.repo) continue;
       const repo = `${input.owner}/${input.repo}`;
       if (PR_WRITE.test(block.name ?? "")) {
@@ -217,11 +237,62 @@ export function ticketWrites(text, since) {
       if (Number.isInteger(n)) {
         written.add(`${repo}#${n}`.toLowerCase());
       } else if (input.method === "create" && block.id) {
-        pendingCreates.set(block.id, repo);
+        pendingCreates.set(block.id, [{ repo, bare: false }]);
       }
     }
   }
   return written;
+}
+
+
+/**
+ * The tickets the creates of one tool call made, read from its output,
+ * as `owner/repo#n` strings (skills#367).
+ *
+ * A create counts as a write of every ticket its output links for its
+ * repository. A create whose `--jq` selects `.number` prints the bare
+ * number instead: each line of the output that is a bare number counts
+ * for such a create.
+ *
+ * DECISION:SCOPE — bare numbers pair with the `.number` creates in
+ * command order, one line each, because a create prints one number and
+ * the creates run in that order. A bare-number line past the last such
+ * create, or in a call with none, is a number no create produced and
+ * counts for nothing: a read's `--jq .comments` or `wc -l` prints one
+ * too.
+ *
+ * @param {string} text the tool result's text
+ * @param {{repo: string, bare: boolean}[]} creates the call's creates,
+ *   in command order
+ * @returns {string[]} the created tickets, repository as the call wrote it
+ */
+function createdTickets(text, creates) {
+  const tickets = [];
+  for (const repo of new Set(creates.map((create) => create.repo))) {
+    for (const n of issueNumbersIn(text, repo)) tickets.push(`${repo}#${n}`);
+  }
+  const numbers = text
+    .split("\n")
+    .map((line) => /^\s*(\d+)\s*$/.exec(line)?.[1])
+    .filter(Boolean);
+  const bare = creates.filter((create) => create.bare);
+  bare.forEach((create, index) => {
+    if (numbers[index]) tickets.push(`${create.repo}#${numbers[index]}`);
+  });
+  return tickets;
+}
+
+
+/**
+ * The number of every `repo` ticket a create's output links. Bound to
+ * the repository, because a command's output can link tickets of other
+ * repositories.
+ *
+ * @returns {string[]} the numbers, in output order
+ */
+function issueNumbersIn(text, repo) {
+  const escaped = repo.replace(/[.]/g, "\\.");
+  return [...text.matchAll(new RegExp(`/${escaped}/issues/(\\d+)`, "gi"))].map((match) => match[1]);
 }
 
 

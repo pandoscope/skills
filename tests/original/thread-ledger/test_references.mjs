@@ -255,6 +255,44 @@ describe("ReferenceList", () => {
     assert.equal(result.stdout, "");
   });
 
+  it("holds the turn to the threads its own session wrote to (skills#353)", () => {
+    // A pull of the store brings in the close-loop's events stamped
+    // inside the turn: one closes a thread of another session, one
+    // closes this session's earlier thread when its ticket closed.
+    // Neither is an event this session wrote in the turn.
+    const s = sessionRoot([
+      opened("2026-12-10T09:00:00+00:00", { thread: "old-one", title: "Old one", ticket: "pandoscope/skills#20" }),
+      opened("2026-12-10T10:00:05+00:00"),
+    ]);
+    writeLog(s.root, "session_other", [
+      { ...opened("2026-12-10T08:00:00+00:00", { thread: "theirs", title: "Theirs", ticket: "pandoscope/skills#30" }), anchor: { session: "session_other", msg: 1, url: "https://claude.test/code/session_other" } },
+    ]);
+    writeLog(s.root, "bot", [
+      { ev: "completed", thread: "old-one", note: "pandoscope/skills#20 closed", by: "bot", at: "2026-12-10T10:00:40+00:00", anchor: { session: "bot" } },
+      { ev: "completed", thread: "theirs", note: "pandoscope/skills#30 closed", by: "bot", at: "2026-12-10T10:00:50+00:00", anchor: { session: "bot" } },
+    ]);
+    const transcript = transcriptOf(s.base, [
+      text("2026-12-10T10:01:00.000Z", "Picked up sk#12."),
+      toolUse("2026-12-10T10:01:01.000Z", "t1"),
+      toolResult("2026-12-10T10:01:02.000Z", "t1"),
+    ]);
+    const result = references(s, [
+      "--root", s.root, "--session-url", URL, "--transcript", transcript,
+      "references", "--repos", s.repos,
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      result.stdout,
+      [
+        "**References this turn**",
+        "",
+        "- new thread: fix-it",
+        "  - [sk#12](https://github.com/pandoscope/skills/issues/12)",
+        "",
+      ].join("\n"),
+    );
+  });
+
   it("fails without a clone directory to look commits up in", () => {
     const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")]);
     const transcript = transcriptOf(s.base, []);

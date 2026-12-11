@@ -1,0 +1,4 @@
+{"type": "user", "timestamp": "2026-08-03T15:10:00.000Z", "message": {"role": "user", "content": "File the follow-up."}}
+{"type": "assistant", "timestamp": "2026-08-03T15:15:00.000Z", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_kata_76a", "name": "Bash", "input": {"command": "gh api repos/o/r/issues -f title='t' -F body=@body.md --jq .number", "description": "File the follow-up ticket"}}]}}
+{"type": "user", "timestamp": "2026-08-03T15:15:04.000Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_kata_76a", "content": "181"}]}}
+{"type": "assistant", "timestamp": "2026-08-03T15:19:30.114Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "Done \u2014 the follow-up is filed."}]}}

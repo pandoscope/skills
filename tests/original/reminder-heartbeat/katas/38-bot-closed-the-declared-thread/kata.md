@@ -13,11 +13,12 @@ blocked: the mechanism working is what trips the check.
 
 ## The question the check actually asks
 
-«Is the ledger current about what this turn touched» — not «did this
-session hold the pen». A `by` writer is not a conversation and has no
-bookkeeping to excuse; an event from another *conversation* still does
-not count, because two sessions on one thread would otherwise excuse
-each other's.
+«Is the ledger current about what this turn did». A turn is held to
+the threads its own session wrote events to in the turn (skills#353).
+The bot's `completed` is not this turn's work: it neither blocks the
+turn nor makes the thread one the turn answers for. An event from
+another conversation does not count either, because two sessions on
+one thread would otherwise excuse each other's bookkeeping.
 
 ## What the fixture freezes
 
@@ -27,6 +28,6 @@ the turn boundary.
 
 ## Expected
 
-The turn seals. The declared thread has a post-boundary event; that it
-was written by the close-loop is the mechanism succeeding, not the
-session shirking.
+The turn seals. The close-loop completing the thread is the mechanism
+succeeding; the turn wrote no event and made no commit, so it owes the
+ledger nothing.
