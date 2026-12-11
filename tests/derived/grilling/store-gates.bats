@@ -223,3 +223,65 @@ mksession() {
   [[ "$output" == *"not finished until the records merge"* ]]
   [[ "$output" == *"the principal decides"* ]]
 }
+
+# The principal's override of "one session at a time" (pandoscope/skills#366):
+# the sentence from chat, passed as an explicit argument and printed back.
+OVERRIDE="Okay, let's grill now and use it as the trial"
+
+# One session's records on a branch of their own, not yet merged.
+unmerged_record() {
+  git -C "$STORE" checkout -q -b "$1"
+  mkdir -p "$STORE/decisions"
+  echo '{}' > "$STORE/decisions/$2"
+  git -C "$STORE" add -A
+  git -C "$STORE" commit -qm "decision(x): x"
+  git -C "$STORE" checkout -q main
+}
+
+@test "mode --override: an open session no longer blocks, and the override is printed" {
+  unmerged_record session/1 20260815T000000Z-x.json
+  run "$RESOLVE" mode --override "$OVERRIDE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"one session at a time: overridden by the principal"* ]]
+  [[ "$output" == *"$OVERRIDE"* ]]
+  [[ "$output" == *"own branch from main"* ]]
+  [[ "$output" == *"decisions/20260815T000000Z-x.json"* ]]
+  [[ "$output" != *"recording blocked"* ]]
+}
+
+@test "mode --override on a settled store still prints the override" {
+  run "$RESOLVE" mode --override "$OVERRIDE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"one session at a time: overridden by the principal"* ]]
+  [[ "$output" == *"$OVERRIDE"* ]]
+}
+
+@test "mode --override without a sentence is refused" {
+  run "$RESOLVE" mode --override
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"sentence"* ]]
+  run "$RESOLVE" mode --override ""
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"sentence"* ]]
+}
+
+@test "check.sh --override passes for a session whose own pull request is open" {
+  mksession "Prefers machine checks over model checks wherever feasible." \
+            "Builds only what a concrete case demands."
+  unmerged_record session/1 20260815T000000Z-x.json
+  unmerged_record session/2 20261211T000000Z-y.json
+  run "$SKILL/check.sh" "$TMP/s.json" --override "$OVERRIDE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"one session at a time: overridden by the principal"* ]]
+  [[ "$output" == *"$OVERRIDE"* ]]
+  [[ "$output" == *"decisions/20261211T000000Z-y.json"* ]]
+  [[ "$output" != *"NOT MERGED"* ]]
+}
+
+@test "check.sh --override without a sentence is refused" {
+  mksession "Prefers machine checks over model checks wherever feasible." \
+            "Builds only what a concrete case demands."
+  run "$SKILL/check.sh" "$TMP/s.json" --override
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"sentence"* ]]
+}
