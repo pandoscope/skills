@@ -138,3 +138,11 @@ test("SKILL.md says that going on from an unresolved clone is mode none", () => 
     "the script offers 'go on in mode none'; the steps must define it, or step 3 runs `preferences` on no clone",
   );
 });
+
+test("SKILL.md holds back the records at session end while the backlog is unmerged", () => {
+  assert.match(
+    skillStep(8),
+    /went on over an unmerged backlog[^.]*records wait until (it|the backlog) merges/,
+    "step 8 must not record over the backlog that step 2 and recording.md hold the records back for",
+  );
+});
