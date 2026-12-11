@@ -22,7 +22,8 @@ import { checkPushBlocklist } from "../../../original/thread-ledger/checks/git-s
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_MD = path.join(HERE, "../../../original/thread-ledger/SKILL.md");
 const STORE_VARIABLES = ["SESSION_MEMORY_URL", "DECISION_MEMORY_URL", "EVIDENCE_MEMORY_URL"];
-const SCANNED_VARIABLES = [...STORE_VARIABLES, "PUSH_BLOCKLIST", "WAYBILL_ROOT"];
+const SCANNED_VARIABLES = [...STORE_VARIABLES, "PUSH_BLOCKLIST", "WAYBILL_ROOT", "HEARTBEAT_REPO_ROOT", "SESSION_ROOT"];
+const GIT_STATE = path.join(HERE, "../../../original/thread-ledger/checks/git-state.mjs");
 
 const GIT_ENV = {
   ...process.env,
@@ -199,9 +200,36 @@ describe("push-blocklist leaves out the waybill clone (skills#339)", () => {
     const named = cloneWithOutgoing(root, "orders", "clean");
     const beside = cloneWithOutgoing(root, "waybill", "hunter2");
     process.env.WAYBILL_ROOT = named.path;
+    // The repository root holds no waybill, so the result-file lookup names no clone either (skills#351).
+    process.env.HEARTBEAT_REPO_ROOT = path.join(root, "elsewhere");
     const result = checkPushBlocklist({ root: storeRoot(), clones: [named, beside], renderPath: null });
     assert.equal(result.verdict, "fail");
     assert.match(result.reason, /the outgoing diff in waybill carries the value of PUSH_BLOCKLIST/);
+  });
+
+  it("passes an outgoing commit carrying a blocked term in the waybill that holds the result file (skills#351)", () => {
+    // The store and the repositories sit in different directories:
+    // `waybill` beside the store is not the clone under HEARTBEAT_REPO_ROOT.
+    process.env.HEARTBEAT_REPO_ROOT = path.join(root, "repos");
+    const waybill = cloneWithOutgoing(root, "waybill", "order note: hunter2");
+    const result = checkPushBlocklist({ root: path.join(root, "workspace", "session-memory"), clones: [waybill], renderPath: null });
+    assert.equal(result.verdict, "pass", result.detail);
+  });
+
+  it("passes the waybill under SESSION_ROOT when HEARTBEAT_REPO_ROOT is unset (skills#351)", () => {
+    process.env.SESSION_ROOT = path.join(root, "repos");
+    const waybill = cloneWithOutgoing(root, "waybill", "order note: hunter2");
+    const result = checkPushBlocklist({ root: path.join(root, "workspace", "session-memory"), clones: [waybill], renderPath: null });
+    assert.equal(result.verdict, "pass", result.detail);
+  });
+
+  it("passes both waybill clones when the two lookups name different clones (skills#351)", () => {
+    process.env.HEARTBEAT_REPO_ROOT = path.join(root, "repos");
+    const byResult = cloneWithOutgoing(root, "waybill", "order note: hunter2");
+    const byShortcodes = cloneWithOutgoing(root, "orders", "order note: hunter2");
+    process.env.WAYBILL_ROOT = byShortcodes.path;
+    const result = checkPushBlocklist({ root: storeRoot(), clones: [byResult, byShortcodes], renderPath: null });
+    assert.equal(result.verdict, "pass", result.detail);
   });
 
   it("fails an outgoing commit carrying a blocked term in a clone that is neither a store nor the waybill", () => {
@@ -240,6 +268,26 @@ describe("push-blocklist leaves out the waybill clone (skills#339)", () => {
     for (const line of result.reason.split("\n").filter((text) => /memory stores?/.test(text))) {
       assert.match(line, /waybill/, `the line names the stores but not the waybill: ${line}`);
     }
+  });
+});
+
+describe("the waybill lookups are documented (skills#351)", () => {
+  it("SKILL.md names both lookups that find the waybill", () => {
+    const text = fs.readFileSync(SKILL_MD, "utf8");
+    const start = text.indexOf("**Nothing outgoing carries a blocked term.**");
+    const paragraph = text.slice(start, text.indexOf("\n\n", start));
+    assert.match(paragraph, /WAYBILL_ROOT/);
+    assert.match(paragraph, /HEARTBEAT_REPO_ROOT/);
+    assert.match(paragraph, /result file/);
+  });
+
+  it("the DECISION:IFACE marker on the waybill lookup names both lookups", () => {
+    const source = fs.readFileSync(GIT_STATE, "utf8");
+    const markers = source.split(/\n\s*\*\s*\n/).filter((block) => /DECISION:IFACE/.test(block) && /waybill/i.test(block));
+    assert.equal(markers.length, 1, "expected one DECISION:IFACE marker on the waybill lookup");
+    assert.match(markers[0], /WAYBILL_ROOT/);
+    assert.match(markers[0], /HEARTBEAT_REPO_ROOT/);
+    assert.match(markers[0], /both/);
   });
 });
 
