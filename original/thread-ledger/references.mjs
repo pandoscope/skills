@@ -14,6 +14,7 @@ import {
   knownPrs,
   ticketOf,
   ticketWrites,
+  turnEvents,
   turnWork,
 } from "./core.mjs";
 import { gitOrNull } from "./store/io.mjs";
@@ -118,11 +119,8 @@ function urlShape(pattern, base) {
 export function referenceList({ events, session, turnStart, transcriptText, clones, config }) {
   if (!turnStart) return "";
   const threads = [...activeThreads(events, session, turnStart)];
-  const start = turnStart.getTime();
   const openedNow = new Set(
-    events
-      .filter((event) => event.anchor?.session === session)
-      .filter((event) => event.at && new Date(event.at).getTime() >= start)
+    turnEvents(events, session, turnStart)
       .filter((event) => OPENING.includes(event.ev))
       .map((event) => event.thread),
   );

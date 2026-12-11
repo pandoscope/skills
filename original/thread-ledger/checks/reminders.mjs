@@ -7,14 +7,18 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { turnEvents } from "../core.mjs";
 import { localFile } from "../paths.mjs";
 
 /**
  * Check 10 — completed work with a PR leaves a kata behind. Remind-once.
  *
- * The trigger is mechanical (a `completed` event carrying `--pr`
- * landed this turn); the adequacy of a kata is not, and a hook that
- * pretended otherwise would block on a judgement it cannot make. So
+ * The trigger is mechanical: this session wrote a `completed` event
+ * carrying `--pr` this turn, as `turnEvents` decides, so the
+ * close-loop's completions, pulled in with the store, are not the
+ * turn's (skills#367). The adequacy of a kata is not mechanical, and a
+ * hook that pretended otherwise would block on a judgement it cannot
+ * make. So
  * this check reminds exactly once per thread — the fresh-incident
  * moment is when a kata is cheap to write — and afterwards records
  * only the claim. The delivered set is hook-owned local state, keyed
@@ -24,11 +28,9 @@ export function checkKataReminder(ctx) {
   if (!ctx.turnStart) {
     return { verdict: "unconfigured", detail: "no turn boundary to measure against" };
   }
-  const start = ctx.turnStart.getTime();
-  const finished = ctx.events
-    .filter((event) => event.anchor?.session === ctx.session || event.by)
-    .filter((event) => event.at && new Date(event.at).getTime() >= start)
-    .filter((event) => event.ev === "completed" && event.pr);
+  const finished = turnEvents(ctx.events, ctx.session, ctx.turnStart).filter(
+    (event) => event.ev === "completed" && event.pr,
+  );
   if (!finished.length) {
     return { verdict: "pass", detail: "nothing completed with a PR this turn" };
   }
@@ -89,11 +91,9 @@ export function checkBlockedCaptured(ctx) {
   if (!text.endsWith("?")) {
     return { verdict: "pass", detail: "the close is not question-shaped" };
   }
-  const start = ctx.turnStart.getTime();
-  const blocked = ctx.events
-    .filter((event) => event.anchor?.session === ctx.session)
-    .filter((event) => event.at && new Date(event.at).getTime() >= start)
-    .some((event) => event.ev === "blocked");
+  const blocked = turnEvents(ctx.events, ctx.session, ctx.turnStart).some(
+    (event) => event.ev === "blocked",
+  );
   return {
     verdict: "pass",
     detail: blocked
