@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 
+import { fakeGh } from "../thread-ledger/reference_fixtures.mjs";
 import { SKILL, fire, readSpec, stage, storeOf } from "./staging.mjs";
 
 const LEDGER = path.join(SKILL, "ledger.mjs");
@@ -60,7 +61,15 @@ describe("ReferencesAfterBlock", () => {
     const listed = spawnSync(
       process.execPath,
       [LEDGER, "--root", storeOf(dir, spec), "--transcript", transcript, "references", "--repos", path.join(dir, "repos")],
-      { encoding: "utf8", env: { PATH: process.env.PATH, HOME: path.join(dir, "home") } },
+      {
+        encoding: "utf8",
+        env: {
+          PATH: `${fakeGh(path.join(dir, "bin"), {
+            "repos/pandoscope/skills/issues/99": { number: 99, title: "Roll the hygiene rules out", state: "open", body: "" },
+          })}${path.delimiter}${process.env.PATH}`,
+          HOME: path.join(dir, "home"),
+        },
+      },
     );
     assert.equal(listed.status, 0, listed.stderr);
     assert.match(listed.stdout, /new thread: hygiene-rollout/);
