@@ -16,9 +16,9 @@ Naming: question `S«s»Q«q»`, answer `S«s»Q«q»A«n»`.
 
 ## Steps
 
-1. `resolve-store.sh path` — locates store harness already cloned. Resolve, never clone. Exits non-zero naming its own fix when store is unnamed, unresolved or absent; unnamed → say so out loud and record nothing (silent skip is indistinguishable from successful record). Store URL lives in environment only — never hardcoded, never echoed into artifacts.
-2. `resolve-store.sh unmerged` — any records → refuse to open session until principal merges previous one, per [recording.md](recording.md).
-3. `resolve-store.sh preferences` — emits active set as JSON array for session's `preferences`: copied, never retyped. Inject that set ONLY, never decision history.
+1. `resolve-store.sh mode` — state its report to the principal before the first question: the store mode, what is recorded where, whether unmerged records block. Exit 3 (mode none, or recording blocked) → principal decides: go on, fix the configuration, or clear the backlog. Wait for that ruling. Resolve the store, never clone it. Store URL lives in environment only — never hardcoded, never echoed into artifacts.
+2. Recording blocked and principal goes on → this session's records wait until the backlog merges, per [recording.md](recording.md). Mode none → no records, no `preferences`, every prediction cold.
+3. Mode repo: `resolve-store.sh preferences` — emits active set as JSON array for session's `preferences`: copied, never retyped. Inject that set ONLY, never decision history.
 4. Author every decision point as session JSON — whole session so far, answers included. Keep `agenda` current: topics not yet asked, one line each; topic leaves it when asked. Contract: `render/decision-context.ts` beside this file; semantics: [format.md](format.md). NEVER hand-format a question; renderer appends free-text slot itself.
 5. Render both user-facing forms — validation failure names offending field; fix JSON, re-run:
 
@@ -28,7 +28,7 @@ Naming: question `S«s»Q«q»`, answer `S«s»Q«q»A«n»`.
 
 6. Publish `session.html` as artifact, redeploying same URL as session grows; unavailable → print `session.md` into chat verbatim — never as file attachment, never as timed dialog (dialogs close while user still typing).
 7. Answers arrive as page's copied JSON pasted into chat, or as chat replies: answer id ("S1Q2A1" or "1"), correction via "N, but actually because …" — shorthand "N, BAB …". Paste carries only answers new or changed since the last copy (whole session when principal copies it) — merge into session JSON per [reading.md](reading.md). No live page-to-agent channel yet (pandoscope/skills#139). What answers mean: [reading.md](reading.md). Follow-ups: append new questions plus answers received, re-render; user may revisit earlier answers.
-8. Session end: record every ruling to store, embed rejection reasons in session's target artifact, per [recording.md](recording.md).
+8. Session end: record every ruling to store (mode repo), and put the output of `render.ts <session.json> --ticket` into session's target artifact, per [recording.md](recording.md).
 9. `check.sh <session.json>` — re-validates session, verifies citations are verbatim store lines, fails while records stay unmerged, prints residue to verify by hand.
 
 ## Question rules
