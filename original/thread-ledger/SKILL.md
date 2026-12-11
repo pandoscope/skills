@@ -301,7 +301,10 @@ the page at `LEDGER_RENDER_PATH` is older than the newest event
 `artifact-fresh` blocks only when that render fails, with the command
 the hook ran and its error, or when this session publishes the page as
 an artifact and the page changed after the last publish: the publish is
-a tool call, so it stays yours. A session that publishes no ledger
+a tool call, so it stays yours. A page that rendered and is still older
+than an event, because the event's writer stamps with a clock that runs
+ahead, fails nothing
+([skills#355](https://github.com/pandoscope/skills/issues/355)). A session that publishes no ledger
 artifact is never held to a republish.
 
 **The reply ends with the turn's reference list.** As the turn's last
@@ -351,7 +354,7 @@ node heartbeat.mjs --preflight --draft <file> [--fix] <<< '<hook JSON>'
 
 Preflight runs every check against observed state with the draft
 standing in for the response, prints every verdict, and exits 1 when
-anything would fail — a report, never a gate. It does not seal, does
+a check would fail — a report, never a gate. It does not seal, does
 not block, and writes no ledger events, summaries, or waivers:
 preflight reports, the agent does the work. Each round lands in the
 compliance log with outcome `preflight`, excluded from cycle counting,
@@ -366,7 +369,10 @@ in the draft file and nowhere else: bare refs become their canonical
 linked shortcode forms, and commit hashes resolve across the session's
 clones — a hash `git cat-file -e` finds in exactly one clone becomes a
 link to that repo's commit page via the shortcode map; anything else
-is left in place and reported. Inline code IS scanned for commit
+is left in place and reported. Without `--fix` preflight reports the
+same references. A reported reference never sets the exit code, as it
+fails nothing at the Stop
+([skills#355](https://github.com/pandoscope/skills/issues/355)). Inline code IS scanned for commit
 hashes — prose habitually backticks a SHA, so there the code-span
 exemption would be the escape hatch rather than the protection —
 while fenced blocks stay quoted material, exempt as everywhere else.

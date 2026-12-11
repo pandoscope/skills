@@ -127,7 +127,7 @@ export function lastPublish(transcriptText, renderPath) {
  * 15 events stale the moment a compaction dropped the habit. The hook
  * now renders, so this check fails only when that render failed, or
  * when the session publishes the page and the page changed after the
- * last publish. A session that publishes no ledger artifact is never
+ * last publish, and on nothing else (skills#355). A session that publishes no ledger artifact is never
  * held to a republish.
  */
 export function checkArtifactFresh(ctx) {
@@ -164,18 +164,9 @@ export function checkArtifactFresh(ctx) {
   // Preflight runs before the Stop, which renders a stale page; the
   // republish it would then owe is owed against a page rendered now.
   if (ctx.preflight && renderedAt < newest) renderedAt = Date.now();
-  if (renderedAt < newest) {
-    return {
-      verdict: "fail",
-      detail: renderedAt
-        ? `rendered page predates the newest event by ${Math.round((newest - renderedAt) / 1000)}s`
-        : `nothing rendered at ${ctx.renderPath}`,
-      reason:
-        "The turn is not complete until the rendered ledger page is newer " +
-        `than the newest event it should show. The Stop hook rendered it, and ` +
-        `${ctx.renderPath} still predates the log.`,
-    };
-  }
+  // DECISION:SCOPE — a page older than the newest event after a render
+  // that succeeded is no failure (skills#355): the event's writer stamps
+  // with its own clock, which may run ahead of the page's.
   const published = lastPublish(ctx.transcriptText, ctx.renderPath);
   if (!published) {
     return { verdict: "pass", detail: "the page is current; this session publishes no ledger artifact" };

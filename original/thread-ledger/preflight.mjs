@@ -3,7 +3,9 @@
 // Invoked as a tool call — `node heartbeat.mjs --preflight --draft
 // <file> [--fix]` — it runs every check against observed state with the
 // draft standing in for the response, prints every verdict, and exits 1
-// when anything would fail. It never seals, never blocks, and never
+// when a check would fail. An unlinked reference in the draft's body is
+// reported, and linked with `--fix`, but fails nothing, as it fails
+// nothing at the Stop (skills#355). It never seals, never blocks, and never
 // writes ledger events, summaries, or waivers: preflight reports, the
 // agent does the work. `--fix` is the one write it owns, and it edits
 // notation only — refs to their canonical linked forms, commit hashes
@@ -89,7 +91,12 @@ function lintDraft(text, ctx, config, fix) {
   return { text: out, findings, changed: out !== text };
 }
 
-/** Run every check advisorily against the draft. Returns the exit code. */
+/**
+ * Run every check advisorily against the draft.
+ *
+ * @returns {number} 1 when a check would fail, else 0 — an unlinked
+ *   reference in the draft is reported and never sets it
+ */
 export function preflight(input, opts) {
   const ctx = context(input);
   ctx.preflight = true;
@@ -132,5 +139,5 @@ export function preflight(input, opts) {
     "preflight",
     failed[0]?.check ?? null,
   );
-  return failed.length || findings.length ? 1 : 0;
+  return failed.length ? 1 : 0;
 }
