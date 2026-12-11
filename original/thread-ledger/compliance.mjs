@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { lastUserTurnAt } from "./core.mjs";
+import { countUserTurns, lastUserTurnAt } from "./core.mjs";
 import { localFile } from "./paths.mjs";
 
 /** Every compliance record for `session`, oldest first. */
@@ -49,19 +49,33 @@ function recordsFor(file, session) {
  * the opening fire wrote rather than recomputing it from a transcript
  * this hook has since added to.
  *
+ * `ledger references` measures the same turn through this function
+ * (skills#360). It runs as a tool call, which the platform does not
+ * tell whether the hook blocked, so the log answers: the turn is still
+ * the blocked one when the newest Stop record blocked it and the
+ * transcript holds exactly one user turn more than that record counted
+ * — the block's feedback. A second user turn means the principal spoke
+ * since, as after an interrupt, and a new turn began.
+ *
+ * The boundary is inherited from the newest Stop record, never from a
+ * preflight round: preflight is a tool call too, and one run after a
+ * block without the flag recorded the feedback as the turn's start.
+ *
  * @param {string} file the compliance log
  * @param {string|null} session the conversation's log name
  * @param {string} text the transcript
  * @param {boolean|null} [guarded] the hook's `stop_hook_active`; null
- *   for a caller the platform does not tell
- * @returns {string|null} the stamp the turn began at, or null for a
- *   transcript that holds no user turn
+ *   for a caller the platform does not tell, which the log answers for
+ * @returns {string|null} the stamp the turn began at: the blocking
+ *   Stop's `turnKey` while the hook holds the turn, else the newest user
+ *   turn's stamp, null for a transcript that holds no user turn
  */
 export function turnBoundary(file, session, text, guarded = null) {
   const computed = lastUserTurnAt(text);
-  if (!guarded) return computed;
-  const prior = recordsFor(file, session);
-  const last = prior[prior.length - 1];
+  const stops = recordsFor(file, session).filter((record) => record.outcome !== "preflight");
+  const last = stops[stops.length - 1];
+  const held = guarded ?? (last?.outcome === "blocked" && last.msg + 1 === countUserTurns(text));
+  if (!held) return computed;
   return last?.turnKey ?? computed;
 }
 

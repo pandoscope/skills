@@ -24,7 +24,9 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { LedgerError, fold, lastUserTurnAt } from "./core.mjs";
+import { LedgerError, fold } from "./core.mjs";
+import { turnBoundary } from "./compliance.mjs";
+import { localFile } from "./paths.mjs";
 import { renderBody, renderMarkdown } from "./views.mjs";
 import {
   clonesUnder,
@@ -218,14 +220,17 @@ function references(root, transcript, opts) {
     throw new LedgerError(`references reads the turn from the transcript, and there is none at ${transcript}`);
   }
   const text = fs.readFileSync(transcript, "utf8");
-  const since = lastUserTurnAt(text);
-  if (!since) throw new LedgerError(`the transcript ${transcript} holds no user turn, so there is no turn to list`);
   const [session] = resolveSession(
     root,
     opts["session-url"] || process.env.LEDGER_SESSION_URL || null,
     opts.session,
     transcript,
   );
+  // The hook's own boundary (skills#360): after a block, its feedback is
+  // the newest user turn, and the turn still began where the blocking
+  // Stop recorded it.
+  const since = turnBoundary(localFile("reminder-compliance.jsonl"), session, text);
+  if (!since) throw new LedgerError(`the transcript ${transcript} holds no user turn, so there is no turn to list`);
   const list = referenceList({
     events: readAll(root),
     session,
