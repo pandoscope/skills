@@ -332,12 +332,35 @@ node "$LEDGER" references --repos "$HEARTBEAT_REPO_ROOT"
 and end the reply with two parts: the attention lines — what the
 principal must read or answer this turn, and nothing that is only
 information — and the command's output, verbatim
-([skills#342](https://github.com/pandoscope/skills/issues/342)). The
-list names each thread active in the turn — `new thread: <slug>` for a
-thread opened this turn — and under it every ticket, pull request,
-commit and comment the turn's work named, linked in the shortcode form:
-`XXX#n` for tickets, `XXX!n` for PRs, `XXX@<hash>` for commits. The
-turn's work is the text up to the turn's last tool call, the tickets
+([skills#342](https://github.com/pandoscope/skills/issues/342)).
+
+The output has two parts, separated by a rule
+([skills#365](https://github.com/pandoscope/skills/issues/365)).
+**Open in the session** lists each thread this session wrote to that the ledger does not hold as finished.
+Under a thread stands each open ticket,
+under a ticket each of its open pull requests,
+and under a pull request each order placed for it whose waybill pull request is open.
+**This turn** shows the same tree, cut to what the turn's work named, whatever its state.
+A named ticket brings all its pull requests and their orders.
+A named pull request stands alone under its ticket, with its orders.
+A named order stands alone under its ticket and pull request.
+A commit, a comment, or a pull request whose body closes no ticket stands directly under its thread.
+A thread opened this turn reads `new thread: <slug>`.
+A turn that named nothing gets the line "Nothing named this turn."
+
+Each ticket and pull request gets a line with its state in capitals, its link in the shortcode form and its title:
+`XXX#n` for tickets, `XXX!n` for PRs, `XXX@<hash>` for commits.
+An order's line links the order's name to its waybill pull request.
+Where the order's result file names a session, an arrow and the session's link follow.
+The command reads an order's `subject` and `tickets` from the branch `order/<name>` of the waybill clone.
+A pull request belongs to the ticket its body names with `CLOSES`, `FIXES` or `ADVANCES`.
+
+Titles and states come from the store's cache, `cache/references.json`, which no commit carries.
+The command reads a reference with `gh api` when it first appears,
+and once per turn refreshes what the cache holds as open, with one list request per repository.
+Without gh the command fails.
+
+The turn's work is the text up to the turn's last tool call, the tickets
 its tool calls wrote to, and the ledger's events; the reply after it is
 what the list is attached to.
 A thread is active in the turn when this session wrote an event to it
@@ -354,10 +377,12 @@ so the command takes the turn's start from the same boundary as the hook,
 the one the blocking Stop recorded
 ([skills#360](https://github.com/pandoscope/skills/issues/360)).
 
-The Stop hook builds the same list and compares: a reply that does not
-end with it blocks once, and the reason carries the finished list for
-one short closing message. The form of the references in the reply's
-body fails nothing.
+The Stop hook builds the same list from the cache, without asking the forge,
+and compares which references the reply's list names.
+A reply passes when its list names every reference of the hook's list.
+A title or a state that differs fails nothing.
+A reference left out blocks once, and the reason carries the finished list for one short closing message.
+The form of the references in the reply's body fails nothing.
 
 The shortcodes are defined once, in the waybill's `shortcodes.json`
 (pandoscope/pandoscope#61), read from the session's waybill checkout:
