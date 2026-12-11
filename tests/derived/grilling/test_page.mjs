@@ -103,10 +103,24 @@ test("the first copy button copies the answer of the question on screen only", a
   assert.deepEqual(await copyWith(page, "copy-button"), { session: 1, answers: { S1Q2: { answer: "A2" } } });
 });
 
-test("an answer cleared on screen copies as an empty entry", async () => {
+test("the first copy button is disabled on an untouched question", async () => {
+  const page = fixturePage();
+  assert.equal(page.one("copy-button").disabled, true, "S1Q2 is open and untouched");
+  page.one("copy-button").click();
+  await page.settle();
+  assert.deepEqual(page.clipboard, []);
+  const option = () => page.all("option")[1];
+  option().click();
+  assert.equal(page.one("copy-button").disabled, false, "an answer on screen can be copied");
+  option().click();
+  assert.equal(page.one("copy-button").disabled, true, "an answer taken back before any copy leaves the question untouched");
+});
+
+test("the first copy button stays enabled after a copied answer was cleared, and the copy holds {}", async () => {
   const page = fixturePage();
   nav(page).prev.click();
   page.all("option")[2].click();
+  assert.equal(page.one("copy-button").disabled, false);
   assert.deepEqual(await copyWith(page, "copy-button"), { session: 1, answers: { S1Q1: {} } });
 });
 

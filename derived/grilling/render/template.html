@@ -687,13 +687,16 @@ class GrillingPage {
         this.root.append(header);
     }
     refreshNav() {
-        if (!this.navButtons || !this.navLock) {
-            throw new Error(`refreshNav ran before renderHeader: current=${this.current}`);
+        if (!this.navButtons || !this.navLock || !this.copyOneButton) {
+            throw new Error(`refreshNav ran before renderHeader and renderCopyBar: current=${this.current}`);
         }
-        const locked = !sameAnswer(this.exportAt(this.current), this.copied[this.vm.questions[this.current].id]);
+        const exported = this.exportAt(this.current);
+        const copied = this.copied[this.vm.questions[this.current].id];
+        const locked = !sameAnswer(exported, copied);
         setDisabled(this.navButtons.prev, locked || this.current === 0);
         setDisabled(this.navButtons.next, locked || this.current === this.vm.questions.length - 1);
         this.navLock.hidden = !locked;
+        setDisabled(this.copyOneButton, exported === undefined && copied === undefined);
     }
     copyLabel() {
         return `Copy ${this.vm.questions[this.current].id} Answer`;
@@ -921,6 +924,7 @@ class GrillingPage {
     renderCopyBar(exportBox) {
         const bar = el("section", "copy-bar");
         const copyOne = el("button", "copy-button", this.copyLabel());
+        this.copyOneButton = copyOne;
         const copyAll = el("button", "copy-all-button", "Copy All Answers");
         const note = el("p", "copy-note", "");
         note.hidden = true;

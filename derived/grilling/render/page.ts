@@ -193,6 +193,8 @@ class GrillingPage {
   private navButtons: { prev: HTMLElement; next: HTMLElement } | undefined;
   /** Why previous and next are disabled, next to them. */
   private navLock: HTMLElement | undefined;
+  /** The first copy button of the current render. */
+  private copyOneButton: HTMLElement | undefined;
 
   /**
    * @param session - The injected grilling session.
@@ -253,18 +255,24 @@ class GrillingPage {
   }
 
   /**
-   * Enable or disable previous and next. Every control calls it after
-   * writing the answer state, so a typed change locks the navigation
-   * without a re-render that would take the focus from the field.
+   * Enable or disable previous, next and the first copy button. Every
+   * control calls it after writing the answer state, so a typed change
+   * locks the navigation without a re-render that would take the focus
+   * from the field.
    */
   private refreshNav(): void {
-    if (!this.navButtons || !this.navLock) {
-      throw new Error(`refreshNav ran before renderHeader: current=${this.current}`);
+    if (!this.navButtons || !this.navLock || !this.copyOneButton) {
+      throw new Error(`refreshNav ran before renderHeader and renderCopyBar: current=${this.current}`);
     }
-    const locked = !sameAnswer(this.exportAt(this.current), this.copied[this.vm.questions[this.current].id]);
+    const exported = this.exportAt(this.current);
+    const copied = this.copied[this.vm.questions[this.current].id];
+    const locked = !sameAnswer(exported, copied);
     setDisabled(this.navButtons.prev, locked || this.current === 0);
     setDisabled(this.navButtons.next, locked || this.current === this.vm.questions.length - 1);
     this.navLock.hidden = !locked;
+    // An untouched question has nothing to copy; a question whose copied
+    // answer was cleared keeps the button, to copy the clearing as {}.
+    setDisabled(this.copyOneButton, exported === undefined && copied === undefined);
   }
 
   /** The first copy button's label, naming the question on screen. */
@@ -560,6 +568,7 @@ class GrillingPage {
   private renderCopyBar(exportBox: HTMLTextAreaElement): void {
     const bar = el("section", "copy-bar");
     const copyOne = el("button", "copy-button", this.copyLabel());
+    this.copyOneButton = copyOne;
     const copyAll = el("button", "copy-all-button", "Copy All Answers");
     const note = el("p", "copy-note", "");
     note.hidden = true;
