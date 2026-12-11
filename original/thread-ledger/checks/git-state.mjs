@@ -11,6 +11,7 @@ import process from "node:process";
 import { blocklistTerms, scanText, shellRef, STORE_URL_VARIABLES } from "../scan.mjs";
 import { committedThisTurn, gitOrNull } from "../context.mjs";
 import { tail } from "../ledger.mjs";
+import { orderWaybillOf } from "../order/order.mjs";
 import { waybillOf } from "../store/shortcodes.mjs";
 
 /**
@@ -32,22 +33,27 @@ function storeTails(env) {
 }
 
 /**
- * The path of the session's waybill clone, or null when no store root
- * or `WAYBILL_ROOT` names one.
+ * The paths of the session's waybill clone, as each lookup finds it.
  *
- * DECISION:IFACE — found by `waybillOf`, the lookup the shortcode map
- * reads: `WAYBILL_ROOT`, else `waybill` beside the store. The review
- * driver finds its result file under `waybill` in the repo root
- * instead; in a session both name the same clone, and a clone either
- * way misses is scanned, which is the verdict it got before skills#339.
+ * DECISION:IFACE — both lookups count (skills#351). `waybillOf`, which
+ * the shortcode map reads, finds `WAYBILL_ROOT`, else `waybill` beside
+ * the store; `orderWaybillOf`, which the review driver writes the
+ * result file through, finds `waybill` under `HEARTBEAT_REPO_ROOT`,
+ * else `SESSION_ROOT`. Where the store and the repositories do not
+ * share a parent directory the two differ, and the clone either names
+ * is left out. A clone neither names is scanned, whatever its name.
  *
  * @param {string | null | undefined} root the store root, `ctx.root`
  * @param {Record<string, string | undefined>} env the environment
- * @returns {string | null} the resolved path
+ * @returns {Set<string>} the resolved paths; empty when no store root,
+ *   `WAYBILL_ROOT`, `HEARTBEAT_REPO_ROOT` or `SESSION_ROOT` names one
  */
-function waybillPath(root, env) {
-  if (!root && !env.WAYBILL_ROOT) return null;
-  return path.resolve(waybillOf(root ?? "", env));
+function waybillPaths(root, env) {
+  const paths = new Set();
+  if (root || env.WAYBILL_ROOT) paths.add(path.resolve(waybillOf(root ?? "", env)));
+  const order = orderWaybillOf(env);
+  if (order) paths.add(path.resolve(order));
+  return paths;
 }
 
 /**
@@ -69,6 +75,7 @@ function waybillPath(root, env) {
  *
  * @param {{root?: string | null, clones: {name: string, path: string}[]}} ctx
  *   the turn's context; `root`, the store root, places the waybill
+ *   beside it, and the environment's repository root places it too
  * @returns {{verdict: "unconfigured", detail: string}} when no store URL
  *   variable and no PUSH_BLOCKLIST is set
  * @returns {{verdict: "pass", detail: string}} when no clone outside the
@@ -87,10 +94,10 @@ export function checkPushBlocklist(ctx) {
     };
   }
   const stores = storeTails(process.env);
-  const waybill = waybillPath(ctx.root, process.env);
+  const waybills = waybillPaths(ctx.root, process.env);
   const hits = [];
   for (const repo of ctx.clones) {
-    if (waybill && path.resolve(repo.path) === waybill) continue;
+    if (waybills.has(path.resolve(repo.path))) continue;
     const origin = gitOrNull(repo.path, "remote", "get-url", "origin");
     if (origin && stores.has(tail(origin))) continue;
     const outgoing = [
