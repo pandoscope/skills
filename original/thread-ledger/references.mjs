@@ -1,246 +1,206 @@
-// The turn's reference list (skills#342).
+// The reference list (skills#342, skills#365).
 //
-// Each thread active in the turn, and under it every ticket, pull
-// request, commit and comment the turn named, as links in the
-// shortcode form. `ledger references` prints it for the session to end
-// its reply with, and the Stop hook's response check compares the
-// reply's ending against it, so both read this one function. Header
-// contract: `ledger.mjs`.
+// Two parts, separated by a rule: what is open in the session, as a
+// tree of tickets, their pull requests and the orders placed for them;
+// then the same tree cut to what the turn named. `ledger references`
+// prints it for the session to end its reply with, and the Stop hook's
+// response check compares the reply's list against the same function.
+// Header contract: `ledger.mjs`.
 
-import {
-  OPENING,
-  activeThreads,
-  forgeOf,
-  knownPrs,
-  ticketOf,
-  ticketWrites,
-  turnEvents,
-  turnWork,
-} from "./core.mjs";
-import { gitOrNull } from "./store/io.mjs";
-import { codesOf } from "./store/shortcodes.mjs";
+import fs from "node:fs";
+import path from "node:path";
 
-/** The list's first line, so a reader can find it in a reply. */
-export const HEADING = "**References this turn**";
+import { LedgerError, TERMINAL, currentStates } from "./core.mjs";
+import { refreshOpen } from "./references/cache.mjs";
+import { activeIn, namedIn, openedIn, sessionOf, turnWindows } from "./references/named.mjs";
+import { readOrders } from "./references/orders.mjs";
+import { buildTree, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
 
-/** The group for references no active thread claims. */
+export { commitOf } from "./references/named.mjs";
+
+/** The first part's heading, so a reader and the hook can find the list in a reply. */
+export const HEADING = "**Open in the session**";
+
+/** The second part's heading. */
+export const TURN_HEADING = "**This turn**";
+
+/** The group for references no thread claims. */
 const UNTIED = "not tied to a thread";
 
-const COMMENT_FRAGMENT = /^(?:issuecomment-|discussion_r|pullrequestreview-)\d+$/;
-
-// One pass over prose, in order: a URL, a full `owner/repo#n`, a
-// shortcode ref, a bare `#n`. Order matters, because a bare number
-// takes its repository from the reference before it.
-const TOKEN = new RegExp(
-  [
-    String.raw`(?<url>https?:\/\/[^\s<>()[\]]+)`,
-    String.raw`(?<![\w.\/-])(?<full>[\w.-]+\/[\w.-]+)(?<fsig>[#!])(?<fnum>\d+)\b`,
-    String.raw`(?<![\w\/#!])(?<short>[A-Za-z][\w-]*)(?<ssig>[#!])(?<snum>\d+)\b`,
-    String.raw`(?<![\w#!\/&])#(?<bare>\d+)\b`,
-  ].join("|"),
-  "g",
-);
-
-const HASH = /(?<![\w\/@.-])[0-9a-f]{7,40}(?![\w-])/g;
-
-function escapeRe(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** `text` with every match of `re` replaced by as many spaces. */
-function blank(text, re) {
-  return text.replace(re, (match) => " ".repeat(match.length));
-}
-
 /**
- * Resolve a commit hash across the session's clones.
+ * The link to a session: the store's record of its URL, else this
+ * session's URL with the id in place of its own.
  *
- * The formulation ruled on skills#126: a unique hit names the commit;
- * anything else names why not. The shortcode map, not the clone's
- * remote URL, names the repository — origin URLs come in shapes (ssh,
- * local mirrors) that no link should be derived from.
- *
- * @param {{name: string, path: string}[]} clones the session's clones
- * @param {object} config the waybill's shortcode map
- * @param {string} hash a hash as written, 7 to 40 hex digits
- * @returns {{fullName: string, full: string, clone: string} | {why: string}}
- *   the repository, the full hash and the clone's name, or why the hash
- *   resolves to no single commit
+ * @throws {LedgerError} when neither is known
  */
-export function commitOf(clones, config, hash) {
-  const hits = clones.filter(
-    (repo) => gitOrNull(repo.path, "cat-file", "-e", `${hash}^{commit}`) !== null,
-  );
-  if (hits.length === 0) return { why: "resolves in no clone" };
-  if (hits.length > 1) return { why: `ambiguous — resolves in ${hits.length} clones` };
-  const [repo] = hits;
-  const repos = config.repos ?? config;
-  const fullName = Object.values(repos).find((name) => name.split("/").pop() === repo.name);
-  if (!fullName) return { why: `no shortcode maps to clone ${repo.name}` };
-  const full = gitOrNull(repo.path, "rev-parse", `${hash}^{commit}`);
-  return { fullName, full, clone: repo.name };
+function sessionLinker(root, sessionUrl) {
+  return (id) => {
+    const recorded = path.join(root, "ledger", `${id}.url`);
+    if (fs.existsSync(recorded)) return fs.readFileSync(recorded, "utf8").split("\n")[0].trim();
+    if (sessionUrl) return sessionUrl.replace(/[^/]+\/?$/, id);
+    throw new LedgerError(`no URL for the session ${id}: the store records none, and this session's own URL is unknown`);
+  };
 }
 
-/** A forge URL pattern as a regex with named `repo` and `n` groups. */
-function urlShape(pattern, base) {
-  const body = escapeRe(pattern)
-    .replace(escapeRe("{base}"), escapeRe(base))
-    .replace(escapeRe("{repo}"), String.raw`(?<repo>[\w.-]+\/[\w.-]+)`)
-    .replace(escapeRe("{n}"), String.raw`(?<n>\d+)`);
-  return new RegExp(`^${body}(?:#(?<fragment>[^\\s]*))?$`);
+/** `ids`, with every ancestor and every descendant of each. */
+function withFamily(nodes, ids) {
+  const shown = new Set();
+  const down = (id) => {
+    if (shown.has(id) || !nodes.has(id)) return;
+    shown.add(id);
+    for (const child of nodes.get(id).children) down(child);
+  };
+  for (const id of ids) {
+    down(id);
+    for (let up = nodes.get(id)?.parent; up; up = nodes.get(up)?.parent) shown.add(up);
+  }
+  return shown;
+}
+
+/** Every node that is open or has an open descendant. */
+function openNodes(nodes, cache) {
+  const shown = new Set();
+  const visit = (node) => {
+    let open = isOpen(node, cache);
+    for (const child of node.children) if (visit(nodes.get(child))) open = true;
+    if (open) shown.add(node.id);
+    return open;
+  };
+  for (const node of nodes.values()) if (!node.parent) visit(node);
+  return shown;
+}
+
+/** The thread of each shown root, so empty groups stay out. */
+function rootThreads(nodes, shown) {
+  return new Set([...nodes.values()].filter((node) => !node.parent && shown.has(node.id)).map((node) => node.thread));
 }
 
 /**
- * Build the turn's reference list.
+ * Build the reference list.
  *
- * DECISION:SCOPE — the list reads the turn's WORK: the assistant's text
- * up to the turn's last tool call, the tickets its tool calls wrote to,
- * and the ledger's events. The reply after the last tool call is what
- * the list is attached to, so a reference only the reply names is not
- * listed, and its form fails nothing (skills#342).
+ * DECISION:SCOPE — the first part holds every thread this session wrote
+ * to that the ledger does not hold as finished, and under it what is
+ * open: a ticket or pull request whose state is open or not yet known,
+ * an order whose waybill pull request is, and anything with an open
+ * reference beneath it. Commits and comments are not open things, so
+ * they appear in the second part only.
  *
- * DECISION:SCOPE — a reference belongs to the thread whose ticket or
- * pull request it is; failing that, to the one active thread when there
- * is only one; failing that, to a "not tied to a thread" group. A bare
- * `#n` takes its repository from the reference written before it in the
- * same block of text, else from the active threads' tickets when they
- * name one repository; a bare number with neither is listed unlinked.
+ * DECISION:SCOPE — the second part shows what the turn named whatever
+ * its state: a named reference with everything beneath it, under the
+ * references above it. So the highest level named decides the depth
+ * (skills#365): a named ticket brings all its pull requests and their
+ * orders, a named pull request comes alone under its ticket, a named
+ * order alone under its ticket and pull request. A thread the turn
+ * wrote to counts its own ticket and pull requests as named.
+ *
+ * DECISION:SCOPE — an order whose subject is a ticket, as a build order,
+ * stands under the ticket beside its pull requests: its order file names
+ * no pull request.
  *
  * @param {object} turn
  * @param {object[]} turn.events the store's events
  * @param {string} turn.session this conversation's log name
+ * @param {string|null} turn.sessionUrl this conversation's URL, for links to other sessions
  * @param {Date|null} turn.turnStart where the turn began
  * @param {string} turn.transcriptText the transcript JSONL
  * @param {{name: string, path: string}[]} turn.clones where commits are looked up
  * @param {object} turn.config the waybill's shortcode map
- * @returns {string} the list in markdown, without a trailing newline;
- *   empty when the turn touched no thread and named no reference
+ * @param {string} turn.root the store
+ * @param {string} turn.waybillRoot the waybill clone
+ * @param {{refs: object, orders: object}} turn.cache titles and states, updated in place when `read` is given
+ * @param {((apiPath: string) => any) | null} turn.read the forge reader, or null to ask the forge nothing
+ * @param {string} [turn.now] the time of a read
+ * @returns {{text: string, owed: boolean, note: string|null}} the list in
+ *   markdown without a trailing newline, empty for a session with nothing
+ *   to list; whether the turn owes it, because it wrote to a thread or
+ *   named a reference; and why no order was read, when none could be
  */
-export function referenceList({ events, session, turnStart, transcriptText, clones, config }) {
-  if (!turnStart) return "";
-  const threads = [...activeThreads(events, session, turnStart)];
-  const openedNow = new Set(
-    turnEvents(events, session, turnStart)
-      .filter((event) => OPENING.includes(event.ev))
-      .map((event) => event.thread),
-  );
-  const { repos, url, base, patterns } = forgeOf(config);
-  const codes = codesOf(config);
-  const canonical = new Map(Object.values(repos).map((repo) => [repo.toLowerCase(), repo]));
-  const repoOf = (name) => canonical.get(name.toLowerCase()) ?? name;
-  const prs = knownPrs(events);
+export function referenceList(turn) {
+  const { events, session, turnStart, transcriptText, clones, config, cache, read } = turn;
+  if (!turnStart) return { text: "", owed: false, note: null };
+  const now = turn.now ?? new Date().toISOString();
+  const reading = sessionOf({ events, session, config });
+  const { orders, note } = readOrders(turn.waybillRoot);
+  const orderNames = new Set([...orders.keys(), ...Object.keys(cache.orders)]);
+  const waybillName = path.basename(path.resolve(turn.waybillRoot));
+  const waybill = Object.values(reading.repos).find((repo) => repo.split("/").pop() === waybillName) ?? null;
 
-  /** A ticket or pull request item; `sigil` is `!` for a known PR. */
-  const ref = (repo, sigil, n) => {
-    const kind = sigil === "!" || prs.has(`${repo}#${n}`) ? "!" : "#";
-    const link = url(kind, repo, n);
-    const label = `${codes[repo] ?? repo}${kind}${n}`;
-    return { key: `${repo}#${n}`, url: link, label, line: `[${label}](${link})` };
-  };
-  const parse = (text) => {
-    const at = /^(.+)#(\d+)$/.exec(text ?? "");
-    return at ? ref(repoOf(at[1]), "#", Number(at[2])) : null;
-  };
+  const windows = turnWindows(transcriptText, turnStart);
+  const perWindow = windows.map((window) => namedIn(reading, { ...window, transcriptText, clones, config, orderNames }));
+  const current = windows[windows.length - 1];
+  const turnItems = perWindow[perWindow.length - 1];
+  const active = activeIn(reading, current);
+  const owned = reading.threads.flatMap((slug) => reading.owned.get(slug).map((item) => ({ ...item, thread: slug })));
+  const items = [...owned, ...perWindow.flat()];
 
-  // What each thread owns: its ticket and every pull request it recorded.
-  const owned = new Map();
-  for (const slug of threads) {
-    const items = [parse(ticketOf(events, slug))];
-    // A recorded `pr` is in `knownPrs`, so `parse` gives it the `!` sigil.
-    for (const event of events) {
-      if (event.thread === slug && event.pr) items.push(parse(event.pr));
-    }
-    owned.set(slug, items.filter(Boolean));
-  }
-  const ticketRepos = new Set([...owned.values()].flat().map((item) => item.key.replace(/#\d+$/, "")));
-  const fallbackRepo = ticketRepos.size === 1 ? [...ticketRepos][0] : null;
+  const build = () => buildTree({ reading, items, cache, read, orders, waybill, now });
+  let { nodes, idOf } = build();
+  if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now)) ({ nodes, idOf } = build());
 
-  const ticketShape = urlShape(patterns.ticket, base);
-  const prShape = urlShape(patterns.pr, base);
-  const commitShape = new RegExp(`^${escapeRe(base)}/(?<repo>[\\w.-]+/[\\w.-]+)/commit/(?<sha>[0-9a-f]{7,40})$`);
+  const context = { cache, url: reading.url, sessionLink: sessionLinker(turn.root, turn.sessionUrl) };
+  const line = (node) => lineOf(node, context);
 
-  const named = [];
-  for (const block of turnWork(transcriptText, turnStart)) {
-    // Fenced blocks are quoted material; a link's label repeats its URL.
-    const prose = blank(block, /```[\s\S]*?```/g).replace(
-      /\[([^\]\n]*)\]\(([^()\s]+)\)/g,
-      (whole, label, target) => `${" ".repeat(label.length + 2)}(${target})`,
-    );
-    const items = [];
-    let context = null;
-    for (const match of blank(prose, /`[^`\n]*`/g).matchAll(TOKEN)) {
-      const g = match.groups;
-      if (g.url) {
-        const target = g.url.replace(/[.,;:!?'"]+$/, "");
-        const ticket = ticketShape.exec(target) ?? prShape.exec(target);
-        const commit = commitShape.exec(target);
-        if (ticket) {
-          const { repo, n, fragment } = ticket.groups;
-          const item = ref(repoOf(repo), prShape.test(target) ? "!" : "#", Number(n));
-          context = repoOf(repo);
-          if (fragment && COMMENT_FRAGMENT.test(fragment)) {
-            const line = `[${item.label} comment](${target})`;
-            items.push({ pos: match.index, key: item.key, url: target, line });
-          } else {
-            items.push({ pos: match.index, ...item });
-          }
-        } else if (commit) {
-          items.push({ pos: match.index, hash: commit.groups.sha });
-        }
-      } else if (g.full) {
-        context = repoOf(g.full);
-        items.push({ pos: match.index, ...ref(context, g.fsig, Number(g.fnum)) });
-      } else if (g.short && repos[g.short]) {
-        context = repos[g.short];
-        items.push({ pos: match.index, ...ref(context, g.ssig, Number(g.snum)) });
-      } else if (g.bare) {
-        const repo = context ?? fallbackRepo;
-        items.push(
-          repo
-            ? { pos: match.index, ...ref(repo, "#", Number(g.bare)) }
-            : { pos: match.index, key: null, url: `#${g.bare}`, line: `#${g.bare} (no repository named)` },
-        );
-      }
-    }
-    // Inline code IS read for hashes: prose habitually backticks a SHA.
-    for (const match of blank(prose, /https?:\/\/[^\s<>()[\]]+/g).matchAll(HASH)) {
-      if (/[a-f]/.test(match[0])) items.push({ pos: match.index, hash: match[0] });
-    }
-    named.push(...items.sort((a, b) => a.pos - b.pos));
-  }
-  for (const written of ticketWrites(transcriptText, turnStart)) named.push(parse(written));
+  const states = currentStates(events);
+  const open = openNodes(nodes, cache);
+  const openThreads = reading.threads.filter((slug) => !TERMINAL.includes(states[slug]));
+  const openGroups = openThreads.map((slug) => ({ slug, label: slug }));
+  if (rootThreads(nodes, open).has(null)) openGroups.push({ slug: null, label: UNTIED });
 
-  const resolved = named.flatMap((item) => {
-    if (!item.hash) return [item];
-    const commit = commitOf(clones, config, item.hash);
-    if (!("full" in commit)) return [];
-    const link = `${base}/${commit.fullName}/commit/${commit.full}`;
-    const label = `${codes[commit.fullName] ?? commit.fullName}@${item.hash.slice(0, 7)}`;
-    return [{ key: null, url: link, line: `[${label}](${link})` }];
-  });
+  const named = [...turnItems, ...owned.filter((item) => active.includes(item.thread))].map(idOf);
+  const focus = withFamily(nodes, named);
+  const focusThreads = rootThreads(nodes, focus);
+  const openedNow = openedIn(reading, current);
+  const turnGroups = reading.threads
+    .filter((slug) => active.includes(slug) || focusThreads.has(slug))
+    .map((slug) => ({ slug, label: openedNow.has(slug) ? `new thread: ${slug}` : slug }));
+  if (focusThreads.has(null)) turnGroups.push({ slug: null, label: UNTIED });
 
-  // Group, each URL once, in the order first named.
-  const groups = new Map(threads.map((slug) => [slug, [...owned.get(slug)]]));
-  const untied = [];
-  const seen = new Set([...groups.values()].flat().map((item) => item.url));
-  for (const item of resolved) {
-    if (seen.has(item.url)) continue;
-    seen.add(item.url);
-    const owner = threads.find((slug) => owned.get(slug).some((own) => own.key === item.key));
-    const slug = owner ?? (threads.length === 1 ? threads[0] : null);
-    if (slug) groups.get(slug).push(item);
-    else untied.push(item);
-  }
-  if (!threads.length && !untied.length) return "";
-
+  const owed = active.length > 0 || turnItems.length > 0;
+  if (!openGroups.length && !turnGroups.length) return { text: "", owed, note };
   const lines = [HEADING, ""];
-  for (const slug of threads) {
-    lines.push(openedNow.has(slug) ? `- new thread: ${slug}` : `- ${slug}`);
-    for (const item of groups.get(slug)) lines.push(`  - ${item.line}`);
+  lines.push(...(openGroups.length ? renderTree(nodes, open, openGroups, line) : ["Nothing open in the session."]));
+  lines.push("", "---", "", TURN_HEADING, "");
+  lines.push(...(turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."]));
+  return { text: lines.join("\n"), owed, note };
+}
+
+/**
+ * The references a list names: the first link of each item line, or
+ * the line's first word where it has no link. Thread lines are not
+ * references, and an order's session link is not its reference.
+ *
+ * @param {string} list the list, as `referenceList` prints it
+ * @returns {string[]}
+ */
+export function listedReferences(list) {
+  const found = [];
+  for (const line of list.split("\n")) {
+    const item = /^\s+- (?:[A-Z]+: )?(.*)$/.exec(line);
+    if (!item) continue;
+    const link = /\[[^\]\n]*\]\(([^()\s]+)\)/.exec(item[1]);
+    found.push(link ? link[1] : item[1].split(" ")[0]);
   }
-  if (untied.length) {
-    lines.push(`- ${UNTIED}`);
-    for (const item of untied) lines.push(`  - ${item.line}`);
-  }
-  return lines.join("\n");
+  return found;
+}
+
+/**
+ * The references of `list` that the reply's list leaves out.
+ *
+ * The reply's list starts at its last first-part heading. It names a
+ * reference when it carries the reference's link, or, for one without a
+ * link, its text. A title or a state that differs fails nothing
+ * (skills#365).
+ *
+ * @param {string} reply the reply's text
+ * @param {string} list the list the command prints for the turn
+ * @returns {string[]} the missing references; every one of them when
+ *   the reply carries no list
+ */
+export function missingReferences(reply, list) {
+  const wanted = listedReferences(list);
+  const at = reply.lastIndexOf(HEADING);
+  if (at < 0) return wanted;
+  const tail = reply.slice(at);
+  const links = new Set([...tail.matchAll(/\[[^\]\n]*\]\(([^()\s]+)\)/g)].map((match) => match[1]));
+  return wanted.filter((ref) => !links.has(ref) && !(!/^https?:/.test(ref) && tail.includes(ref)));
 }
