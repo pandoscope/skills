@@ -576,7 +576,16 @@ A read on the next Stop pushes the result again, without `failed_checks`.
 A result that does not validate is never pushed.
 A Stop whose push did not land is refused, with a reason that names the waybill and the branch.
 When the push fails again on the Stop that follows, the loop guard releases the session:
-the driver writes that the review is released INCOMPLETE, and the order's branch holds no result.
+the driver writes that the review is released INCOMPLETE, and the order's branch holds no completed result.
+When the loop guard releases a review that left no valid result,
+the driver pushes the result with the state `blocked` on the order's branch (skills#297):
+the session start's fields, the check that stayed unmet in `unmet`,
+the session's calls that the policy denied in `denied`,
+the tickets read in `tickets_read`, the reviewer's discoveries in `discoveries`,
+and what the reviewer wrote to the result file, as text, in `reviewer_file`.
+It holds no `findings`, so no reader takes it for a review that found nothing.
+A release whose push of the blocked result fails says so on stdout,
+and the order's branch keeps the start's file.
 The driver pushes nothing to the reviewed repository.
 The composer switched the clone of the reviewed repository to the pull request head before the session started,
 so the reviewer runs no git step.
