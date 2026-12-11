@@ -238,15 +238,14 @@ function parseAt(text) {
 /**
  * The threads this turn touched, OBSERVED from the ledger (skills#153).
  *
- * Derived, never declared: an event counts when it landed after the
- * turn began, so a thread carried over from an earlier turn does not
- * answer for this one. The writer set includes the NAMED ones — the
- * close-loop's bot completing a thread mid-turn leaves the ledger
- * exactly what the turn produced, and blocking there punishes the
- * mechanism for working (#89). An event from another conversation
- * still does not count, because two sessions on one thread would
- * otherwise excuse each other's bookkeeping; a `by` writer is not a
- * conversation and has no bookkeeping to excuse.
+ * Derived, never declared: an event counts when this conversation wrote
+ * it after the turn began, so a thread carried over from an earlier turn
+ * does not answer for this one. A turn is held to the threads its own
+ * session wrote to (skills#353). An event of another conversation does
+ * not count, and neither does a `by` writer's: a pull of the store
+ * brings in the close-loop's events stamped inside the turn, for threads
+ * of other sessions and for this session's own threads whose tickets
+ * closed, and none of them is work this turn did.
  *
  * The ledger references command and the Stop hook both read it, so the
  * list a session posts and the list the hook expects name one set.
@@ -261,7 +260,7 @@ export function activeThreads(events, session, turnStart) {
   const start = turnStart.getTime();
   return new Set(
     events
-      .filter((event) => event.anchor?.session === session || event.by)
+      .filter((event) => event.anchor?.session === session && !event.by)
       .filter((event) => event.at && new Date(event.at).getTime() >= start)
       .map((event) => event.thread)
       .filter(Boolean),

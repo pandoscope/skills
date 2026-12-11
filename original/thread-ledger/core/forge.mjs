@@ -4,6 +4,8 @@
 // recognized from the tool calls a turn made, because the forge itself
 // is not reachable from here. Pure and browser-safe.
 
+import { ghApiWrites } from "./shell.mjs";
+
 /**
  * The attribution footer every Claude-authored forge post carries.
  *
@@ -171,6 +173,10 @@ const PR_BODY_REF = /\b(?:CLOSES|FIXES|ADVANCES)\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)
  * body with a canonical CLOSES/FIXES/ADVANCES reference writes the
  * ticket's timeline through the forge, so the ticket heard about the
  * turn without a comment of its own.
+ *
+ * A cloud session writes with `gh api` in a Bash call (skills#353):
+ * its writes to a ticket's path and its comments path count the same
+ * way, and a create through `gh api` completes from its output.
  */
 export function ticketWrites(text, since) {
   const boundary = since ? new Date(since).getTime() : null;
@@ -195,7 +201,7 @@ export function ticketWrites(text, since) {
         const repo = pendingCreates.get(block.tool_use_id);
         if (!repo) continue;
         pendingCreates.delete(block.tool_use_id);
-        const n = /\/issues\/(\d+)/.exec(resultText(block.content))?.[1];
+        const n = issueNumberIn(resultText(block.content), repo);
         if (n) written.add(`${repo}#${n}`.toLowerCase());
       }
       continue;
@@ -204,6 +210,16 @@ export function ticketWrites(text, since) {
     for (const block of content) {
       if (block?.type !== "tool_use") continue;
       const input = block.input ?? {};
+      if (block.name === "Bash") {
+        for (const write of ghApiWrites(input.command ?? "")) {
+          if (write.n !== null) {
+            written.add(`${write.repo}#${write.n}`.toLowerCase());
+          } else if (block.id && !pendingCreates.has(block.id)) {
+            pendingCreates.set(block.id, write.repo);
+          }
+        }
+        continue;
+      }
       if (!input.owner || !input.repo) continue;
       const repo = `${input.owner}/${input.repo}`;
       if (PR_WRITE.test(block.name ?? "")) {
@@ -222,6 +238,17 @@ export function ticketWrites(text, since) {
     }
   }
   return written;
+}
+
+
+/**
+ * The number of the first `repo` ticket a create's output links, or
+ * undefined. Bound to the repository, because a command's output can
+ * hold links to other tickets before the created one.
+ */
+function issueNumberIn(text, repo) {
+  const escaped = repo.replace(/[.]/g, "\\.");
+  return new RegExp(`/${escaped}/issues/(\\d+)`, "i").exec(text)?.[1];
 }
 
 

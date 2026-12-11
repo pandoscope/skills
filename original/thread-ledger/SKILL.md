@@ -211,7 +211,12 @@ no account check.
 **Every ticket the turn declared heard about it.** The declared
 `tickets:` set diffs against issue-writing tool calls in the
 transcript (skills#46, check 4) — reading a ticket is not updating
-it. The per-ticket escape is a `no-update: <owner/repo#n> <why>` line
+it. A `gh api` call in a Bash command writes ticket n when gh sends it
+with POST, PATCH or PUT to `repos/<owner>/<repo>/issues/<n>` or its
+`comments` path, and a POST to `repos/<owner>/<repo>/issues` writes the
+ticket its output links
+([skills#353](https://github.com/pandoscope/skills/issues/353)).
+The per-ticket escape is a `no-update: <owner/repo#n> <why>` line
 in the same summary file: logged as a claim, never verified, so
 declining to update is a visible act rather than a silence.
 
@@ -324,8 +329,12 @@ commit and comment the turn's work named, linked in the shortcode form:
 `XXX#n` for tickets, `XXX!n` for PRs, `XXX@<hash>` for commits. The
 turn's work is the text up to the turn's last tool call, the tickets
 its tool calls wrote to, and the ledger's events; the reply after it is
-what the list is attached to. A turn that touched no thread and named
-no reference owes no list.
+what the list is attached to.
+A thread is active in the turn when this session wrote an event to it
+in the turn; another session's events and the close-loop's do not make
+it active, even when a pull brings them in stamped inside the turn
+([skills#353](https://github.com/pandoscope/skills/issues/353)).
+A turn that touched no thread and named no reference owes no list.
 After the hook has blocked, the command still lists the whole turn:
 the hook's feedback reaches the transcript as a user turn,
 so the command takes the turn's start from the same boundary as the hook,
