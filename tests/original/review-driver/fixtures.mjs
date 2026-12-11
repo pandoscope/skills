@@ -277,3 +277,24 @@ export function bashRead(id, command, error = false) {
     `${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: error, content: [{ type: "text", text: "{\"number\":1}" }] }] } })}\n`
   );
 }
+
+// ------------------------------------------------------- result check
+
+// The commit of pandoscope/pandoscope whose `pandoscope result check` the katas run (skills#297).
+// A commit, not a release: no release holds the command yet, 0.5.0 included.
+export const PANDOSCOPE = "git+https://github.com/pandoscope/pandoscope@92b6c7fd3488162a5c458e7fec643e0718c2cba2";
+
+/**
+ * Runs `pandoscope result check` on a result's text, through uvx.
+ * @param {string} text the result file
+ * @returns {{ code: number | null, out: string }} the command's exit, and its stdout and stderr
+ * @throws {Error} when uvx cannot start
+ */
+export function resultCheck(text) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "result-check-"));
+  const file = path.join(dir, "result.json");
+  fs.writeFileSync(file, text);
+  const r = spawnSync("uvx", ["-q", "--from", PANDOSCOPE, "pandoscope", "result", "check", file], { encoding: "utf8" });
+  if (r.error) throw new Error(`uvx could not run pandoscope result check on ${file}: ${r.error.message}`);
+  return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
+}

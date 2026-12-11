@@ -97,6 +97,7 @@ describe("a valid result whose ticket read is not counted", () => {
 });
 
 describe("a result that does not validate", () => {
+  // A release pushes a blocked result in its place, which holds the file as text (skills#297).
   it("is not pushed while a ticket is unread, and the reason names the ticket", () => {
     const s = unreadTicket();
     const before = tip(s.origins.waybill, s.ref);
@@ -104,10 +105,12 @@ describe("a result that does not validate", () => {
     const stop = fire(s, { hook_event_name: "Stop" });
     assert.equal(stop.code, 2);
     assert.match(stop.err, /not complete until every ticket the order names was read/);
+    assert.equal(tip(s.origins.waybill, s.ref), before);
     const again = fire(s, { hook_event_name: "Stop", stop_hook_active: true });
     assert.equal(again.code, 0);
     assert.match(again.err, /released INCOMPLETE — tickets-read/);
-    assert.equal(tip(s.origins.waybill, s.ref), before);
+    assert.equal(pushedResult(s).state, "blocked");
+    assert.ok(!("findings" in pushedResult(s)));
   });
 
   it("is not pushed once the tickets are read, and the reason names the problem", () => {
@@ -117,9 +120,11 @@ describe("a result that does not validate", () => {
     const stop = fire(s, { hook_event_name: "Stop" });
     assert.equal(stop.code, 2);
     assert.match(stop.err, /`findings` must be an array/);
+    assert.equal(tip(s.origins.waybill, s.ref), before);
     const again = fire(s, { hook_event_name: "Stop", stop_hook_active: true });
     assert.equal(again.code, 0);
     assert.match(again.err, /released INCOMPLETE — result-valid/);
-    assert.equal(tip(s.origins.waybill, s.ref), before);
+    assert.equal(pushedResult(s).state, "blocked");
+    assert.ok(!("findings" in pushedResult(s)));
   });
 });

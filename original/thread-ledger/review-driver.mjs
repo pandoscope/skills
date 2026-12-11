@@ -40,6 +40,8 @@
 // At Stop the driver completes that file with the session start's fields and the state `complete`,
 // commits it and pushes it on the order's branch order/<id>.
 // A valid result is pushed even while a ticket counts as unread, marked in failed_checks (skills#328).
+// When the loop guard releases a review that left no valid result,
+// the driver pushes the result with the state `blocked` in its place: `review/release.mjs` (skills#297).
 // It creates no branch and no commit in the reviewed repository (skills#292).
 //
 //     HEARTBEAT_REPO_ROOT   directory holding the session's clones
@@ -61,6 +63,7 @@ import { fileURLToPath } from "node:url";
 import { git } from "./order/git.mjs";
 import { committedStart, completeResult, sessionIdentity, startRecord, startSession } from "./order/start.mjs";
 import { findingsProblems, orderRun, orderTickets, ticketsRead, toolVerdict } from "./review/policy.mjs";
+import { blockedResult, deniedCalls, reviewerDiscoveries } from "./review/release.mjs";
 
 const MAX_BLOCKS = 3;
 
@@ -91,6 +94,7 @@ const MAX_BLOCKS = 3;
  * @property {string} detail
  * @property {string} reason
  * @property {string} [heardAs]  the name the loop guard records the reason under, when not `check`
+ * @property {boolean} [noResult] true when the reviewer left no valid result: a release then pushes a blocked one
  */
 /** @typedef {{ input: number, output: number, cacheRead: number, cacheCreation: number, messages: number }} Usage */
 
@@ -250,7 +254,7 @@ function checkedResult(run) {
 export function stopVerdict(run, ctx) {
   const unread = unreadTickets(ctx);
   const result = checkedResult(run);
-  if (!result.doc) return unread ?? result.failed;
+  if (!result.doc) return { ...(unread ?? result.failed), noResult: true };
   // DECISION:SCOPE — a valid result is pushed at every Stop, while the check that failed still blocks once.
   // #328 asks that a valid result reach the order's branch whatever the other checks say,
   // since one left in the session's container is lost with it.
@@ -259,19 +263,7 @@ export function stopVerdict(run, ctx) {
   // so the order's branch may hold two result commits.
   const failed = unread ? [{ check: unread.check, detail: unread.detail }] : [];
   const file = run.result;
-  const rel = path.relative(run.waybill, file);
-  let start = committedStart(run.waybill, rel);
-  if (!start) {
-    // DECISION:FALLBACK — missing: the session start's commit of the result in the clone of the waybill
-    // (its commit failed, or the session started before the start hook was registered).
-    // In its place the driver builds the start's fields at Stop, from the session's environment and clones.
-    // The session is not told, since it has nothing to do about it; the driver's log records `start: "built at stop"`.
-    // Test: test_start.mjs, "builds the session's fields at Stop when no start commit exists".
-    const root = path.dirname(run.waybill);
-    start = startRecord({ orderId: run.orderId, role: "reviewer", root }, sessionIdentity(ctx.env));
-    appendLog(ctx.logFile, { event: "stop", session: ctx.session, start: "built at stop" });
-  }
-  fs.writeFileSync(file, `${JSON.stringify(completeResult(result.doc, start, failed), null, 2)}\n`);
+  fs.writeFileSync(file, `${JSON.stringify(completeResult(result.doc, startOf(run, ctx, "stop"), failed), null, 2)}\n`);
   fs.mkdirSync(path.dirname(ctx.traceFile), { recursive: true });
   fs.writeFileSync(ctx.traceFile, `${JSON.stringify(traceOf(ctx.transcriptText), null, 1)}\n`);
   const published = publish(run);
@@ -288,6 +280,70 @@ export function stopVerdict(run, ctx) {
       `If you cannot read them, name ${unread.check} in your last reply as a check the result failed.`,
     ].join("\n"),
   };
+}
+
+/**
+ * The session start's fields: the result the clone of the waybill's HEAD carries, or the fields built in its place.
+ * @param {ReviewRun} run @param {Ctx} ctx
+ * @param {"stop" | "release"} when the step that needs them, which the driver's log names when it builds them
+ * @returns {import("./order/start.mjs").StartRecord}
+ */
+function startOf(run, ctx, when) {
+  const start = committedStart(run.waybill, path.relative(run.waybill, run.result));
+  if (start) return start;
+  // DECISION:FALLBACK — missing: the session start's commit of the result in the clone of the waybill
+  // (its commit failed, or the session started before the start hook was registered).
+  // In its place the driver builds the start's fields at Stop or at a release, from the session's environment and clones.
+  // The session is not told, since it has nothing to do about it;
+  // the driver's log records `start: "built at stop"` or `start: "built at release"`.
+  // Tests: test_start.mjs, "builds the session's fields at Stop when no start commit exists";
+  // test_release.mjs, the release that names result-written.
+  const root = path.dirname(run.waybill);
+  appendLog(ctx.logFile, { event: "stop", session: ctx.session, start: `built at ${when}` });
+  return startRecord({ orderId: run.orderId, role: "reviewer", root }, sessionIdentity(ctx.env));
+}
+
+/**
+ * What the reviewer wrote to the result file, as text.
+ * The reviewer makes no commit, so a file that is the clone's HEAD is the driver's own:
+ * the start's, which holds nothing the reviewer wrote,
+ * or an earlier release's, which holds it in `reviewer_file`.
+ * @param {ReviewRun} run
+ * @returns {string | null} null when the file is missing, or is the driver's own and holds nothing the reviewer wrote
+ */
+function reviewerFile(run) {
+  if (!fs.existsSync(run.result)) return null;
+  const text = fs.readFileSync(run.result, "utf8");
+  const rel = path.relative(run.waybill, run.result);
+  const committed = git(run.waybill, "show", `HEAD:${rel}`);
+  if (!committed.ok || committed.out !== text.trim()) return text;
+  const earlier = /** @type {Record<string, unknown> | null} */ (committedStart(run.waybill, rel));
+  return typeof earlier?.reviewer_file === "string" ? earlier.reviewer_file : null;
+}
+
+/**
+ * Writes the blocked result of a released review over the result file, then commits and pushes it (skills#297).
+ * @param {ReviewRun} run @param {Ctx} ctx @param {Failure} failed the check that stayed unmet
+ * @returns {Failure | null} what `publish` returns
+ * @throws {Error} when the driver's log is missing or torn, or the start's fields cannot be built
+ */
+function publishBlocked(run, ctx, failed) {
+  // DECISION:SCOPE — the release does not validate the blocked result against the pandoscope result schema.
+  // #297 asks for it, and #330 is the ticket that makes the driver validate against that schema;
+  // until it lands the driver holds no validator for it.
+  // The katas check every blocked result with `pandoscope result check` (test_release.mjs).
+  const start = startOf(run, ctx, "release");
+  const text = reviewerFile(run);
+  const doc = blockedResult(start, {
+    unmet: { check: failed.check, detail: failed.detail },
+    denied: deniedCalls(ctx.logFile, ctx.session),
+    ticketsRead: [...ticketsRead(ctx.transcriptText)].sort(),
+    discoveries: reviewerDiscoveries(text),
+    reviewerFile: text,
+  });
+  fs.mkdirSync(path.dirname(run.result), { recursive: true });
+  fs.writeFileSync(run.result, `${JSON.stringify(doc, null, 2)}\n`);
+  return publish(run);
 }
 
 /**
@@ -431,10 +487,32 @@ export function run(input) {
   const key = failed.heardAs ?? failed.check;
   const heard = mine.delivered.includes(key);
   if (guarded && (heard || mine.blocks >= MAX_BLOCKS)) {
-    appendLog(ctx.logFile, { event: "stop", session: ctx.session, verdict: "released", check: failed.check, detail: failed.detail });
+    // DECISION:SCOPE — a release pushes a blocked result only when the reviewer left no valid result (#297).
+    // A valid result is on the order's branch already, complete and marked in failed_checks (#328),
+    // and a release over a push that did not land has nothing new to push.
+    const unpushed = failed.noResult ? publishBlocked(review, ctx, failed) : null;
+    const blocked = failed.noResult ? { blocked: unpushed ? unpushed.detail : "pushed" } : {};
+    appendLog(ctx.logFile, {
+      event: "stop",
+      session: ctx.session,
+      verdict: "released",
+      check: failed.check,
+      detail: failed.detail,
+      ...blocked,
+    });
     process.stderr.write(
       `The review is released INCOMPLETE — ${failed.check} is still unmet: ${failed.detail}. Not blocking again.\n`,
     );
+    if (failed.noResult && !unpushed) {
+      process.stderr.write(
+        `The result on ${review.orderBranch} of the waybill says blocked: it names ${failed.check} and lists the calls the policy denied.\n`,
+      );
+    }
+    if (unpushed) {
+      process.stdout.write(
+        `The blocked result was not pushed on ${review.orderBranch} of the waybill, which keeps the start file: ${unpushed.detail}\n`,
+      );
+    }
     return 0;
   }
   mine.blocks += 1;
