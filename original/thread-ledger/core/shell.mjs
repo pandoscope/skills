@@ -30,6 +30,9 @@ const WRITE_METHODS = new Set(["POST", "PATCH", "PUT"]);
 // A ticket's own path and its comments; without a number, the create path.
 const ISSUE_PATH = /^repos\/([\w.-]+)\/([\w.-]+)\/issues(?:\/(\d+)(\/comments)?)?$/;
 
+// A `--jq` expression that prints the created ticket's bare number.
+const SELECTS_NUMBER = /^\s*\.number\s*$/;
+
 
 /**
  * The issue writes a shell command makes through `gh api`.
@@ -39,11 +42,14 @@ const ISSUE_PATH = /^repos\/([\w.-]+)\/([\w.-]+)\/issues(?:\/(\d+)(\/comments)?)
  * `--input` gives it a body. Only `repos/«owner»/«repo»/issues/«n»` and
  * its `comments` path count as writing ticket n (skills#353). A POST to
  * `repos/«owner»/«repo»/issues` creates a ticket whose number only the
- * command's output holds, so it comes back with `n: null`.
+ * command's output holds, so it comes back with `n: null`, and with
+ * `bare: true` when its `--jq` selects `.number`, so that the output
+ * holds the number with no link around it (skills#367).
  *
  * @param {string} command a Bash tool call's command line
- * @returns {{repo: string, n: number|null}[]} one entry per write, in
- *   command order; `repo` is `owner/repo` as written
+ * @returns {{repo: string, n: number|null, bare: boolean}[]} one entry
+ *   per write, in command order; `repo` is `owner/repo` as written;
+ *   `bare` is true only for a create that prints its bare number
  */
 export function ghApiWrites(command) {
   const writes = [];
@@ -55,9 +61,9 @@ export function ghApiWrites(command) {
     if (!match) continue;
     const repo = `${match[1]}/${match[2]}`;
     if (match[3]) {
-      writes.push({ repo, n: Number(match[3]) });
+      writes.push({ repo, n: Number(match[3]), bare: false });
     } else if (call.method === "POST") {
-      writes.push({ repo, n: null });
+      writes.push({ repo, n: null, bare: SELECTS_NUMBER.test(call.jq) });
     }
   }
   return writes;
@@ -65,11 +71,12 @@ export function ghApiWrites(command) {
 
 
 /**
- * The method and endpoint of a `gh api` call, or null when the words
- * are not one.
+ * The method, endpoint and `--jq` expression of a `gh api` call, or
+ * null when the words are not one.
  *
  * @param {string[]} words one command's words, quotes removed
- * @returns {{method: string, endpoint: string}|null}
+ * @returns {{method: string, endpoint: string, jq: string}|null} `jq`
+ *   is "" when the call names none
  */
 function ghApiCall(words) {
   const at = words.findIndex((word, index) => word === "gh" && words[index + 1] === "api");
@@ -77,12 +84,16 @@ function ghApiCall(words) {
   let method = "";
   let body = false;
   let endpoint = "";
+  let jq = "";
   const args = words.slice(at + 2);
   for (let index = 0; index < args.length; index += 1) {
     const word = args[index];
     const [flag, inline] = splitFlag(word);
     if (flag === "-X" || flag === "--method") {
       method = inline ?? args[index + 1] ?? "";
+    }
+    if (flag === "-q" || flag === "--jq") {
+      jq = inline ?? args[index + 1] ?? "";
     }
     if (BODY.has(flag)) body = true;
     if (VALUED.has(flag)) {
@@ -99,6 +110,7 @@ function ghApiCall(words) {
       .replace(/^https?:\/\/[^/]+\//, "")
       .replace(/^\//, "")
       .replace(/[?#].*$/, ""),
+    jq,
   };
 }
 
