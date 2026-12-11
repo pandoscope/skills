@@ -1,0 +1,25 @@
+{
+  "status": "active",
+  "stop_hook_active": false,
+  "summary_written_at": "2026-08-03T15:19:25.000Z",
+  "exit": 2,
+  "check": "response-hygiene",
+  "sealed": false,
+  "reason": [
+    "The turn is not complete until the reply ends with the turn's reference list. Post one short closing message: what the principal must read or answer, and nothing that is only information, then this list, verbatim:",
+    "",
+    "**Open in the session**",
+    "",
+    "- hygiene-rollout",
+    "  - OPEN: [skills#99](https://github.com/pandoscope/skills/issues/99) - Roll the hygiene rules out",
+    "  - OPEN: [skills#97](https://github.com/pandoscope/skills/issues/97) - Hygiene rules, part one",
+    "",
+    "---",
+    "",
+    "**This turn**",
+    "",
+    "- new thread: hygiene-rollout",
+    "  - OPEN: [skills#99](https://github.com/pandoscope/skills/issues/99) - Roll the hygiene rules out",
+    "  - OPEN: [skills#97](https://github.com/pandoscope/skills/issues/97) - Hygiene rules, part one"
+  ]
+}
