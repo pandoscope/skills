@@ -168,10 +168,18 @@ test("an answer changed back to the one last copied enables the navigation witho
   assert.deepEqual(page.clipboard, []);
 });
 
-test("a skip stays on its question until it is copied", async () => {
+test("the page has no skip control", () => {
   const page = fixturePage();
-  page.one("skip-button").click();
-  assert.equal(page.one("copy-button").textContent, "Copy S1Q2 Answer", "a skip must not leave its question uncopied");
-  assert.equal(nav(page).next.disabled, true);
-  assert.deepEqual(await copyWith(page, "copy-button"), { session: 1, answers: { S1Q2: { skipped: true } } });
+  const buttons = [];
+  const walk = (node) => {
+    if (node.tagName === "BUTTON") buttons.push(node);
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(page.app);
+  assert.ok(buttons.length > 0, "the walk found no buttons at all");
+  for (const button of buttons) {
+    assert.doesNotMatch(button.textContent, /skip/i, `a button offers a skip: ${button.textContent}`);
+  }
+  assert.deepEqual(page.all("skip-button"), []);
+  assert.deepEqual(page.all("question-controls"), []);
 });

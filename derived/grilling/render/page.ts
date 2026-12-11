@@ -4,8 +4,8 @@
  * data script tag and builds the interactive DOM from the view model —
  * next/previous navigation across questions, clickable answers whose
  * state persists while navigating, the chosen option's reason apart from
- * the others' rejection reasons, an amend field, a free-text box, a skip
- * control, the agenda still to come, and, at the top, a JSON export of
+ * the others' rejection reasons, an amend field, a free-text box, the
+ * agenda still to come, and, at the top, a JSON export of
  * the answer on screen (or of the whole session) that the user pastes
  * back into chat (and into decision memory). Previous and next stay
  * disabled while the answer on screen differs from the one last copied.
@@ -281,7 +281,11 @@ class GrillingPage {
     this.render();
   }
 
-  /** One question: options, why-block, skip, near-tie, lineage. */
+  /**
+   * One question: options, why-block, near-tie, lineage. The page offers
+   * no skip: a question the decider does not rule on stays open, and a
+   * skip given in chat shows in the question's header.
+   */
   private renderQuestion(q: QuestionViewModel, state: AnswerState): void {
     const header = el("div", "question-header");
     header.append(el("span", "question-seq", q.id + (state.skipped ? " — skipped" : "")));
@@ -375,23 +379,6 @@ class GrillingPage {
     this.root.append(list);
 
     if (state.chosen !== undefined) this.renderWhyBlock(q, state, state.chosen);
-
-    const controls = el("div", "question-controls");
-    const skip = el("button", "skip-button", state.skipped ? "Skipped — undo" : "Skip this question");
-    skip.onclick = () => {
-      if (state.skipped) {
-        delete state.skipped;
-        this.render();
-      } else {
-        state.skipped = true;
-        delete state.chosen;
-        // DECISION:BEHAVIOR — a skip stays on its question: it changes the
-        // answer, and the navigation lock holds until it is copied.
-        this.render();
-      }
-    };
-    controls.append(skip);
-    this.root.append(controls);
 
     if (q.nearTieNote) this.root.append(el("p", "near-tie", q.nearTieNote));
 

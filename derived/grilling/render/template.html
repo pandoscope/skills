@@ -269,11 +269,6 @@
     margin: 0.25rem 0;
     cursor: pointer;
   }
-  .question-controls {
-    display: flex;
-    justify-content: flex-end;
-  }
-  .skip-button,
   .copy-button,
   .copy-all-button {
     color: var(--muted);
@@ -792,21 +787,6 @@ class GrillingPage {
         this.root.append(list);
         if (state.chosen !== undefined)
             this.renderWhyBlock(q, state, state.chosen);
-        const controls = el("div", "question-controls");
-        const skip = el("button", "skip-button", state.skipped ? "Skipped — undo" : "Skip this question");
-        skip.onclick = () => {
-            if (state.skipped) {
-                delete state.skipped;
-                this.render();
-            }
-            else {
-                state.skipped = true;
-                delete state.chosen;
-                this.render();
-            }
-        };
-        controls.append(skip);
-        this.root.append(controls);
         if (q.nearTieNote)
             this.root.append(el("p", "near-tie", q.nearTieNote));
         const lineage = el("section", "lineage");

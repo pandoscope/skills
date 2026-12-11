@@ -30,7 +30,7 @@ Read them as typed events, not as a preference score:
   On the prediction slot it is an amended hit:
   the prediction picked the right option, but not all of what it entails.
   On any other slot the miss stands, with its amendment.
-- **Skipped** — no ruling. Not a miss, not a hit, and not evidence
+- **Skipped** — a skip given in chat: no ruling. Not a miss, not a hit, and not evidence
   either way.
 - **`disconfirmedPreferences`** — rules the decider says do not apply
   here. Neither win nor loss; recorded distinctly so a rule is not

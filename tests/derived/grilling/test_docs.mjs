@@ -87,6 +87,12 @@ test("the skill names the page's copy buttons and what each paste carries", () =
   assert.match(skillFile("reading.md"), /questions the paste does not name keep their answers/);
 });
 
+test("the skill's reading instructions name no skip control on the page", () => {
+  for (const name of ["SKILL.md", "reading.md"]) {
+    assert.doesNotMatch(skillFile(name), /skip (this question|button|control)|"Skip/i, `${name} names a skip control`);
+  }
+});
+
 test("reading.md says that an empty entry in a paste clears the answer", () => {
   assert.match(skillFile("reading.md"), /An empty entry `\{\}` clears that question's answer/);
 });

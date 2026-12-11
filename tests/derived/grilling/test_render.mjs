@@ -399,6 +399,13 @@ test("the text fallback names the page's copy buttons", () => {
   assert.doesNotMatch(md, /Copy new answers|Copy whole session/);
 });
 
+test("the text fallback names no skip control", () => {
+  const { status, stderr, outDir } = render(join(FIXTURES, "session.json"));
+  assert.equal(status, 0, `renderer failed: ${stderr}`);
+  const md = readFileSync(join(outDir, "session.md"), "utf8");
+  assert.doesNotMatch(md, /skip (this question|button|control)|"Skip/i);
+});
+
 // Guard, not a red-cycle behavior: template.html is generated (declared
 // managed duplication); this pins it to a rebuild of its sources.
 test("committed template.html is the build output of its sources", () => {
