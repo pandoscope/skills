@@ -73,21 +73,45 @@ unmerged_records() {
     done | sort -u
 }
 
-# The active set as a JSON array, ready to paste into the session's
-# `preferences` field. Citations are copied, never retyped: a rule
-# rekeyed by hand loses a trailing period and scores nothing.
+# The active set as a JSON array of {"id", "rule"}, ready to paste into
+# the session's `preferences` field. A session cites a rule by its id;
+# the text rides along for the reader and is never compared, so a rule
+# the store rewords later still resolves.
+#
+# Each store line reads `<id>: <text>`. Id grammar authority: the store's
+# docs/conventions.md § Rule ids; this parse mirrors it only to split the
+# line, and a line it cannot split fails, naming the line.
 preferences_json() {
     local dir
     dir=$(store_path)
     [ -f "$dir/preferences.txt" ] || die "NO PREFERENCES.TXT IN THE STORE" \
         "Looked in $dir. There is no active set to cite." \
         "Say so out loud rather than citing rules from memory."
-    node -e '
+    local parsed
+    parsed=$(node -e '
         const fs = require("fs");
+        const word = "[0-9]*[a-z][a-z0-9]*";
+        const line_re = new RegExp(`^(${word}(?:-${word})*): (\\S.*)$`);
         const lines = fs.readFileSync(process.argv[1], "utf8")
             .split("\n").map((l) => l.trim()).filter(Boolean);
-        console.log(JSON.stringify(lines, null, 2));
-    ' "$dir/preferences.txt"
+        const bad = lines.find((line) => !line_re.test(line));
+        if (bad !== undefined) {
+            console.log("BAD\t" + bad);
+            process.exit(0);
+        }
+        const rules = lines.map((line) => {
+            const [, id, rule] = line.match(line_re);
+            return { id, rule };
+        });
+        console.log(JSON.stringify(rules, null, 2));
+    ' "$dir/preferences.txt")
+    if [[ "$parsed" == BAD$'\t'* ]]; then
+        die "A STORE LINE CARRIES NO RULE ID" \
+            "Line of $dir/preferences.txt: ${parsed#BAD$'\t'}" \
+            "Every line reads '<id>: <text>', and a session cites the rule by its id." \
+            "Ask the user to bring the store up to rule ids; cite nothing until it has them."
+    fi
+    echo "$parsed"
 }
 
 # The store mode this session runs in, for the agent to state before the
