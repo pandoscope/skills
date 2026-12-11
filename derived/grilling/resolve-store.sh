@@ -103,6 +103,8 @@ store_mode() {
     if ! dir=$(store_path); then
         echo "store mode: repo, recording blocked (the store is named, but its clone does not resolve; the fix is stated above)"
         echo "recorded: nothing reaches the store until the clone resolves; rulings go to the session's target artifact."
+        echo "predictions: cold, since the store's preference set cannot be read until the clone resolves."
+        echo "unmerged records: not readable until the clone resolves."
         echo "decide before the first question: fix the configuration, or go on in mode none."
         return "$NEEDS_DECISION"
     fi

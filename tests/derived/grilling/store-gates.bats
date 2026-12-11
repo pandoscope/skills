@@ -196,3 +196,14 @@ mksession() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"DECISION_MEMORY_ROOT"* ]]
 }
+
+# Every mode report names all four: the mode, what is recorded where,
+# where predictions come from, and whether unmerged records block.
+@test "mode: the report for an unresolved clone names predictions and unmerged records" {
+  unset DECISION_MEMORY_ROOT
+  export HOME="$TMP"
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"predictions: cold"* ]]
+  [[ "$output" == *"unmerged records: "*"until the clone resolves"* ]]
+}
