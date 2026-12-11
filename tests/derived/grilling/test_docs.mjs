@@ -92,3 +92,26 @@ test("format.md and SKILL.md tell the agent to keep the agenda current", () => {
   assert.match(skillFile("format.md"), /`agenda`/);
   assert.match(skillFile("SKILL.md"), /`agenda`/);
 });
+
+red.fails("the skill's first step states the store mode before any question", () => {
+  const skill = skillFile("SKILL.md");
+  const steps = skill.slice(skill.indexOf("## Steps"));
+  assert.match(steps, /^## Steps 1\. `resolve-store\.sh mode`/, "the mode report must be step 1");
+  assert.match(steps, /before the first question/, "the mode must be stated before any question");
+  assert.match(
+    steps,
+    /go on, fix the configuration, or clear the backlog/,
+    "mode none or blocked recording must put the three choices to the principal, as pandoscope/skills#325 asks",
+  );
+});
+
+red.fails("recording.md lets the principal decide on an unmerged backlog", () => {
+  const recording = skillFile("recording.md");
+  assert.doesNotMatch(recording, /Do not open a grilling session while/, "the flat refusal predates the principal's choice");
+  assert.match(recording, /`resolve-store\.sh mode`/);
+});
+
+red.fails("recording.md takes the ticket's rulings from the renderer", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /`render\.ts <session\.json> --ticket`/, "the rulings section must come from the session, as pandoscope/skills#327 asks");
+});

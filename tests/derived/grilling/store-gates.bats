@@ -132,3 +132,48 @@ mksession() {
   # The fix is indented under the banner, not jammed against it.
   [[ "$(sed -n "$((banner + 2))p" "$TMP/err")" == "    "* ]]
 }
+
+# The store mode, stated before the first question (pandoscope/skills#325):
+# exit 0 when the session can record, 3 when the principal decides first.
+@test "mode: a settled repo store says where rulings go and that nothing blocks" {
+  run "$RESOLVE" mode
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"store mode: repo"* ]]
+  [[ "$output" == *"$STORE"* ]]
+  [[ "$output" == *"target artifact"* ]]
+  [[ "$output" == *"nothing blocks recording"* ]]
+}
+
+@test "mode: unmerged records block recording and put the choice to the principal" {
+  git -C "$STORE" checkout -q -b session/1
+  echo '{}' > "$STORE/decisions/20260815T000000Z-x.json"
+  git -C "$STORE" add -A
+  git -C "$STORE" commit -qm "decision(x): x"
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"store mode: repo, recording blocked"* ]]
+  [[ "$output" == *"decisions/20260815T000000Z-x.json"* ]]
+  [[ "$output" == *"clear the backlog"* ]]
+  [[ "$output" == *"go on"* ]]
+}
+
+@test "mode: an unnamed store runs in mode none and puts the choice to the principal" {
+  unset DECISION_MEMORY_URL DECISION_MEMORY_ROOT
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"store mode: none"* ]]
+  [[ "$output" == *"target artifact"* ]]
+  [[ "$output" == *"fix the configuration"* ]]
+  [[ "$output" == *"go on"* ]]
+}
+
+@test "mode: a named store whose clone does not resolve blocks recording" {
+  unset DECISION_MEMORY_ROOT
+  export HOME="$TMP"
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"recording blocked"* ]]
+  [[ "$output" == *"SESSION_ROOT"* ]]
+  [[ "$output" == *"fix the configuration"* ]]
+  [[ "$output" == *"go on in mode none"* ]]
+}
