@@ -177,9 +177,13 @@ scanner (skills#46, check 7): built-in terms are the store URL values,
 taken from the environment automatically; user terms come from
 `PUSH_BLOCKLIST`, `|`-separated and optional by design (a literal `|`
 in a term is not expressible — reserved). The scan covers what would
-LEAVE — commits on no remote, tracked changes a commit would sweep up,
-the rendered page — never untracked files or the environment: a term
-may live there, it must only never leave. It runs before the pushed
+LEAVE for another repository — commits on no remote, tracked changes a commit would sweep up —
+never untracked files, the environment, the memory stores or the waybill (skills#337, skills#339):
+a clone whose `origin` names a store URL variable's owner/repo is skipped,
+and so is the waybill's clone, found as the shortcode map finds it
+(`WAYBILL_ROOT`, else `waybill` beside the store),
+because the stores and the waybill are private.
+A term may live there, it must only never leave. It runs before the pushed
 check so a hit blocks before any push instruction, and every report
 names the term's SOURCE, never its value — the confirm commands count
 matches rather than printing them.

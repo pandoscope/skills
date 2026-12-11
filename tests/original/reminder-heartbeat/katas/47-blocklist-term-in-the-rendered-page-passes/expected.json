@@ -1,0 +1,12 @@
+{
+  "status": "active",
+  "stop_hook_active": false,
+  "summary_written_at": "2026-08-03T15:19:25.000Z",
+  "push_blocklist": "hunter2|the-codename",
+  "render_path": "page.html",
+  "exit": 0,
+  "check": null,
+  "sealed": true,
+  "reason": [],
+  "verdict_of": { "push-blocklist": "pass" }
+}
