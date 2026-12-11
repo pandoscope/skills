@@ -17,7 +17,7 @@ Naming: question `S«s»Q«q»`, answer `S«s»Q«q»A«n»`.
 ## Steps
 
 1. `resolve-store.sh mode` — state its report to the principal before the first question: the store mode, what is recorded where, whether unmerged records block. Exit 3 (mode none, or recording blocked) → principal decides: go on, fix the configuration, or clear the backlog. Wait for that ruling. Resolve the store, never clone it. Store URL lives in environment only — never hardcoded, never echoed into artifacts.
-2. Recording blocked and principal goes on → this session's records wait until the backlog merges, per [recording.md](recording.md). Mode none → no records, no `preferences`, every prediction cold.
+2. Unmerged backlog and principal goes on → this session's records wait until the backlog merges, per [recording.md](recording.md). Store named but its clone does not resolve and principal goes on → mode none. Mode none → no records, no `preferences`, every prediction cold.
 3. Mode repo: `resolve-store.sh preferences` — emits active set as JSON array for session's `preferences`: copied, never retyped. Inject that set ONLY, never decision history.
 4. Author every decision point as session JSON — whole session so far, answers included. Keep `agenda` current: topics not yet asked, one line each; topic leaves it when asked. Contract: `render/decision-context.ts` beside this file; semantics: [format.md](format.md). NEVER hand-format a question; renderer appends free-text slot itself.
 5. Render both user-facing forms — validation failure names offending field; fix JSON, re-run:

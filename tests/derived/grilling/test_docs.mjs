@@ -115,3 +115,26 @@ test("recording.md takes the ticket's rulings from the renderer", () => {
   const recording = skillFile("recording.md");
   assert.match(recording, /`render\.ts <session\.json> --ticket`/, "the rulings section must come from the session, as pandoscope/skills#327 asks");
 });
+
+/**
+ * One numbered step of SKILL.md, from its number to the next step's.
+ *
+ * @param {number} n - The step's number.
+ * @returns {string} The step's text on one line.
+ */
+function skillStep(n) {
+  const skill = skillFile("SKILL.md");
+  const steps = skill.slice(skill.indexOf("## Steps"), skill.indexOf("## Question rules"));
+  const start = steps.indexOf(` ${n}. `);
+  const end = steps.indexOf(` ${n + 1}. `);
+  assert.ok(start >= 0, `SKILL.md must have a step ${n}`);
+  return steps.slice(start, end < 0 ? undefined : end);
+}
+
+test("SKILL.md says that going on from an unresolved clone is mode none", () => {
+  assert.match(
+    skillStep(2),
+    /clone does not resolve and principal goes on → mode none/,
+    "the script offers 'go on in mode none'; the steps must define it, or step 3 runs `preferences` on no clone",
+  );
+});
