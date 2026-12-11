@@ -33,25 +33,52 @@ file carries only what grilling itself owes.
   reports amended hits as a stream of their own beside the plain hits,
   and reverts the confirmations they earned.
 
+## Session end
+
+In mode repo, a session ends in five steps, in order:
+
+1. **Record.**
+   The session records its rulings on a branch from `main` and opens the session's pull request.
+   The pull request states the hit rates, as above.
+2. **Extract.**
+   The session spawns one sub-agent that runs the store's extraction skill
+   (named `extract-preferences` in stores built from the same template) on the session's branch.
+   The sub-agent sees the records, not the conversation.
+   It records nothing, and the recording agent extracts nothing.
+   If the store has no extraction skill, say so and stop:
+   grilling proposes no preference rules of its own.
+3. **Ask.**
+   The session puts the candidates to the principal as ordinary grilling questions,
+   in a session of their own with its own number, per [promoting.md](promoting.md).
+4. **Promote.**
+   The session writes one `pref-promote:` commit per promoted rule on the session's pull request.
+   The store's conventions own the commit's form.
+5. **Wait.**
+   The session waits for the principal's approving review, which is the promotion.
+   It never merges.
+
+A candidate left as a proposal holds back nothing:
+the principal approves the pull request with the records and with the promotions that were ruled.
+
 ## One session at a time
 
 Records land unmerged, and stay unmerged until the principal reviews
 them.
 `resolve-store.sh mode` names an earlier session's unmerged records before the first question,
 and the principal decides there: clear the backlog first, or go on.
-When the principal goes on, record this session's rulings only after the backlog merges:
-records on top of an unmerged session make that session un-reviewable in isolation,
-and the principal's review is the only gate the whole pipeline has.
-`check.sh` fails while the store carries unmerged records:
+Going on takes one of two forms.
+
+- Going on without the override, this session's rulings wait until the backlog merges, and record after it:
+  records on top of an unmerged session make that session un-reviewable in isolation,
+  and the principal's review is the only gate the whole pipeline has.
+- Going on with the override, the principal's sentence in chat sets the rule aside for this session.
+  Pass the sentence word for word as `--override "<sentence>"` to `resolve-store.sh mode` and to `check.sh`;
+  both print that the rule was overridden.
+  The session then records at once, on its own branch from `main`, never stacked on an open session.
+  The session's pull request quotes the sentence and lists the sessions that were open.
+
+`check.sh` fails while the store carries unmerged records, unless the override is passed:
 the session is not finished when the PR opens, but when it merges.
-
-## Extraction
-
-Turning records into candidate preference rules is the store's own
-extraction skill (named `extract-preferences` in stores built from the
-same template). Invoke it by name and let it own the rules; if it is
-absent, say so and stop — grilling proposes no preference rules of its
-own, and promotion into the active set is human-only either way.
 
 ## Artifact embedding
 

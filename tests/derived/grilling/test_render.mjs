@@ -407,3 +407,26 @@ test("committed template.html is the build output of its sources", () => {
     "template.html is stale — rebuild via make grilling-template",
   );
 });
+
+// Guard, not a red-cycle behavior: the page must stay readable at the
+// repo's per-file token cap. The cap and its measure stay with the
+// file-length hook; this test runs that hook on the template.
+test("template.html stays under the repo's file token cap", () => {
+  const repoRoot = join(HERE, "../../..");
+  const config = readFileSync(join(repoRoot, ".pre-commit-config.yaml"), "utf8");
+  const cap = config.match(/check_file_length\.py --max-tokens (\d+)/);
+  assert.ok(cap, ".pre-commit-config.yaml names no --max-tokens for the file-length hook");
+  execFileSync("python3", ["scripts/check_file_length.py", "--max-tokens", cap[1], "derived/grilling/render/template.html"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+});
+
+// The artifact service refuses a page whose first line is a comment
+// (pandoscope/skills#366), so the doctype comes before the build banner.
+test("the rendered page starts with a doctype line", () => {
+  const { status, stderr, outDir } = render(join(FIXTURES, "session.json"));
+  assert.equal(status, 0, stderr);
+  const html = readFileSync(join(outDir, "session.html"), "utf8");
+  assert.ok(html.startsWith("<!DOCTYPE html>\n"), `session.html starts with ${JSON.stringify(html.slice(0, 40))}`);
+});

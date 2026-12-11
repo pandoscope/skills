@@ -3,7 +3,7 @@
 // what a pasted answer means and how it is recorded.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -145,4 +145,86 @@ test("SKILL.md holds back the records at session end while the backlog is unmerg
     /went on over an unmerged backlog[^.]*records wait until (it|the backlog) merges/,
     "step 8 must not record over the backlog that step 2 and recording.md hold the records back for",
   );
+});
+
+// The end of a session (pandoscope/skills#366): five steps, in order,
+// stated in SKILL.md and in recording.md.
+const FIVE_STEPS = [
+  [/records? [^.]*on (a|its own) branch from `main`[^.]*opens? the session's pull request/, "1: record on a branch from main and open the PR"],
+  [/one sub-agent[^.]*extraction skill/, "2: one sub-agent runs the extraction"],
+  [/sees the records, (not|never) the conversation/, "2: the sub-agent sees records, not the conversation"],
+  [/candidates[^.]*ordinary grilling questions[^.]*session of their own/, "3: candidates as ordinary questions, in a session of their own"],
+  [/one `pref-promote:` commit per promoted rule/, "4: one pref-promote commit per promoted rule"],
+  [/approving review/, "5: wait for the principal's approving review"],
+  [/[Nn]ever merges?/, "5: the agent does not merge"],
+];
+
+for (const name of ["SKILL.md", "recording.md"]) {
+  test(`${name} states the five end-of-session steps`, () => {
+    const text = skillFile(name);
+    for (const [pattern, step] of FIVE_STEPS) {
+      assert.match(text, pattern, `${name} must state step ${step}`);
+    }
+  });
+
+  test(`${name} states the principal's override of one session at a time`, () => {
+    const text = skillFile(name);
+    assert.match(text, /--override/, `${name} must name the override argument`);
+    assert.match(text, /principal's sentence/, `${name} must say the override is the principal's sentence`);
+    assert.match(text, /at once[^.]*own branch from `main`/, `${name} must say an overridden session records at once`);
+  });
+}
+
+test("recording.md says what the session's pull request carries under an override", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /quotes the (override )?sentence/);
+  assert.match(recording, /lists the sessions that were open/);
+});
+
+test("recording.md keeps the backlog wait for a principal who goes on without the override", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /without the override[^.]*wait until the backlog merges/);
+  assert.doesNotMatch(recording, /promotion into the active set is human-only/, "an agent writes the promotion commit now");
+});
+
+/**
+ * Every Markdown file of the skill, each folded onto one line, joined.
+ *
+ * @returns {string} The skill's whole text.
+ */
+function skillText() {
+  return readdirSync(SKILL_DIR)
+    .filter((name) => name.endsWith(".md"))
+    .map(skillFile)
+    .join(" ");
+}
+
+test("the skill names the seven verdicts on a candidate", () => {
+  const text = skillText();
+  const verdicts = [
+    "promote as recommended",
+    "promote reworded",
+    "split",
+    "fold",
+    "replace an active rule",
+    "leave as proposal",
+    "decline",
+  ];
+  for (const verdict of verdicts) {
+    assert.match(text, new RegExp(`\\*\\*${verdict}\\*\\*`, "i"), `the skill must name the verdict "${verdict}"`);
+  }
+});
+
+test("the skill says how a candidate becomes a grilling question", () => {
+  const text = skillText();
+  assert.match(text, /Each candidate is one question/);
+  for (const part of ["original wording", "shortened recommendation", "count of sessions", "neighbouring rule", "counters"]) {
+    assert.match(text, new RegExp(part), `a candidate's context must hold its ${part}`);
+  }
+  assert.match(text, /three verdicts[^.]*most plausible/, "the options are the three most plausible verdicts");
+  assert.match(text, /free-text slot/, "every other verdict and the principal's own wording go through free text");
+  assert.match(text, /proposes? (an|its|the rule's) id in the option's text/, "a promoted rule's id is proposed in the option");
+  assert.match(text, /not asked again/, "a candidate with a verdict is not asked again");
+  assert.match(text, /word for word in chat before the commit/, "a free-text wording is confirmed before its commit");
+  assert.match(text, /untouched pending proposals in one line/, "the untouched pending proposals are counted");
 });
