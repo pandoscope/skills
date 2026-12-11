@@ -65,7 +65,7 @@ function finishedSession(answer = { chosen: 1, rejectionReasons: ["other skills 
   return session;
 }
 
-red.fails("--ticket prints one ruling per question and the considered alternatives", () => {
+test("--ticket prints one ruling per question and the considered alternatives", () => {
   const { status, stdout, stderr } = run(finishedSession());
   assert.equal(status, 0, `renderer failed: ${stderr}`);
   const lines = [
@@ -88,7 +88,7 @@ red.fails("--ticket prints one ruling per question and the considered alternativ
   }
 });
 
-red.fails("an if-clause the principal did not tick stays unconfirmed", () => {
+test("an if-clause the principal did not tick stays unconfirmed", () => {
   const { status, stdout, stderr } = run(finishedSession({ chosen: 1 }));
   assert.equal(status, 0, `renderer failed: ${stderr}`);
   assert.match(
@@ -97,13 +97,13 @@ red.fails("an if-clause the principal did not tick stays unconfirmed", () => {
   );
 });
 
-red.fails("a near tie the ruling broke carries its revisit condition", () => {
+test("a near tie the ruling broke carries its revisit condition", () => {
   const { status, stdout, stderr } = run(finishedSession());
   assert.equal(status, 0, `renderer failed: ${stderr}`);
   assert.match(stdout, /^Near tie with A2 · Separate npm package on distribution overhead; revisit if that changes\.$/m);
 });
 
-red.fails("amendments, corrections and a confirmed reason appear in the ruling's text", () => {
+test("amendments, corrections and a confirmed reason appear in the ruling's text", () => {
   const session = finishedSession({ chosen: 2, chosenBecause: "other skills need the renderer too" });
   session.questions[0].answer = { chosen: 1, amendment: "use `--patch`", correction: "ops already run it" };
   const { status, stdout, stderr } = run(session);
@@ -118,7 +118,7 @@ red.fails("amendments, corrections and a confirmed reason appear in the ruling's
   );
 });
 
-red.fails("a rejection reason that names no listed option is kept as confirmed", () => {
+test("a rejection reason that names no listed option is kept as confirmed", () => {
   const session = finishedSession();
   session.questions[0].answer.rejectionReasons.push("too heavy for a laptop");
   const { status, stdout, stderr } = run(session);
@@ -126,7 +126,7 @@ red.fails("a rejection reason that names no listed option is kept as confirmed",
   assert.match(stdout, /^- Further rejection reason the principal confirmed: “too heavy for a laptop”$/m);
 });
 
-red.fails("the rulings section carries no personal-preference framing", () => {
+test("the rulings section carries no personal-preference framing", () => {
   // recording.md: rule confirmations and prediction scores go only to the store.
   const { status, stdout, stderr } = run(finishedSession());
   assert.equal(status, 0, `renderer failed: ${stderr}`);
@@ -135,7 +135,7 @@ red.fails("the rulings section carries no personal-preference framing", () => {
   }
 });
 
-red.fails("a session with a question still open is refused, naming it", () => {
+test("a session with a question still open is refused, naming it", () => {
   const session = JSON.parse(readFileSync(FIXTURE, "utf8"));
   const { status, stdout, stderr } = run(session);
   assert.equal(status, 1, `expected refusal, got exit ${status}: ${stdout}`);
