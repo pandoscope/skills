@@ -76,9 +76,15 @@ preferences_json() {
     ' "$dir/preferences.txt"
 }
 
+# The store mode this session runs in, stated before the first question.
+store_mode() {
+    die "MODE REPORT NOT BUILT" "resolve-store.sh mode is a stub."
+}
+
 case "${1:-path}" in
+    mode) store_mode ;;
     path) store_path ;;
     unmerged) unmerged_records ;;
     preferences) preferences_json ;;
-    *) die "UNKNOWN SUBCOMMAND" "usage: resolve-store.sh [path|unmerged|preferences]" ;;
+    *) die "UNKNOWN SUBCOMMAND" "usage: resolve-store.sh [mode|path|unmerged|preferences]" ;;
 esac
