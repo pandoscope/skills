@@ -16,7 +16,6 @@ import {
   activeThreads,
   countUserTurns,
   lastAssistantText,
-  lastUserTurnAt,
   transcriptUsage,
 } from "./core.mjs";
 import { readAnswers } from "./answers.mjs";
@@ -333,12 +332,7 @@ export function context(input) {
   // Resolved once, here, so all thirteen checks measure the same turn.
   // Recomputed on the guarded fire it would land after this hook's own
   // block feedback and shorten the turn to nothing.
-  const turnKey = turnBoundary(
-    localFile("reminder-compliance.jsonl"),
-    guarded,
-    session,
-    lastUserTurnAt(text),
-  );
+  const turnKey = turnBoundary(localFile("reminder-compliance.jsonl"), session, text, guarded);
   return {
     root,
     transcript,
