@@ -65,7 +65,10 @@ Per agentic-engineering-template#163/#164:
   such as `{"id": "machine-over-model", "rule": "Prefers machine checks over model checks wherever feasible."}`.
   `matches`, `lineage.rulesConsidered[].name`, `disconfirmedPreferences`
   and the keys of `preferenceDocs` name the rule by its id.
-  The `rule` text rides along for the reader and is not compared,
+  The `rule` text is required for every preference the session cites or considers:
+  the lineage shows each rule as `id: text`, matched or set aside,
+  and a preference without its text fails validation with one message that names it.
+  The text is for the reader and is not compared,
   so a rule the store rewords later still resolves.
   `check.sh` fails any id the store's `preferences.txt` does not hold.
   A session that cites rules as plain text fails validation with one message

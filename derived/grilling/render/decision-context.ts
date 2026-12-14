@@ -59,10 +59,11 @@ export interface PreferenceRef {
    */
   id: string;
   /**
-   * The rule's text as injected, for the reader. Never compared, so a
-   * rule the store rewords after the session still resolves by its id.
+   * The rule's text as injected, for the reader: the lineage shows every
+   * rule as `id: text`. Required, and never compared, so a rule the store
+   * rewords after the session still resolves by its id.
    */
-  rule?: string;
+  rule: string;
 }
 
 /** One decision put to the user, with full provenance and answer state. */
@@ -276,9 +277,16 @@ export function validateGrillingSession(value: unknown): GrillingSession {
  * stays 2, since a session without preferences reads the same in both.
  *
  * @param entries - The session's `preferences` array, non-empty.
+ * DECISION:IFACE — a preference without its text (pandoscope/skills#379)
+ * is refused with ONE message that names every such preference and the
+ * injection that gives the text, since the lineage shows every rule as
+ * `id: text` and a bare id leaves the reader without the rule.
+ *
  * @returns The rule ids, in preference-file order.
  * @throws Error naming the plain-text format and its conversion when any
- *   entry is a string; otherwise naming the offending entry and field.
+ *   entry is a string; naming the preferences without text and the
+ *   injection when any lacks its text; otherwise naming the offending
+ *   entry and field.
  */
 function validatePreferences(entries: unknown[]): string[] {
   const plain = entries.find((entry) => typeof entry === "string");
@@ -297,6 +305,15 @@ function validatePreferences(entries: unknown[]): string[] {
     if (ref.rule !== undefined) requireNonEmptyString(ref.rule, `preferences[${i}].rule`);
     return ref.id as string;
   });
+  const textless = ids.filter((_, i) => (entries[i] as Record<string, unknown>).rule === undefined);
+  if (textless.length > 0) {
+    throw new Error(
+      `preferences carries no text for ${textless.map((id) => JSON.stringify(id)).join(", ")}: ` +
+        "every preference needs its rule text, since the lineage shows each rule as `id: text`. " +
+        "Inject the text: replace preferences with the output of `resolve-store.sh preferences`, " +
+        'which lists each rule as {"id": …, "rule": …}.',
+    );
+  }
   requireUnique(ids, "preferences");
   return ids;
 }

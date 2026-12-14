@@ -466,7 +466,7 @@ function buildQuestion(q, session, preferenceRefs, preferenceDocs) {
     };
 }
 function ruleLabel(ref) {
-    return ref.rule ? `${ref.id}: ${ref.rule}` : ref.id;
+    return `${ref.id}: ${ref.rule}`;
 }
 function buildAnswered(answer, id, options) {
     const disconfirmed = (answer.disconfirmedPreferences ?? []).map((name) => `Disconfirmed: ${name}`);
