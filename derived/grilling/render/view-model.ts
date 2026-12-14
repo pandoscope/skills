@@ -120,7 +120,7 @@ export interface LineageView {
     anchorId: string;
     /** The rule's id: what the session cites and a disconfirmation names. */
     name: string;
-    /** The rule as the reader sees it: `id: text`, or the id alone when no text rides along. */
+    /** The rule as the reader sees it: `id: text`. */
     label: string;
     rank: number;
     weightPct: number;
@@ -299,14 +299,13 @@ function buildQuestion(
 }
 
 /**
- * A cited rule as the reader sees it: the store's line form `id: text`
- * when the text rides along, else the id alone.
+ * A cited rule as the reader sees it: the store's line form `id: text`.
  *
  * @param ref - One entry of the session's preference set.
  * @returns The display label.
  */
 function ruleLabel(ref: PreferenceRef): string {
-  return ref.rule ? `${ref.id}: ${ref.rule}` : ref.id;
+  return `${ref.id}: ${ref.rule}`;
 }
 
 /**
