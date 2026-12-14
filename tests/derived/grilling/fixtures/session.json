@@ -107,7 +107,8 @@
       "rule": "Keeps a skill's tooling inside the skill's own folder."
     },
     {
-      "id": "prefer-boring-tech"
+      "id": "prefer-boring-tech",
+      "rule": "Prefers boring, proven technology over new technology."
     }
   ],
   "preferenceDocs": {

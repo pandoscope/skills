@@ -27,7 +27,8 @@ teardown() { rm -rf "$TMP"; }
 # The fixture session with its two placeholder rule ids rewritten to the
 # given ids everywhere they appear -- citations, lineage and answer state
 # stay consistent, so only the cited id varies. Each rule's text rides
-# along as the store's line for that id says it now, when it has one.
+# along as the store's line for that id says it now; an id the store
+# lacks carries a text of its own, as every preference must.
 mksession() {
   node -e '
     const fs = require("fs");
@@ -41,7 +42,7 @@ mksession() {
       text = text.split(JSON.stringify(pref.id)).join(JSON.stringify(ids[i]));
     });
     const session = JSON.parse(text);
-    session.preferences = ids.map((id) => (texts.has(id) ? { id, rule: texts.get(id) } : { id }));
+    session.preferences = ids.map((id) => ({ id, rule: texts.get(id) ?? "A rule the store does not hold." }));
     fs.writeFileSync(out, JSON.stringify(session));
   ' "$REPO_ROOT/tests/derived/grilling/fixtures/session.json" "$STORE/preferences.txt" "$TMP/s.json" "$@"
 }
@@ -151,6 +152,24 @@ record_on_main() {
   [[ "$output" == *"NOT IN THE STORE"* ]]
   [[ "$output" == *"ghost-rule"* ]]
   [ "$(grep -o 'NOT IN THE STORE' <<<"$output" | wc -l)" -eq 1 ]
+}
+
+# pandoscope/skills#379: the lineage shows every rule's id and full text,
+# so a preference without its text fails, in one message.
+@test "check.sh fails a preference without its text in one message naming it and the injection" {
+  mksession machine-over-model concrete-case
+  node -e '
+    const fs = require("fs");
+    const s = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+    delete s.preferences[1].rule;
+    fs.writeFileSync(process.argv[1], JSON.stringify(s));
+  ' "$TMP/s.json"
+  run "$SKILL/check.sh" "$TMP/s.json"
+  [ "$status" -eq 1 ]
+  [ "$(grep -c 'concrete-case' <<<"$output")" -eq 1 ]
+  [[ "$output" == *"resolve-store.sh preferences"* ]]
+  [[ "$output" != *"machine-over-model"* ]]
+  [[ "$output" != *"NOT IN THE STORE"* ]]
 }
 
 @test "check.sh gives a session citing plain text one message naming the format" {

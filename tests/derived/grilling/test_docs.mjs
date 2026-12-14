@@ -166,3 +166,11 @@ test("recording.md names the store ticket its tally and bumps wait on to read id
   assert.match(recording, /agentic-engineering-template#373/, "must name the store's ticket");
   assert.match(recording, /rules_cited/, "must say the record's citations are the rule ids");
 });
+
+// pandoscope/skills#379: the lineage shows every rule's id and full text,
+// so a session carries the text of every preference it cites or considers.
+test("SKILL.md and format.md say the rule text is required", () => {
+  for (const name of ["SKILL.md", "format.md"]) {
+    assert.match(skillFile(name), /text is required/, `${name} must say each preference's text is required`);
+  }
+});
