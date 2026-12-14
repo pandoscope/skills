@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, writeFileSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildViewModel } from "../../../derived/grilling/render/view-model.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RENDER_TS = join(HERE, "../../../derived/grilling/render/render.ts");
@@ -155,11 +156,53 @@ test("preference doc links render in the lineage footnotes", () => {
   );
 });
 
-test("a cited rule without text rides along by its id alone", () => {
+// pandoscope/skills#379: every rule in a lineage section shows its id and
+// its full text, matched or set aside, so the reader never meets a bare id.
+test("a rule set aside shows its id and full text in the text form", () => {
   const { status, stderr, outDir } = render(join(FIXTURES, "session.json"));
   assert.equal(status, 0, `renderer failed: ${stderr}`);
   const md = readFileSync(join(outDir, "session.md"), "utf8");
-  assert.match(md, /^- prefer-boring-tech — set aside: names languages, not datastores$/m, "a rule without text must show its id");
+  assert.match(
+    md,
+    /^- prefer-boring-tech: Prefers boring, proven technology over new technology\. — set aside: names languages, not datastores$/m,
+    "a rule set aside must render as `id: text`, then its disposition",
+  );
+});
+
+// The page draws each lineage entry from the view model's label
+// (page.ts, the lineage section), so the label is what the page shows.
+test("a rule set aside shows its id and full text on the page", () => {
+  const { rules } = buildViewModel(validSession()).questions[0].lineage;
+  assert.deepEqual(
+    rules,
+    [
+      {
+        name: "prefer-boring-tech",
+        label: "prefer-boring-tech: Prefers boring, proven technology over new technology.",
+        disposition: "set aside: names languages, not datastores",
+      },
+    ],
+    "the page's lineage entry must carry the rule's id and text",
+  );
+});
+
+test("the session fixture carries the text of every preference", () => {
+  for (const pref of validSession().preferences) {
+    assert.equal(typeof pref.rule, "string", `preference ${pref.id} carries no text`);
+    assert.notEqual(pref.rule.trim(), "", `preference ${pref.id} carries an empty text`);
+  }
+});
+
+test("a preference without its text fails with one message naming it and the injection", () => {
+  const session = validSession();
+  delete session.preferences[0].rule;
+  delete session.preferences[1].rule;
+  const { status, stderr } = render(sessionFile(session));
+  assert.equal(status, 1, "a preference without its text must fail validation");
+  assert.equal(stderr.trim().split("\n").length, 1, `exactly one message, got: ${stderr}`);
+  assert.match(stderr, /tools-travel-with-their-skill/, "the message must name each preference without text");
+  assert.match(stderr, /prefer-boring-tech/, "the message must name each preference without text");
+  assert.match(stderr, /resolve-store\.sh preferences/, "the message must say how to inject the text");
 });
 
 // pandoscope/skills#368: sessions grilled before the store's rule ids
