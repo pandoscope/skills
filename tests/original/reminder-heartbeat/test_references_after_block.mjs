@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 
-import { fakeGh } from "../thread-ledger/reference_fixtures.mjs";
+import { fakeGh, issue } from "../thread-ledger/reference_fixtures.mjs";
 import { SKILL, fire, readSpec, stage, storeOf } from "./staging.mjs";
 
 const LEDGER = path.join(SKILL, "ledger.mjs");
@@ -65,7 +65,7 @@ describe("ReferencesAfterBlock", () => {
         encoding: "utf8",
         env: {
           PATH: `${fakeGh(path.join(dir, "bin"), {
-            "repos/pandoscope/skills/issues/99": { number: 99, title: "Roll the hygiene rules out", state: "open", body: "" },
+            "repos/pandoscope/skills/issues/99": issue(99, "Roll the hygiene rules out"),
           })}${path.delimiter}${process.env.PATH}`,
           HOME: path.join(dir, "home"),
         },

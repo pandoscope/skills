@@ -235,9 +235,12 @@ export function references(s, transcript, extra = {}) {
   );
 }
 
+/** When the fixtures' tickets and pull requests were opened, before any turn of a session. */
+export const CREATED = "2026-12-01T00:00:00Z";
+
 /** A ticket as the forge's issues endpoint returns it. */
 export function issue(n, title, state = "open") {
-  return { number: n, title, state, body: "" };
+  return { number: n, title, state, body: "", created_at: CREATED };
 }
 
 /** A pull request as the forge's issues endpoint returns it. */
@@ -247,11 +250,12 @@ export function pull(n, title, { state = "open", merged = false, body = "" } = {
     title,
     state: merged ? "closed" : state,
     body,
+    created_at: CREATED,
     pull_request: { merged_at: merged ? "2026-12-09T00:00:00Z" : null },
   };
 }
 
 /** An order's waybill pull request, as the forge's pulls endpoint returns it. */
 export function orderPull(n, name, state = "open") {
-  return { number: n, title: `order: ${name}`, state, merged_at: null, body: "", head: { ref: `order/${name}` } };
+  return { number: n, title: `order: ${name}`, state, merged_at: null, body: "", created_at: CREATED, head: { ref: `order/${name}` } };
 }
