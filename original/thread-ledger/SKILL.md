@@ -341,6 +341,8 @@ Under a thread stands each open ticket,
 under a ticket each of its open pull requests,
 and under a pull request each order placed for it whose waybill pull request is open.
 **This turn** shows the same tree, cut to what the turn's work named, whatever its state.
+An event the turn appended names the ticket and pull request it records, not what its thread owns
+([skills#376](https://github.com/pandoscope/skills/issues/376)).
 A named ticket brings all its pull requests and their orders.
 A named pull request stands alone under its ticket, with its orders.
 A named order stands alone under its ticket and pull request.
@@ -352,8 +354,10 @@ Each ticket and pull request gets a line with its state in capitals, its link in
 `XXX#n` for tickets, `XXX!n` for PRs, `XXX@<hash>` for commits.
 An order's line links the order's name to its waybill pull request.
 Where the order's result file names a session, an arrow and the session's link follow.
+An order without a waybill pull request reads `<name> - no pull request`, and only **This turn** shows it.
 The command reads an order's `subject` and `tickets` from the branch `order/<name>` of the waybill clone.
-A pull request belongs to the ticket its body names with `CLOSES`, `FIXES` or `ADVANCES`.
+A pull request belongs to the ticket its body closes with `CLOSES` or `FIXES`,
+and only when it closes none to the ticket it names with `ADVANCES`.
 
 Titles and states come from the store's cache, `cache/references.json`, which no commit carries.
 The command reads a reference with `gh api` when it first appears,

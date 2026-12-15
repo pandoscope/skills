@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { LedgerError, TERMINAL, currentStates } from "./core.mjs";
 import { refreshOpen } from "./references/cache.mjs";
-import { activeIn, namedIn, openedIn, sessionOf, turnWindows } from "./references/named.mjs";
+import { activeIn, namedIn, openedIn, recordedIn, sessionOf, turnWindows } from "./references/named.mjs";
 import { readOrders } from "./references/orders.mjs";
 import { buildTree, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
 
@@ -92,8 +92,10 @@ function rootThreads(nodes, shown) {
  * references above it. So the highest level named decides the depth
  * (skills#365): a named ticket brings all its pull requests and their
  * orders, a named pull request comes alone under its ticket, a named
- * order alone under its ticket and pull request. A thread the turn
- * wrote to counts its own ticket and pull requests as named.
+ * order alone under its ticket and pull request. An event the turn
+ * appended names what it records, not what its thread owns (skills#376);
+ * a thread appears when something under it was named, or when the turn
+ * opened it.
  *
  * DECISION:SCOPE — an order whose subject is a ticket, as a build order,
  * stands under the ticket beside its pull requests: its order file names
@@ -148,12 +150,12 @@ export function referenceList(turn) {
   const openGroups = openThreads.map((slug) => ({ slug, label: slug }));
   if (rootThreads(nodes, open).has(null)) openGroups.push({ slug: null, label: UNTIED });
 
-  const named = [...turnItems, ...owned.filter((item) => active.includes(item.thread))].map(idOf);
+  const named = [...turnItems, ...recordedIn(reading, current)].map(idOf);
   const focus = withFamily(nodes, named);
   const focusThreads = rootThreads(nodes, focus);
   const openedNow = openedIn(reading, current);
   const turnGroups = reading.threads
-    .filter((slug) => active.includes(slug) || focusThreads.has(slug))
+    .filter((slug) => openedNow.has(slug) || focusThreads.has(slug))
     .map((slug) => ({ slug, label: openedNow.has(slug) ? `new thread: ${slug}` : slug }));
   if (focusThreads.has(null)) turnGroups.push({ slug: null, label: UNTIED });
 

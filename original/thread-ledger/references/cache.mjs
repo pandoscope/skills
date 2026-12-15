@@ -78,9 +78,27 @@ export function ghReader(base) {
   };
 }
 
-/** The tickets a pull request's body closes or advances, as keys. */
+/**
+ * The tickets a pull request's body closes or advances, as keys.
+ *
+ * A closing keyword says which ticket the pull request builds
+ * (skills#376), so the tickets it closes come first, each part in the
+ * body's order; the tree places the pull request under the first.
+ *
+ * @param {string|null|undefined} body the pull request's body
+ * @param {string} repo the pull request's repository, for a bare `#n`
+ * @param {(name: string) => string} repoOf canonical spelling of a repository
+ * @returns {string[]} `owner/repo#n` keys, closed tickets first
+ */
 function bodyTickets(body, repo, repoOf) {
-  return [...String(body ?? "").matchAll(PR_BODY_REF)].map((match) => `${match[1] ? repoOf(match[1]) : repo}#${match[2]}`);
+  const closes = [];
+  const advances = [];
+  for (const match of String(body ?? "").matchAll(PR_BODY_REF)) {
+    const key = `${match[1] ? repoOf(match[1]) : repo}#${match[2]}`;
+    if (match[0].startsWith("ADVANCES")) advances.push(key);
+    else closes.push(key);
+  }
+  return [...closes, ...advances];
 }
 
 /**
