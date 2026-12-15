@@ -11,32 +11,36 @@ import fs from "node:fs";
 import { LedgerError } from "../core.mjs";
 import { gitOrNull } from "../store/io.mjs";
 
+/** The scalar fields `orderFields` reads. */
+const SCALARS = ["subject", "role", "pass"];
+
 /**
- * The `subject` and `tickets` of an order file.
+ * The `subject`, `role`, `pass` and `tickets` of an order file.
  *
- * DECISION:SCOPE — a line reader for the two fields, not a YAML parser:
+ * DECISION:SCOPE — a line reader for these fields, not a YAML parser:
  * the order check of the waybill holds every order file to the flat
  * shape its README shows, `subject: <ref>` and `tickets:` with one
  * `  - <ref>` per line, and the skill ships with no dependency.
  *
  * @param {string} text the order file
- * @returns {{subject: string|null, tickets: string[]}}
+ * @returns {{subject: string|null, role: string|null, pass: string|null, tickets: string[]}}
+ *   each scalar null where the file has none
  */
 export function orderFields(text) {
-  let subject = null;
+  const fields = { subject: null, role: null, pass: null };
   const tickets = [];
   let inTickets = false;
   for (const line of String(text).split("\n")) {
     const field = /^(\w+):\s*(.*?)\s*$/.exec(line);
     if (field) {
       inTickets = field[1] === "tickets";
-      if (field[1] === "subject") subject = field[2] || null;
+      if (SCALARS.includes(field[1])) fields[field[1]] = field[2] || null;
       continue;
     }
     const item = /^\s+-\s*(\S+)\s*$/.exec(line);
     if (inTickets && item) tickets.push(item[1]);
   }
-  return { subject, tickets };
+  return { ...fields, tickets };
 }
 
 /**
@@ -79,11 +83,11 @@ function batch(repo, specs) {
  *
  * Every branch `order/<name>`, remote-tracking first: a fetch keeps
  * them current, and the session's own order is checked out as a local
- * branch of the same name. Each order carries its subject, its tickets
- * and the session its result file names.
+ * branch of the same name. Each order carries its subject, its role,
+ * its pass, its tickets and the session its result file names.
  *
  * @param {string} waybill the waybill clone
- * @returns {{orders: Map<string, {name: string, subject: string|null, tickets: string[], session: string|null}>, note: string|null}}
+ * @returns {{orders: Map<string, {name: string, subject: string|null, role: string|null, pass: string|null, tickets: string[], session: string|null}>, note: string|null}}
  *   the orders by name, and why none were read when the checkout is not a clone
  * @throws {LedgerError} when an order's result file does not parse
  */

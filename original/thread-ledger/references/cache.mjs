@@ -4,7 +4,7 @@
 // reference first appears, and once per turn refreshes what the cache
 // holds as open, with one list request per repository. That list also
 // brings every open pull request whose body closes a cached ticket
-// (skills#384). A reference the cache holds as closed or merged is
+// (skills#384) or advances one (skills#387). A reference the cache holds as closed or merged is
 // never asked for again. The Stop hook reads the cache and asks the
 // forge nothing.
 // Header contract: `../ledger.mjs`.
@@ -99,8 +99,9 @@ export function ghReader(base) {
  * A closing keyword says which ticket the pull request builds
  * (skills#376), so `tickets` lists the tickets it closes first, each
  * part in the body's order; the tree places the pull request under the
- * first, and also under every other ticket of `closes` it shows
- * (skills#384).
+ * first, and also under every other ticket of `tickets` it shows: in
+ * full under one it closes (skills#384), in a short form under one it
+ * only advances (skills#387).
  *
  * @param {string|null|undefined} body the pull request's body
  * @param {string} repo the pull request's repository, for a bare `#n`
@@ -193,7 +194,8 @@ function listStart(entry) {
  * last read before the turn began. One list request per repository, for
  * everything changed since the earliest `listStart` of an open entry
  * there. The answer updates every cached entry it holds, and adds each
- * open pull request whose body closes a cached ticket (skills#384).
+ * open pull request whose body closes a cached ticket (skills#384) or
+ * advances one (skills#387), of any repository.
  * Every open entry of the repository then counts as read and listed now.
  *
  * DECISION:SCOPE — the list adds no pull request of the waybill: an
@@ -231,7 +233,7 @@ export function refreshOpen(cache, keys, read, turnStart, repoOf, now, waybill) 
           cache.refs[key] = { ...issueEntry(item, repo, repoOf, now), head: known.head ?? null, listed: known.listed ?? false };
         } else if (item.pull_request && item.state === "open" && repo !== waybill) {
           const entry = issueEntry(item, repo, repoOf, now);
-          if (entry.closes.some((ticket) => cache.refs[ticket]?.kind === "issue")) cache.refs[key] = { ...entry, head: null };
+          if (entry.tickets.some((ticket) => cache.refs[ticket]?.kind === "issue")) cache.refs[key] = { ...entry, head: null };
         }
       }
       if (items.length < 100) break;

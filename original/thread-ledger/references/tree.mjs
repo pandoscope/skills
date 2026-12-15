@@ -4,7 +4,8 @@
 // Built from the items the session named, the cache's titles and
 // states, and the waybill clone's orders. Every cached pull request
 // whose body closes a ticket of the tree stands under that ticket
-// (skills#384). With a forge reader, a
+// (skills#384), and in a short form under each ticket of the tree it
+// only advances (skills#387). With a forge reader, a
 // reference the cache lacks is read once and cached; without one, as in
 // the Stop hook, it stands without a title or a state.
 
@@ -12,6 +13,18 @@ import { LedgerError } from "../core.mjs";
 import { issueEntry, pullEntry } from "./cache.mjs";
 
 const STATE = { open: "OPEN", closed: "CLOSED", merged: "MERGED" };
+
+/**
+ * Where an order stands among the orders of one parent (skills#387).
+ *
+ * @param {{role: string|null, pass: string|null}|undefined} order the order's fields, when the waybill clone holds its file
+ * @returns {number} 0 for a review, 1 for a fix, 2 for any other order
+ */
+function orderRank(order) {
+  if (order?.role === "reviewer") return 0;
+  if (order?.pass === "fix") return 1;
+  return 2;
+}
 
 /**
  * The tree of one session.
@@ -27,7 +40,10 @@ const STATE = { open: "OPEN", closed: "CLOSED", merged: "MERGED" };
  * @returns {{nodes: Map<string, object>, idOf: (item: object) => string}}
  *   the nodes by id, each with `parent`, `children` and `thread`, and the
  *   id an item maps to; a pull request that closes several tickets of
- *   the tree is a child of each, and `parent` names the first
+ *   the tree is a child of each, and `parent` names the first; under a
+ *   ticket of the tree that it only advances, it has a node of type
+ *   `advance` of its own; a pull request that closes no ticket carries
+ *   `short`, and its `parent` names the first ticket it advances
  */
 export function buildTree({ reading, items, cache, read, orders, waybill, now }) {
   const { repos, ref, repoOf } = reading;
@@ -108,9 +124,12 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
   const place = (node) => {
     if (node.parent) return;
     if (node.type === "pull") {
-      const tickets = entryOf(node.key)?.tickets ?? [];
-      const ticket = tickets.find((key) => key !== node.key);
-      if (ticket) adopt(refNode(ticket, "#", node.thread), node);
+      const entry = entryOf(node.key);
+      const ticket = (entry?.tickets ?? []).find((key) => key !== node.key);
+      if (!ticket) return;
+      adopt(refNode(ticket, "#", node.thread), node);
+      // One that closes no ticket stands only in the short form (skills#387).
+      node.short = !entry.closes.includes(ticket);
     } else if (node.type === "order") {
       const order = orders.get(node.name);
       const subject = canonical(order?.subject);
@@ -126,20 +145,31 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
   };
 
   /**
-   * Put under a ticket every cached pull request whose body closes it.
+   * Put under a ticket every cached pull request whose body closes or advances it.
    *
    * DECISION:SCOPE — a pull request that closes two tickets of the tree
    * stands under both (skills#384): its own place stays the ticket it
    * closes first, which decides the headings of a turn that named it,
    * and the other ticket lists it as a child too.
+   *
+   * DECISION:SCOPE — under a ticket of the tree that it only advances, a
+   * pull request stands as a short line of its own, which carries no
+   * orders (skills#387). A ticket it advances that the tree does not
+   * show stays out, as one it closes does, unless it is the ticket the
+   * pull request stands under.
    */
-  const closingPulls = (ticket) => {
+  const ticketPulls = (ticket) => {
     for (const [key, entry] of Object.entries(cache.refs)) {
-      if (entry.kind !== "pull" || key === ticket.key || !(entry.closes ?? []).includes(ticket.key)) continue;
+      if (entry.kind !== "pull" || key === ticket.key || !(entry.tickets ?? []).includes(ticket.key)) continue;
       const pull = refNode(key, "!", ticket.thread);
       if (pull.type !== "pull") continue;
       place(pull);
-      if (!ticket.children.includes(pull.id)) ticket.children.push(pull.id);
+      if (pull.parent === ticket.id) continue;
+      if (!(entry.closes ?? []).includes(ticket.key)) {
+        adopt(ticket, add(`advances:${key}:${ticket.key}`, () => ({ type: "advance", key, label: pull.label, url: pull.url })));
+      } else if (!ticket.children.includes(pull.id)) {
+        ticket.children.push(pull.id);
+      }
     }
   };
 
@@ -153,7 +183,7 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
   for (let size = -1; size !== nodes.size; ) {
     size = nodes.size;
     for (const node of [...nodes.values()]) place(node);
-    for (const node of [...nodes.values()]) if (node.type === "issue") closingPulls(node);
+    for (const node of [...nodes.values()]) if (node.type === "issue") ticketPulls(node);
     for (const order of orders.values()) {
       const subject = canonical(order.subject);
       if (subject && nodes.has(subject)) place(orderNode(order.name, nodes.get(subject).thread));
@@ -163,6 +193,7 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
     if (node.type === "order") {
       node.pr = orderPr(node.name);
       node.session = orders.get(node.name)?.session ?? null;
+      node.rank = orderRank(orders.get(node.name));
     }
   }
 
@@ -195,13 +226,15 @@ export function treeKeys(nodes) {
  * @param {(sigil: string, repo: string, n: number) => string} context.url the link builder
  * @param {(id: string) => string} context.sessionLink the link to a session
  * @returns {string} `STATE: [label](url) - title` for a ticket or pull
- *   request, `STATE: [name](url) -> [session](link)` for an order,
+ *   request, `[label](url) (advances)` for a pull request in the short
+ *   form, `STATE: [name](url) -> [session](link)` for an order,
  *   `name - no pull request` for an order without a waybill pull request,
  *   and the item's own line for a commit, a comment or a bare number;
  *   without a cached state, the line has no state
  */
 export function lineOf(node, { cache, url, sessionLink }) {
   if (node.type === "leaf") return node.line;
+  if (node.type === "advance" || node.short) return `[${node.label}](${node.url}) (advances)`;
   const stated = (entry, text) => (entry ? `${STATE[entry.state]}: ${text}` : text);
   if (node.type === "order") {
     const entry = node.pr ? cache.refs[node.pr] : null;
@@ -219,6 +252,7 @@ export function lineOf(node, { cache, url, sessionLink }) {
 
 /**
  * Whether a node counts as open: its state is open or unknown.
+ * A pull request's short line counts as the pull request does.
  *
  * An order is open only through its waybill pull request (skills#376):
  * without one, it is not.
@@ -234,8 +268,10 @@ export function isOpen(node, cache) {
 /**
  * The lines of a tree cut to `shown`, grouped by thread.
  *
- * Children follow their parent indented: tickets and pull requests in
- * the order first named, then orders by name.
+ * Children follow their parent indented (skills#387): orders first,
+ * reviews, then fixes, then any other, each kind by name; then tickets
+ * and pull requests in full, in the order first named; then pull
+ * requests in the short form, in the same order.
  *
  * @param {Map<string, object>} nodes the tree
  * @param {Set<string>} shown the ids to print
@@ -247,8 +283,10 @@ export function renderTree(nodes, shown, threads, line) {
   const out = [];
   const sorted = (ids) => {
     const list = ids.map((id) => nodes.get(id)).filter((node) => node && shown.has(node.id));
-    const orders = list.filter((node) => node.type === "order").sort((a, b) => a.name.localeCompare(b.name));
-    return [...list.filter((node) => node.type !== "order"), ...orders];
+    const orders = list.filter((node) => node.type === "order").sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+    const short = list.filter((node) => node.type === "advance" || node.short);
+    const full = list.filter((node) => node.type !== "order" && !short.includes(node));
+    return [...orders, ...full, ...short];
   };
   const walk = (node, depth) => {
     out.push(`${"  ".repeat(depth)}- ${line(node)}`);

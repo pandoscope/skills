@@ -98,8 +98,8 @@ function rootThreads(nodes, shown) {
  * opened it.
  *
  * DECISION:SCOPE — an order whose subject is a ticket, as a build order,
- * stands under the ticket beside its pull requests: its order file names
- * no pull request.
+ * stands under the ticket before its pull requests (skills#387): its
+ * order file names no pull request.
  *
  * @param {object} turn
  * @param {object[]} turn.events the store's events

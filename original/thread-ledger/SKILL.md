@@ -338,18 +338,26 @@ The output has two parts, separated by a rule
 ([skills#365](https://github.com/pandoscope/skills/issues/365)).
 **Open in the session** lists each thread this session wrote to that the ledger does not hold as finished.
 Under a thread stands each open ticket,
-under a ticket each of its open pull requests,
+under a ticket its build order and each of its open pull requests,
 and under a pull request each order placed for it whose waybill pull request is open.
 A ticket's open pull request stands under it when its body closes the ticket, though neither the ledger nor an order names it
 ([skills#384](https://github.com/pandoscope/skills/issues/384));
 one that closes two listed tickets stands under each.
+The same holds for a pull request whose body advances the ticket
+([skills#387](https://github.com/pandoscope/skills/issues/387)).
+A pull request stands in full under every listed ticket it closes,
+and under every listed ticket it only advances in the short form `[XXX!n](url) (advances)`: the link and the word, without state and title.
+A pull request in the short form carries no orders; they stand under its full line.
+Where it closes no ticket, it stands only in the short form, and its orders stand under its first short line.
+Under a ticket, the build order comes first, then the pull requests in full, then those in the short form.
+Under a pull request, its review orders come first, then its fix orders, then any other.
 **This turn** shows the same tree, cut to what the turn's work named, whatever its state.
 An event the turn appended names the ticket and pull request it records, not what its thread owns
 ([skills#376](https://github.com/pandoscope/skills/issues/376)).
 A named ticket brings all its pull requests and their orders.
 A named pull request stands alone under its ticket, with its orders.
 A named order stands alone under its ticket and pull request.
-A commit, a comment, or a pull request whose body closes no ticket stands directly under its thread.
+A commit, a comment, or a pull request whose body names no ticket stands directly under its thread.
 A thread opened this turn reads `new thread: <slug>`.
 A turn that named nothing gets the line "Nothing named this turn."
 
@@ -359,8 +367,10 @@ An order's line links the order's name to its waybill pull request.
 Where the order's result file names a session, an arrow and the session's link follow.
 An order without a waybill pull request reads `<name> - no pull request`, and only **This turn** shows it.
 The command reads an order's `subject` and `tickets` from the branch `order/<name>` of the waybill clone.
-A pull request belongs to the ticket its body closes with `CLOSES` or `FIXES`,
-and only when it closes none to the ticket it names with `ADVANCES`.
+A pull request belongs to the first ticket its body closes with `CLOSES` or `FIXES`,
+and only when it closes none to the first ticket it names with `ADVANCES`.
+That ticket's line holds the pull request's orders, and a turn that names the pull request shows it under that ticket alone.
+An order's `role` and `pass` say whether it is a review or a fix.
 
 Nobody merges an order, so a finished order stays open until a session closes it
 ([skills#384](https://github.com/pandoscope/skills/issues/384)).
@@ -371,7 +381,8 @@ Titles and states come from the store's cache, `cache/references.json`, which no
 The command reads a reference with `gh api` when it first appears,
 and once per turn refreshes what the cache holds as open, with one list request per repository.
 That list reaches back to when a ticket that no list has covered yet was opened,
-and brings each open pull request whose body closes a cached ticket.
+and brings each open pull request whose body closes or advances a cached ticket, of any repository.
+It finds a pull request only in a repository it lists, one where the list holds something open.
 A cache of an earlier layout is dropped once, and its references are read again.
 Without gh the command fails.
 
