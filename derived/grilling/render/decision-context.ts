@@ -27,11 +27,13 @@ export interface GrillingSession {
    * The active preference set considered this session, in preference-file
    * order — earlier entries rank higher. Ranks turn into scoring weights
    * via rank-order-centroid (see view-model.ts). Required whenever any
-   * option matches a preference.
+   * option matches a preference. Every other field names a rule by its
+   * id: `matches`, `lineage.rulesConsidered[].name`,
+   * `disconfirmedPreferences` and the keys of `preferenceDocs`.
    */
-  preferences?: string[];
+  preferences?: PreferenceRef[];
   /**
-   * Promotion docs per preference: maps a preference name (an entry of
+   * Promotion docs per preference: maps a preference id (of an entry of
    * `preferences`) to the URL of the doc that promoted it (e.g. its
    * proposal file in the decision-memory repo). Not deducible from the
    * preference line itself — looked up when the set is injected and
@@ -44,6 +46,24 @@ export interface GrillingSession {
    * may reorder, add or drop topics as answers open or close branches.
    */
   agenda?: string[];
+}
+
+/**
+ * One rule of the active preference set, as `resolve-store.sh preferences`
+ * emits it from the store's `preferences.txt`.
+ */
+export interface PreferenceRef {
+  /**
+   * The rule's id in the store. A citation names the rule by it, and
+   * check.sh compares it against the store's ids.
+   */
+  id: string;
+  /**
+   * The rule's text as injected, for the reader: the lineage shows every
+   * rule as `id: text`. Required, and never compared, so a rule the store
+   * rewords after the session still resolves by its id.
+   */
+  rule: string;
 }
 
 /** One decision put to the user, with full provenance and answer state. */
@@ -142,7 +162,7 @@ export interface Lineage {
 
 /** One preference rule weighed while forming the recommendation. */
 export interface ConsideredRule {
-  /** Rule name as it appears in the active preference set. */
+  /** The rule's id, as an entry of the session's `preferences` carries it. */
   name: string;
   /** Why the rule matched or was set aside for this decision. */
   disposition: string;
@@ -214,9 +234,7 @@ export function validateGrillingSession(value: unknown): GrillingSession {
     if (!Array.isArray(session.preferences) || session.preferences.length === 0) {
       throw new Error(`preferences must be a non-empty array when present, got: ${JSON.stringify(session.preferences)}`);
     }
-    session.preferences.forEach((name, i) => requireNonEmptyString(name, `preferences[${i}]`));
-    preferences = session.preferences as string[];
-    requireUnique(preferences, "preferences");
+    preferences = validatePreferences(session.preferences);
   }
   if (session.preferenceDocs !== undefined) {
     const docs = requireRecord(session.preferenceDocs, "preferenceDocs");
@@ -248,6 +266,56 @@ export function validateGrillingSession(value: unknown): GrillingSession {
     }
   });
   return value as GrillingSession;
+}
+
+/**
+ * Validate the session's preference set and return its rule ids.
+ *
+ * DECISION:IFACE — a session citing rules by their text (the shape before
+ * the store's rule ids) is refused with ONE message that names the format
+ * and the conversion, not a failure per citation; the schema version
+ * stays 2, since a session without preferences reads the same in both.
+ *
+ * @param entries - The session's `preferences` array, non-empty.
+ * DECISION:IFACE — a preference without its text (pandoscope/skills#379)
+ * is refused with ONE message that names every such preference and the
+ * injection that gives the text, since the lineage shows every rule as
+ * `id: text` and a bare id leaves the reader without the rule.
+ *
+ * @returns The rule ids, in preference-file order.
+ * @throws Error naming the plain-text format and its conversion when any
+ *   entry is a string; naming the preferences without text and the
+ *   injection when any lacks its text; otherwise naming the offending
+ *   entry and field.
+ */
+function validatePreferences(entries: unknown[]): string[] {
+  const plain = entries.find((entry) => typeof entry === "string");
+  if (plain !== undefined) {
+    throw new Error(
+      `preferences cites rules as plain text, the session format before rule ids (got: ${JSON.stringify(plain)}). ` +
+        "Convert it: replace preferences with the output of `resolve-store.sh preferences`, which lists each rule as " +
+        '{"id": …, "rule": …}, then write each rule\'s id wherever the session names that rule: ' +
+        "options[].matches, lineage.rulesConsidered[].name, answer.disconfirmedPreferences and the keys of preferenceDocs.",
+    );
+  }
+  const ids = entries.map((entry, i) => {
+    const ref = requireRecord(entry, `preferences[${i}]`);
+    requireKnownKeys(ref, ["id", "rule"], `preferences[${i}]`);
+    requireNonEmptyString(ref.id, `preferences[${i}].id`);
+    if (ref.rule !== undefined) requireNonEmptyString(ref.rule, `preferences[${i}].rule`);
+    return ref.id as string;
+  });
+  const textless = ids.filter((_, i) => (entries[i] as Record<string, unknown>).rule === undefined);
+  if (textless.length > 0) {
+    throw new Error(
+      `preferences carries no text for ${textless.map((id) => JSON.stringify(id)).join(", ")}: ` +
+        "every preference needs its rule text, since the lineage shows each rule as `id: text`. " +
+        "Inject the text: replace preferences with the output of `resolve-store.sh preferences`, " +
+        'which lists each rule as {"id": …, "rule": …}.',
+    );
+  }
+  requireUnique(ids, "preferences");
+  return ids;
 }
 
 /**

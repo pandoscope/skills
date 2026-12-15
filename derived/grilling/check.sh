@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Grilling session check — the completion-criterion ladder, mechanized.
 # Rung 1 runs here: the session JSON validates, both user-facing forms
-# render, every cited preference is a verbatim store line, and the
+# render, every cited preference id is in the store, and the
 # store carries no unmerged records. Everything below rung 1 prints as
 # the named residue.
 # Self-contained: needs only this folder and node (which the renderer
@@ -47,19 +47,24 @@ echo "check: session JSON valid; session.html and session.md rendered."
 if store=$("$HERE/resolve-store.sh" path 2>/dev/null); then
     prefs="$store/preferences.txt"
     if [ -f "$prefs" ]; then
-        # Citations must be store lines verbatim: the extraction tally
-        # matches by line, so a paraphrase silently scores nothing.
+        # A citation names a rule by its id, compared against the store's
+        # ids. The text riding along is not compared: a rule the store
+        # rewords after the session still resolves by its id.
+        store_ids=$("$HERE/resolve-store.sh" preferences | node -e '
+            const rules = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            for (const r of rules) console.log(r.id);
+        ')
         while IFS= read -r cited; do
             [ -n "$cited" ] || continue
-            grep -Fxq "$cited" "$prefs" \
-                || err "CITATION DOES NOT MATCH THE STORE" \
+            grep -Fxq -- "$cited" <<<"$store_ids" \
+                || err "CITED RULE ID NOT IN THE STORE" \
                     "Cited: $cited" \
-                    "A citation must be the store's line verbatim, punctuation included," \
-                    "or the extraction tally credits the rule with nothing." \
-                    "Fix: inject with 'resolve-store.sh preferences' rather than retyping."
+                    "The store's active set holds no rule with this id," \
+                    "so the extraction tally cannot credit the citation to any rule." \
+                    "Fix: inject with 'resolve-store.sh preferences' and cite the ids it gives."
         done < <(node -e '
             const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-            for (const p of s.preferences ?? []) console.log(p);
+            for (const p of s.preferences ?? []) console.log(p.id);
         ' "$session")
     else
         loud "PREFERENCES.TXT ABSENT" \

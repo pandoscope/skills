@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, writeFileSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildViewModel } from "../../../derived/grilling/render/view-model.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RENDER_TS = join(HERE, "../../../derived/grilling/render/render.ts");
@@ -118,8 +119,8 @@ test("matched preferences become footnote refs resolving to ranked lineage entri
   assert.match(md, /ships to consumers via skills update, no extra install \[1\]/, "footnote marker missing after entails");
   assert.match(
     md,
-    /\[1\] \[tools-travel-with-their-skill\]\([^)]+\) \(rank 1, weight 67%\) — matched: renderer is skill-local tooling/,
-    "footnote entry must carry rank, ROC weight, and the lineage disposition",
+    /\[1\] \[tools-travel-with-their-skill: Keeps a skill's tooling inside the skill's own folder\.\]\([^)]+\) \(rank 1, weight 67%\) — matched: renderer is skill-local tooling/,
+    "footnote entry must carry the rule's id and text, rank, ROC weight, and the lineage disposition",
   );
   assert.doesNotMatch(md, /`tools-travel-with-their-skill`/, "full rule text must no longer be inlined in the prose");
 });
@@ -150,9 +151,72 @@ test("preference doc links render in the lineage footnotes", () => {
   const md = readFileSync(join(outDir, "session.md"), "utf8");
   assert.match(
     md,
-    /\[1\] \[tools-travel-with-their-skill\]\(https:\/\/github\.com\/pandoscope\/decision-memory\/blob\/main\/proposals\/tools-travel-with-their-skill\.md\) \(rank 1, weight 67%\)/,
+    /\[1\] \[tools-travel-with-their-skill: Keeps a skill's tooling inside the skill's own folder\.\]\(https:\/\/example\.com\/proposals\/tools-travel-with-their-skill\.md\) \(rank 1, weight 67%\)/,
     "footnote must link the preference's promotion doc when a link is recorded",
   );
+});
+
+// pandoscope/skills#379: every rule in a lineage section shows its id and
+// its full text, matched or set aside, so the reader never meets a bare id.
+test("a rule set aside shows its id and full text in the text form", () => {
+  const { status, stderr, outDir } = render(join(FIXTURES, "session.json"));
+  assert.equal(status, 0, `renderer failed: ${stderr}`);
+  const md = readFileSync(join(outDir, "session.md"), "utf8");
+  assert.match(
+    md,
+    /^- prefer-boring-tech: Prefers boring, proven technology over new technology\. — set aside: names languages, not datastores$/m,
+    "a rule set aside must render as `id: text`, then its disposition",
+  );
+});
+
+// The page draws each lineage entry from the view model's label
+// (page.ts, the lineage section), so the label is what the page shows.
+test("a rule set aside shows its id and full text on the page", () => {
+  const { rules } = buildViewModel(validSession()).questions[0].lineage;
+  assert.deepEqual(
+    rules,
+    [
+      {
+        name: "prefer-boring-tech",
+        label: "prefer-boring-tech: Prefers boring, proven technology over new technology.",
+        disposition: "set aside: names languages, not datastores",
+      },
+    ],
+    "the page's lineage entry must carry the rule's id and text",
+  );
+});
+
+test("the session fixture carries the text of every preference", () => {
+  for (const pref of validSession().preferences) {
+    assert.equal(typeof pref.rule, "string", `preference ${pref.id} carries no text`);
+    assert.notEqual(pref.rule.trim(), "", `preference ${pref.id} carries an empty text`);
+  }
+});
+
+test("a preference without its text fails with one message naming it and the injection", () => {
+  const session = validSession();
+  delete session.preferences[0].rule;
+  delete session.preferences[1].rule;
+  const { status, stderr } = render(sessionFile(session));
+  assert.equal(status, 1, "a preference without its text must fail validation");
+  assert.equal(stderr.trim().split("\n").length, 1, `exactly one message, got: ${stderr}`);
+  assert.match(stderr, /tools-travel-with-their-skill/, "the message must name each preference without text");
+  assert.match(stderr, /prefer-boring-tech/, "the message must name each preference without text");
+  assert.match(stderr, /resolve-store\.sh preferences/, "the message must say how to inject the text");
+});
+
+// pandoscope/skills#368: sessions grilled before the store's rule ids
+// cite rules by their text. One message names that format and the
+// conversion, instead of one failure per citation.
+test("a session citing rules as plain text gets one message naming the format and the conversion", () => {
+  const { status, stderr } = render(join(FIXTURES, "session-plain-text.json"));
+  assert.equal(status, 1, "a plain-text citation must fail validation");
+  assert.equal(stderr.split("the session format before rule ids").length - 1, 1, `exactly one message must name the format, got: ${stderr}`);
+  assert.match(stderr, /resolve-store\.sh preferences/, "the message must say where the ids come from");
+  assert.match(stderr, /matches/, "the message must name where a citation is rewritten to its id");
+  assert.match(stderr, /rulesConsidered/, "the message must name where a citation is rewritten to its id");
+  assert.match(stderr, /disconfirmedPreferences/, "the message must name where a citation is rewritten to its id");
+  assert.match(stderr, /preferenceDocs/, "the message must name where a citation is rewritten to its id");
 });
 
 test("answer state is displayed: chosen free text with rejection reasons, and skips", () => {
@@ -271,7 +335,10 @@ test("rejects sessions violating the schema, naming the offending field", () => 
       (s) => (s.questions[1].options[0].matches = ["tools-travel-with-their-skill", "tools-travel-with-their-skill"]),
       /matches/,
     ],
-    ["duplicate preferences", (s) => s.preferences.push("prefer-boring-tech"), /preferences/],
+    ["duplicate preference ids", (s) => s.preferences.push({ id: "prefer-boring-tech" }), /preferences/],
+    ["preference without an id", (s) => (s.preferences[1] = { rule: "Prefers boring technology." }), /preferences\[1\]\.id/],
+    ["preference with an empty rule text", (s) => (s.preferences[1].rule = ""), /preferences\[1\]\.rule/],
+    ["unknown key on a preference", (s) => (s.preferences[1].text = "Prefers boring technology."), /preferences\[1\].*text/],
     [
       "unbalanced backticks in entails",
       (s) => (s.questions[0].options[0].entails = "reuse `ops tooling"),
