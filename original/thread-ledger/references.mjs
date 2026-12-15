@@ -139,7 +139,7 @@ export function referenceList(turn) {
 
   const build = () => buildTree({ reading, items, cache, read, orders, waybill, now });
   let { nodes, idOf } = build();
-  if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now)) ({ nodes, idOf } = build());
+  if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill)) ({ nodes, idOf } = build());
 
   const context = { cache, url: reading.url, sessionLink: sessionLinker(turn.root, turn.sessionUrl) };
   const line = (node) => lineOf(node, context);
