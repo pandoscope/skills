@@ -2,7 +2,9 @@
 // placed for them (skills#365). Header contract: `../ledger.mjs`.
 //
 // Built from the items the session named, the cache's titles and
-// states, and the waybill clone's orders. With a forge reader, a
+// states, and the waybill clone's orders. Every cached pull request
+// whose body closes a ticket of the tree stands under that ticket
+// (skills#384). With a forge reader, a
 // reference the cache lacks is read once and cached; without one, as in
 // the Stop hook, it stands without a title or a state.
 
@@ -24,7 +26,8 @@ const STATE = { open: "OPEN", closed: "CLOSED", merged: "MERGED" };
  * @param {string} input.now the time of a read
  * @returns {{nodes: Map<string, object>, idOf: (item: object) => string}}
  *   the nodes by id, each with `parent`, `children` and `thread`, and the
- *   id an item maps to
+ *   id an item maps to; a pull request that closes several tickets of
+ *   the tree is a child of each, and `parent` names the first
  */
 export function buildTree({ reading, items, cache, read, orders, waybill, now }) {
   const { repos, ref, repoOf } = reading;
@@ -122,6 +125,24 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
     }
   };
 
+  /**
+   * Put under a ticket every cached pull request whose body closes it.
+   *
+   * DECISION:SCOPE — a pull request that closes two tickets of the tree
+   * stands under both (skills#384): its own place stays the ticket it
+   * closes first, which decides the headings of a turn that named it,
+   * and the other ticket lists it as a child too.
+   */
+  const closingPulls = (ticket) => {
+    for (const [key, entry] of Object.entries(cache.refs)) {
+      if (entry.kind !== "pull" || key === ticket.key || !(entry.closes ?? []).includes(ticket.key)) continue;
+      const pull = refNode(key, "!", ticket.thread);
+      if (pull.type !== "pull") continue;
+      place(pull);
+      if (!ticket.children.includes(pull.id)) ticket.children.push(pull.id);
+    }
+  };
+
   for (const item of items) {
     if (item.type === "ref") refNode(item.key, item.sigil, item.thread);
     else if (item.type === "order") orderNode(item.name, item.thread);
@@ -132,6 +153,7 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
   for (let size = -1; size !== nodes.size; ) {
     size = nodes.size;
     for (const node of [...nodes.values()]) place(node);
+    for (const node of [...nodes.values()]) if (node.type === "issue") closingPulls(node);
     for (const order of orders.values()) {
       const subject = canonical(order.subject);
       if (subject && nodes.has(subject)) place(orderNode(order.name, nodes.get(subject).thread));

@@ -340,6 +340,9 @@ The output has two parts, separated by a rule
 Under a thread stands each open ticket,
 under a ticket each of its open pull requests,
 and under a pull request each order placed for it whose waybill pull request is open.
+A ticket's open pull request stands under it when its body closes the ticket, though neither the ledger nor an order names it
+([skills#384](https://github.com/pandoscope/skills/issues/384));
+one that closes two listed tickets stands under each.
 **This turn** shows the same tree, cut to what the turn's work named, whatever its state.
 An event the turn appended names the ticket and pull request it records, not what its thread owns
 ([skills#376](https://github.com/pandoscope/skills/issues/376)).
@@ -359,9 +362,17 @@ The command reads an order's `subject` and `tickets` from the branch `order/<nam
 A pull request belongs to the ticket its body closes with `CLOSES` or `FIXES`,
 and only when it closes none to the ticket it names with `ADVANCES`.
 
+Nobody merges an order, so a finished order stays open until a session closes it
+([skills#384](https://github.com/pandoscope/skills/issues/384)).
+When an order's work has merged or was folded into its parent pull request, or a review's result was read and answered, the session that placed the order closes the order's pull request in the waybill.
+A closed ticket that is listed only because of an open order is the sign of an order to close.
+
 Titles and states come from the store's cache, `cache/references.json`, which no commit carries.
 The command reads a reference with `gh api` when it first appears,
 and once per turn refreshes what the cache holds as open, with one list request per repository.
+That list reaches back to when a ticket that no list has covered yet was opened,
+and brings each open pull request whose body closes a cached ticket.
+A cache of an earlier layout is dropped once, and its references are read again.
 Without gh the command fails.
 
 The turn's work is the text up to the turn's last tool call, the tickets
