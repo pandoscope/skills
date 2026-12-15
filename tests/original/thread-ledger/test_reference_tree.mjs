@@ -4,7 +4,8 @@
 // and the same tree cut to what the turn named. Titles and states come
 // from a cache in the store that the command fills through the forge;
 // the fake gh of `reference_fixtures.mjs` answers and counts those
-// requests.
+// requests. Which pull requests and orders the second part shows, and
+// which ticket a pull request stands under: skills#376.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -12,7 +13,12 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 import { SKILL } from "./helpers.mjs";
+import { missingReferences, referenceList } from "../../../original/thread-ledger/references.mjs";
+import { readCache } from "../../../original/thread-ledger/references/cache.mjs";
 import {
+  SESSION,
+  TURN,
+  URL,
   appendRecords,
   ghCalls,
   issue,
@@ -53,14 +59,16 @@ const REPLIES = {
 
 /**
  * One thread, one open ticket, two pull requests of which one is merged,
- * and two orders on the open one, all from an earlier turn of the session.
+ * and two orders on the open one, all from an earlier turn of the session;
+ * `later` holds events the session appends after them.
  */
-function treeSession(replies = REPLIES) {
+function treeSession(replies = REPLIES, later = []) {
   const s = sessionRoot(
     [
       opened("2026-12-10T09:00:00+00:00"),
       recordsPr("2026-12-10T09:00:30+00:00", "pandoscope/skills#40"),
       recordsPr("2026-12-10T09:00:40+00:00", "pandoscope/skills#41"),
+      ...later,
     ],
     { codes: CODES, replies },
   );
@@ -225,6 +233,178 @@ describe("ReferenceTree", () => {
     const [open] = result.stdout.split("\n---\n");
     assert.equal(open, [...OPEN_PART, ""].join("\n"));
     assert.doesNotMatch(result.stdout, /sk#34/);
+  });
+});
+
+/** A progress event of thread `fix-it` that records no reference. */
+function progress(at) {
+  return { ev: "progress", thread: "fix-it", pct: 60, at, anchor: { session: SESSION, msg: 2, url: URL } };
+}
+
+/** The second part, for a turn that named sk!40 and nothing above it. */
+const PR40_ALONE = [
+  "",
+  "**This turn**",
+  "",
+  "- fix-it",
+  `  - OPEN: ${SK12} - Fix it`,
+  `    - OPEN: ${PR40} - Fix it, part one`,
+  `      - OPEN: ${PROSE_LINE}`,
+  `      - OPEN: ${SPEC_LINE}`,
+  "",
+].join("\n");
+
+const DURING_TURN = "2026-12-10T10:00:30+00:00";
+
+describe("ReferenceTree, what the turn named (skills#376)", () => {
+  it("shows the ticket as a heading with the one pull request the turn named, though the thread owns more", () => {
+    const s = treeSession(REPLIES, [progress(DURING_TURN)]);
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Reviewed sk!40.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const [, turn] = result.stdout.split("\n---\n");
+    assert.equal(turn, PR40_ALONE);
+  });
+
+  it("shows the pull request an event of the turn records alone under its ticket", () => {
+    const s = treeSession(REPLIES, [recordsPr(DURING_TURN, "pandoscope/skills#40")]);
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const [, turn] = result.stdout.split("\n---\n");
+    assert.equal(turn, PR40_ALONE);
+  });
+
+  it("says nothing was named when the turn's event records nothing and its work names nothing", () => {
+    const s = treeSession(REPLIES, [progress(DURING_TURN)]);
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, [...OPEN_PART, ...RULE, "Nothing named this turn.", ""].join("\n"));
+  });
+
+  it("shows a ticket the turn names with all its pull requests, when the turn also wrote to its thread", () => {
+    const s = treeSession(REPLIES, [progress(DURING_TURN)]);
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Checked sk#12.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const [, turn] = result.stdout.split("\n---\n");
+    assert.equal(
+      turn,
+      [
+        "",
+        "**This turn**",
+        "",
+        "- fix-it",
+        `  - OPEN: ${SK12} - Fix it`,
+        `    - OPEN: ${PR40} - Fix it, part one`,
+        `      - OPEN: ${PROSE_LINE}`,
+        `      - OPEN: ${SPEC_LINE}`,
+        `    - MERGED: ${PR41} - Fix it, part two`,
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("passes the Stop hook's comparison for a reply that carries the command's output", () => {
+    const later = [progress(DURING_TURN)];
+    const s = treeSession(REPLIES, later);
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Reviewed sk!40.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+
+    // What the hook computes: the same function, from the cache the command wrote, asking the forge nothing.
+    const hook = referenceList({
+      events: [
+        opened("2026-12-10T09:00:00+00:00"),
+        recordsPr("2026-12-10T09:00:30+00:00", "pandoscope/skills#40"),
+        recordsPr("2026-12-10T09:00:40+00:00", "pandoscope/skills#41"),
+        ...later,
+      ],
+      session: SESSION,
+      sessionUrl: URL,
+      turnStart: new Date(TURN),
+      transcriptText: fs.readFileSync(transcript, "utf8"),
+      clones: [{ name: "skills", path: path.join(s.repos, "skills") }],
+      config: CODES,
+      root: s.root,
+      waybillRoot: path.join(s.base, "waybill"),
+      cache: readCache(s.root),
+      read: null,
+    });
+    assert.ok(hook.owed, "the turn wrote to a thread, so it owes the list");
+    assert.ok(hook.text, "the hook's list is empty");
+    assert.deepEqual(missingReferences(`Reviewed it.\n\n${result.stdout}`, hook.text), []);
+  });
+});
+
+describe("ReferenceTree, orders without a waybill pull request (skills#376)", () => {
+  const NO_PROSE = { ...REPLIES, [`repos/pandoscope/waybill/pulls?state=all&head=pandoscope:order/${PROSE}`]: [] };
+
+  it("leaves an order without a waybill pull request out of the first part", () => {
+    const s = treeSession(NO_PROSE);
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const [open] = result.stdout.split("\n---\n");
+    assert.equal(open, [...OPEN_PART.filter((line) => !line.includes(PROSE)), ""].join("\n"));
+  });
+
+  it("shows an order the turn named that has no waybill pull request as having none", () => {
+    const s = treeSession(NO_PROSE);
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", `Placed ${PROSE}.`, "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const [, turn] = result.stdout.split("\n---\n");
+    assert.equal(
+      turn,
+      [
+        "",
+        "**This turn**",
+        "",
+        "- fix-it",
+        `  - OPEN: ${SK12} - Fix it`,
+        `    - OPEN: ${PR40} - Fix it, part one`,
+        `      - ${PROSE} - no pull request`,
+        "",
+      ].join("\n"),
+    );
+  });
+});
+
+describe("ReferenceTree, the ticket a pull request stands under (skills#376)", () => {
+  const SK342 = "[sk#342](https://github.com/pandoscope/skills/issues/342)";
+  const SK365 = "[sk#365](https://github.com/pandoscope/skills/issues/365)";
+  const PR50 = "[sk!50](https://github.com/pandoscope/skills/pull/50)";
+
+  /** The second part for a turn that names sk!50, whose body is `body`. */
+  function turnFor(body) {
+    const s = sessionRoot([opened("2026-12-10T09:00:00+00:00"), progress(DURING_TURN)], {
+      replies: {
+        "repos/pandoscope/skills/issues/12": issue(12, "Fix it"),
+        "repos/pandoscope/skills/issues/342": issue(342, "The command"),
+        "repos/pandoscope/skills/issues/365": issue(365, "The tree"),
+        "repos/pandoscope/skills/issues/50": pull(50, "Group the list", { body }),
+      },
+    });
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Opened sk!50.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.split("\n---\n")[1];
+  }
+
+  it("places it under the ticket its body closes, though a ticket it advances comes first", () => {
+    assert.equal(
+      turnFor("ADVANCES #342\nCLOSES #365"),
+      ["", "**This turn**", "", "- fix-it", `  - OPEN: ${SK365} - The tree`, `    - OPEN: ${PR50} - Group the list`, ""].join("\n"),
+    );
+  });
+
+  it("places it under the ticket it advances when it closes none", () => {
+    assert.equal(
+      turnFor("ADVANCES #342"),
+      ["", "**This turn**", "", "- fix-it", `  - OPEN: ${SK342} - The command`, `    - OPEN: ${PR50} - Group the list`, ""].join("\n"),
+    );
   });
 });
 
