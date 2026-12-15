@@ -30,6 +30,7 @@ import {
 const SK12 = "[sk#12](https://github.com/pandoscope/skills/issues/12)";
 const SK34 = "[sk#34](https://github.com/pandoscope/skills/issues/34)";
 const PR60 = "[sk!60](https://github.com/pandoscope/skills/pull/60)";
+const PR61 = "[sk!61](https://github.com/pandoscope/skills/pull/61)";
 const LIST = "repos/pandoscope/skills/issues?";
 
 /**
@@ -118,7 +119,7 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
     assert.ok(since && new Date(since) <= new Date(CREATED), `the list starts at ${since}, after the ticket was opened at ${CREATED}`);
   });
 
-  it("leaves out a pull request that only advances the ticket, and one that closes it but is no longer open", () => {
+  it("shows a pull request that only advances the ticket in the short form (skills#387), and leaves out one that closes it but is no longer open", () => {
     const { runs } = laterTurns([
       [
         pull(61, "Advances it", { body: "ADVANCES #12" }),
@@ -126,8 +127,11 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
         pull(63, "Dropped fix", { state: "closed", body: "FIXES #12" }),
       ],
     ]);
-    assert.equal(openPart(runs[0].result), ["**Open in the session**", "", "- fix-it", `  - OPEN: ${SK12} - Fix it`, ""].join("\n"));
-    assert.doesNotMatch(runs[0].result.stdout, /sk!6[123]/);
+    assert.equal(
+      openPart(runs[0].result),
+      ["**Open in the session**", "", "- fix-it", `  - OPEN: ${SK12} - Fix it`, `    - ${PR61} (advances)`, ""].join("\n"),
+    );
+    assert.doesNotMatch(runs[0].result.stdout, /sk!6[23]/);
   });
 });
 

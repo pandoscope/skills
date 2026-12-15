@@ -104,10 +104,11 @@ export function fakeGh(bin, replies) {
  *
  * Each order is committed on its own branch `order/<name>` and left as
  * the remote-tracking ref a fetch leaves, with its result file when the
- * order names a session.
+ * order names a session. An order without a role and a pass is a
+ * spec-fidelity review.
  *
  * @param {{base: string}} s the session root
- * @param {{name: string, subject: string, tickets: string[], session?: string}[]} orders
+ * @param {{name: string, subject: string, tickets: string[], role?: string, pass?: string, session?: string}[]} orders
  */
 export function waybillOrders(s, orders) {
   const waybill = path.join(s.base, "waybill");
@@ -119,8 +120,8 @@ export function waybillOrders(s, orders) {
     fs.mkdirSync(path.join(waybill, "orders"), { recursive: true });
     const yml = [
       `id: ${order.name}`,
-      "role: reviewer",
-      "pass: spec-fidelity",
+      `role: ${order.role ?? "reviewer"}`,
+      `pass: ${order.pass ?? "spec-fidelity"}`,
       "model_tier: opus",
       `subject: ${order.subject}`,
       "tickets:",

@@ -409,10 +409,10 @@ describe("ReferenceTree, the ticket a pull request stands under (skills#376)", (
     );
   });
 
-  it("places it under the ticket it advances when it closes none", () => {
+  it("places it under the ticket it advances, in the short form, when it closes none (skills#387)", () => {
     assert.equal(
       turnFor("ADVANCES #342"),
-      ["", "**This turn**", "", "- fix-it", `  - OPEN: ${SK342} - The command`, `    - OPEN: ${PR50} - Group the list`, ""].join("\n"),
+      ["", "**This turn**", "", "- fix-it", `  - OPEN: ${SK342} - The command`, `    - ${PR50} (advances)`, ""].join("\n"),
     );
   });
 });
