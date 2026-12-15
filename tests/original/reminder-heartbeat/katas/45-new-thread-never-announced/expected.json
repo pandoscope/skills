@@ -8,7 +8,14 @@
   "reason": [
     "The turn is not complete until the reply ends with the turn's reference list. Post one short closing message: what the principal must read or answer, and nothing that is only information, then this list, verbatim:",
     "",
-    "**References this turn**",
+    "**Open in the session**",
+    "",
+    "- hygiene-rollout",
+    "  - [o/r#99](https://github.com/o/r/issues/99)",
+    "",
+    "---",
+    "",
+    "**This turn**",
     "",
     "- new thread: hygiene-rollout",
     "  - [o/r#99](https://github.com/o/r/issues/99)"

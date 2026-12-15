@@ -155,7 +155,7 @@ const PR_WRITE = /(create_pull_request|update_pull_request)$/;
 
 // The forge's canonical keywords, as the ticket-reference gate spells
 // them: ALL CAPS, then `#n` or `owner/repo#n`.
-const PR_BODY_REF = /\b(?:CLOSES|FIXES|ADVANCES)\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)/g;
+export const PR_BODY_REF = /\b(?:CLOSES|FIXES|ADVANCES)\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)/g;
 
 
 /**

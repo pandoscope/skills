@@ -24,7 +24,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { LedgerError, fold } from "./core.mjs";
+import { LedgerError, fold, forgeOf } from "./core.mjs";
 import { turnBoundary } from "./compliance.mjs";
 import { localFile } from "./paths.mjs";
 import { renderBody, renderMarkdown } from "./views.mjs";
@@ -41,9 +41,10 @@ import { countUserMessages, findTranscript, resolveSession, storeUrl } from "./s
 import { append, pullForRender, push } from "./store/writes.mjs";
 import { mergedReport, reconcile } from "./store/reconcile.mjs";
 import { guardRange } from "./store/guard.mjs";
-import { readShortcodeMap } from "./store/shortcodes.mjs";
+import { readShortcodeMap, waybillOf } from "./store/shortcodes.mjs";
 import { renderPage } from "./store/pages.mjs";
 import { referenceList } from "./references.mjs";
+import { ghReader, readCache, writeCache } from "./references/cache.mjs";
 import { USAGE, declareText, eventFrom, parseArgs } from "./store/cli.mjs";
 
 // The surface the heartbeat and the tests import from the entry point,
@@ -197,15 +198,20 @@ export function main(argv) {
 }
 
 /**
- * The turn's reference list, as `ledger references` prints it (skills#342).
+ * The reference list, as `ledger references` prints it (skills#342, skills#365).
+ *
+ * Reads titles and states through `gh api` and keeps them in the store's
+ * cache: a reference the cache lacks is read once, and what it holds as
+ * open is refreshed once per turn.
  *
  * @param {string} root the store
  * @param {string|null} transcript the conversation's transcript file
  * @param {object} opts the parsed options: `repos`, `session`, `session-url`
- * @returns {string} the list and a newline, or nothing for a turn that
- *   touched no thread and named no reference
+ * @returns {string} the list and a newline, or nothing for a session
+ *   with no thread and no reference
  * @throws {LedgerError} without a clone directory, the waybill's
- *   shortcode map, a transcript, or a user turn in it
+ *   shortcode map, a transcript, a user turn in it, or gh where the
+ *   forge must be read
  */
 function references(root, transcript, opts) {
   const repos = opts.repos ?? process.env.HEARTBEAT_REPO_ROOT;
@@ -220,7 +226,7 @@ function references(root, transcript, opts) {
     throw new LedgerError(`references reads the turn from the transcript, and there is none at ${transcript}`);
   }
   const text = fs.readFileSync(transcript, "utf8");
-  const [session] = resolveSession(
+  const [session, sessionUrl] = resolveSession(
     root,
     opts["session-url"] || process.env.LEDGER_SESSION_URL || null,
     opts.session,
@@ -231,14 +237,22 @@ function references(root, transcript, opts) {
   // Stop recorded it.
   const since = turnBoundary(localFile("reminder-compliance.jsonl"), session, text);
   if (!since) throw new LedgerError(`the transcript ${transcript} holds no user turn, so there is no turn to list`);
-  const list = referenceList({
+  const cache = readCache(root);
+  const { text: list, note } = referenceList({
     events: readAll(root),
     session,
+    sessionUrl,
     turnStart: new Date(since),
     transcriptText: text,
     clones: clonesUnder(repos),
     config: map.config,
+    root,
+    waybillRoot: waybillOf(root),
+    cache,
+    read: ghReader(forgeOf(map.config).base),
   });
+  writeCache(root, cache);
+  if (note) process.stderr.write(`ledger: ${note}\n`);
   return list ? `${list}\n` : "";
 }
 
