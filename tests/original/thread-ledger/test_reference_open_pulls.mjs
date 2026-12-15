@@ -28,22 +28,24 @@ import {
 } from "./reference_fixtures.mjs";
 
 const SK12 = "[sk#12](https://github.com/pandoscope/skills/issues/12)";
+const SK34 = "[sk#34](https://github.com/pandoscope/skills/issues/34)";
 const PR60 = "[sk!60](https://github.com/pandoscope/skills/pull/60)";
 const LIST = "repos/pandoscope/skills/issues?";
 
 /**
  * A session whose one thread holds ticket sk#12 and names no pull
- * request. The first turn caches the ticket; each list in `lists` is
+ * request. The first turn caches the ticket, and what `firstWork`
+ * names; each list in `lists` is
  * what the forge's issue list answers in one later turn.
  *
  * @returns {{s: object, runs: {result: object, calls: string[][]}[]}}
  *   the session root, and each later turn's output and forge requests
  */
-function laterTurns(lists, replies = {}) {
+function laterTurns(lists, { replies = {}, firstWork = "Looked around." } = {}) {
   const s = sessionRoot([opened("2026-12-10T09:00:00+00:00")], {
     replies: { "repos/pandoscope/skills/issues/12": issue(12, "Fix it"), ...replies },
   });
-  const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
+  const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", firstWork, "t1"));
   const first = references(s, transcript);
   assert.equal(first.status, 0, first.stderr);
 
@@ -77,6 +79,28 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
     assert.equal(
       openPart(runs[0].result),
       ["**Open in the session**", "", "- fix-it", `  - OPEN: ${SK12} - Fix it`, `    - OPEN: ${PR60} - Unnamed fix`, ""].join("\n"),
+    );
+  });
+
+  it("shows a pull request that closes two listed tickets under each of them", () => {
+    const { runs } = laterTurns([[pull(60, "Unnamed fix", { body: "CLOSES #12\nCLOSES #34" })]], {
+      replies: { "repos/pandoscope/skills/issues/34": issue(34, "Blocker") },
+      firstWork: "Picked up sk#34.",
+    });
+    assert.equal(
+      openPart(runs[0].result),
+      [
+        "**Open in the session**",
+        "",
+        "- fix-it",
+        `  - OPEN: ${SK12} - Fix it`,
+        `    - OPEN: ${PR60} - Unnamed fix`,
+        // The first turn named sk#34 without writing to a thread.
+        "- not tied to a thread",
+        `  - OPEN: ${SK34} - Blocker`,
+        `    - OPEN: ${PR60} - Unnamed fix`,
+        "",
+      ].join("\n"),
     );
   });
 
