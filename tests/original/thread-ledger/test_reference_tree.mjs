@@ -306,6 +306,15 @@ describe("ReferenceTree, what the turn named (skills#376)", () => {
     );
   });
 
+  it("keeps a thread the turn opened without a ticket in the second part", () => {
+    const s = sessionRoot([{ ...opened(DURING_TURN), ticket: undefined }]);
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const [, turn] = result.stdout.split("\n---\n");
+    assert.equal(turn, ["", "**This turn**", "", "- new thread: fix-it", ""].join("\n"));
+  });
+
   it("passes the Stop hook's comparison for a reply that carries the command's output", () => {
     const later = [progress(DURING_TURN)];
     const s = treeSession(REPLIES, later);

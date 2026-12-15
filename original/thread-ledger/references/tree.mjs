@@ -173,9 +173,10 @@ export function treeKeys(nodes) {
  * @param {(sigil: string, repo: string, n: number) => string} context.url the link builder
  * @param {(id: string) => string} context.sessionLink the link to a session
  * @returns {string} `STATE: [label](url) - title` for a ticket or pull
- *   request, `STATE: [name](url) -> [session](link)` for an order, and the
- *   item's own line for a commit, a comment or a bare number; without a
- *   cached state, the line has no state
+ *   request, `STATE: [name](url) -> [session](link)` for an order,
+ *   `name - no pull request` for an order without a waybill pull request,
+ *   and the item's own line for a commit, a comment or a bare number;
+ *   without a cached state, the line has no state
  */
 export function lineOf(node, { cache, url, sessionLink }) {
   if (node.type === "leaf") return node.line;
@@ -183,7 +184,9 @@ export function lineOf(node, { cache, url, sessionLink }) {
   if (node.type === "order") {
     const entry = node.pr ? cache.refs[node.pr] : null;
     const repo = node.pr?.replace(/#\d+$/, "");
-    const named = node.pr ? `[${node.name}](${url("!", repo, Number(node.pr.replace(/^.*#/, "")))})` : node.name;
+    const named = node.pr
+      ? `[${node.name}](${url("!", repo, Number(node.pr.replace(/^.*#/, "")))})`
+      : `${node.name} - no pull request`;
     const session = node.session ? ` -> [${node.session}](${sessionLink(node.session)})` : "";
     return `${stated(entry, named)}${session}`;
   }
@@ -192,11 +195,17 @@ export function lineOf(node, { cache, url, sessionLink }) {
   return `${stated(entry, `[${node.label}](${node.url})`)}${title}`;
 }
 
-/** Whether a node counts as open: its state is open or unknown. */
+/**
+ * Whether a node counts as open: its state is open or unknown.
+ *
+ * An order is open only through its waybill pull request (skills#376):
+ * without one, it is not.
+ */
 export function isOpen(node, cache) {
   if (node.type === "leaf") return false;
   const key = node.type === "order" ? node.pr : node.key;
-  const state = key ? cache.refs[key]?.state : undefined;
+  if (!key) return false;
+  const state = cache.refs[key]?.state;
   return state === undefined || state === "open";
 }
 

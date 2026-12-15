@@ -188,6 +188,28 @@ export function activeIn(reading, { from, to }) {
   return [...new Set(slugs)];
 }
 
+/**
+ * The references the events this session appended inside the window
+ * record themselves: each event's `ticket` and `pr`, under its thread.
+ *
+ * DECISION:SCOPE — an event names what it records, not its thread's
+ * history (skills#376): a progress event that records nothing names
+ * nothing, though its thread owns a ticket and pull requests.
+ *
+ * @param {object} reading what `sessionOf` returned
+ * @param {{from: Date, to: Date|null}} window the window
+ * @returns {object[]} `ref` items in the order recorded, each with `thread`
+ */
+export function recordedIn(reading, { from, to }) {
+  const end = to ? to.getTime() : Infinity;
+  return turnEvents(reading.events, reading.session, from)
+    .filter((event) => event.thread && new Date(event.at).getTime() < end)
+    .flatMap((event) => {
+      const items = [reading.parse(event.ticket), reading.parse(event.pr)].filter(Boolean);
+      return items.map((item) => ({ ...item, thread: event.thread }));
+    });
+}
+
 /** Threads this session opened inside the window. */
 export function openedIn(reading, { from, to }) {
   const end = to ? to.getTime() : Infinity;
