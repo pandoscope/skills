@@ -25,6 +25,7 @@ import {
   references,
   sessionRoot,
   transcriptOf,
+  turnPart,
   waybillOrders,
   work,
 } from "./reference_fixtures.mjs";
@@ -90,7 +91,7 @@ function oneTurn(s, body) {
 
 /** The second part of the command's output, as lines. */
 function turnLines(result) {
-  return result.stdout.split("\n---\n")[1].split("\n");
+  return turnPart(result.stdout).split("\n");
 }
 
 const REVIEWS = [

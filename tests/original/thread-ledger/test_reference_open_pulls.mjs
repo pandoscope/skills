@@ -18,6 +18,7 @@ import {
   appendRecords,
   ghCalls,
   issue,
+  openTree,
   opened,
   pull,
   references,
@@ -69,9 +70,9 @@ function laterTurns(lists, { replies = {}, firstWork = "Looked around." } = {}) 
   return { s, runs };
 }
 
-/** The first part of the command's output. */
+/** The open tree the run wrote to its file. */
 function openPart(result) {
-  return result.stdout.split("\n---\n")[0];
+  return openTree(result);
 }
 
 describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () => {
@@ -79,7 +80,7 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
     const { runs } = laterTurns([[pull(60, "Unnamed fix", { body: "CLOSES #12" })]]);
     assert.equal(
       openPart(runs[0].result),
-      ["**Open in the session**", "", "- fix-it", `  - OPEN: ${SK12} - Fix it`, `    - OPEN: ${PR60} - Unnamed fix`, ""].join("\n"),
+      ["- fix-it", `  - OPEN: ${SK12} - Fix it`, `    - OPEN: ${PR60} - Unnamed fix`, ""].join("\n"),
     );
   });
 
@@ -91,8 +92,6 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
     assert.equal(
       openPart(runs[0].result),
       [
-        "**Open in the session**",
-        "",
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
         `    - OPEN: ${PR60} - Unnamed fix`,
@@ -129,9 +128,9 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
     ]);
     assert.equal(
       openPart(runs[0].result),
-      ["**Open in the session**", "", "- fix-it", `  - OPEN: ${SK12} - Fix it`, `    - ${PR61} (advances)`, ""].join("\n"),
+      ["- fix-it", `  - OPEN: ${SK12} - Fix it`, `    - ${PR61} (advances)`, ""].join("\n"),
     );
-    assert.doesNotMatch(runs[0].result.stdout, /sk!6[23]/);
+    assert.doesNotMatch(openTree(runs[0].result), /sk!6[23]/);
   });
 });
 

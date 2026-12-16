@@ -13,7 +13,7 @@ import { describe, it } from "node:test";
 import { SKILL } from "./helpers.mjs";
 import { referenceList } from "../../../original/thread-ledger/references.mjs";
 import { readCache } from "../../../original/thread-ledger/references/cache.mjs";
-import { ghCalls, issue, opened, references, sessionRoot, SESSION, TURN, transcriptOf, URL, work } from "./reference_fixtures.mjs";
+import { ghCalls, issue, openTree, opened, references, sessionRoot, SESSION, TURN, transcriptOf, turnPart, URL, work } from "./reference_fixtures.mjs";
 
 const SK12 = "[sk#12](https://github.com/pandoscope/skills/issues/12)";
 
@@ -34,9 +34,10 @@ describe("References, a reference the forge does not know (skills#391)", () => {
     const { s, transcript } = missSession();
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const turn = result.stdout.split("\n---\n")[1];
+    const turn = turnPart(result.stdout);
     assert.ok(turn.includes(`  - OPEN: ${SK12} - Fix it`), turn);
     assert.doesNotMatch(result.stdout, /999/);
+    assert.doesNotMatch(openTree(result), /999/);
     assert.match(result.stderr, /pandoscope\/skills#999/);
   });
 
@@ -45,6 +46,7 @@ describe("References, a reference the forge does not know (skills#391)", () => {
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
     assert.doesNotMatch(result.stdout, /999/);
+    assert.doesNotMatch(openTree(result), /999/);
   });
 
   it("asks the forge nothing for the missed reference on the next run", () => {
@@ -53,6 +55,7 @@ describe("References, a reference the forge does not know (skills#391)", () => {
     const second = references(s, transcript);
     assert.equal(second.status, 0, second.stderr);
     assert.doesNotMatch(second.stdout, /999/);
+    assert.doesNotMatch(openTree(second), /999/);
     const asked = ghCalls(s).filter((args) => args[args.length - 1] === "repos/pandoscope/skills/issues/999");
     assert.equal(asked.length, 1);
   });
@@ -73,8 +76,9 @@ describe("References, a reference the forge does not know (skills#391)", () => {
       cache: readCache(s.root),
       read: null,
     });
-    assert.ok(hook.text.includes(SK12), hook.text);
-    assert.doesNotMatch(hook.text, /999/);
+    const list = `${hook.open}\n${hook.turn}`;
+    assert.ok(hook.turn.includes(SK12), list);
+    assert.doesNotMatch(list, /999/);
   });
 
   it("still fails, with the forge's reason, when the forge answers no request at all", () => {

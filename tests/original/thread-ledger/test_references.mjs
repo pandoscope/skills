@@ -4,7 +4,8 @@
 // the Stop hook compares the reply's ending against the same function.
 // These tests spawn the CLI as a session would. The layout of the list,
 // a part for what is open in the session and a part for the turn, is
-// skills#365, and `test_reference_tree.mjs` covers it.
+// skills#365, and `test_reference_tree.mjs` covers it. The open part goes
+// to a file (skills#394), and `test_reference_open_file.mjs` covers that.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -16,6 +17,8 @@ import {
   TURN,
   complianceLog,
   issue,
+  openFile,
+  openTree,
   opened,
   pull,
   recordsPr,
@@ -25,6 +28,7 @@ import {
   toolResult,
   toolUse,
   transcriptOf,
+  turnPart,
   userTurn,
 } from "./reference_fixtures.mjs";
 
@@ -38,16 +42,14 @@ const REPLIES = {
   "repos/pandoscope/skills/issues/40": pull(40, "Fix it, part one"),
 };
 
+/** The open tree after a turn that named sk#12 and #34. */
+const OPEN_TREE = ["- fix-it", `  - OPEN: ${SK12} - Fix it`, `  - OPEN: ${SK34} - Blocker`, ""].join("\n");
+
 /** The output for a turn that named sk#12, #34 and the clone's commit. */
-function threeNamed(hash) {
+function threeNamed(s) {
+  const hash = s.hash;
   return [
-    "**Open in the session**",
-    "",
-    "- fix-it",
-    `  - OPEN: ${SK12} - Fix it`,
-    `  - OPEN: ${SK34} - Blocker`,
-    "",
-    "---",
+    `Open in the session: 2 tickets in \`${openFile(s)}\``,
     "",
     "**This turn**",
     "",
@@ -70,7 +72,8 @@ describe("ReferenceList", () => {
     ]);
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, threeNamed(s.hash));
+    assert.equal(result.stdout, threeNamed(s));
+    assert.equal(openTree(result), OPEN_TREE);
   });
 
   it("prints nothing for a session with no thread and no reference", () => {
@@ -113,7 +116,7 @@ describe("ReferenceList", () => {
     ]);
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [, turn] = result.stdout.split("\n---\n");
+    const turn = turnPart(result.stdout);
     const lines = turn.split("\n");
     assert.ok(lines.includes("  - OPEN: [sk!40](https://github.com/pandoscope/skills/pull/40) - Fix it, part one"), turn);
     assert.ok(lines.includes(`  - [sk#12 comment](${comment})`), turn);
@@ -134,7 +137,8 @@ describe("ReferenceList", () => {
     complianceLog(s.base, [{ msg: 1, turnKey: TURN, outcome: "blocked" }]);
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, threeNamed(s.hash));
+    assert.equal(result.stdout, threeNamed(s));
+    assert.equal(openTree(result), OPEN_TREE);
   });
 
   it("lists the turn from the last user turn when the hook has not blocked it", () => {
@@ -152,8 +156,7 @@ describe("ReferenceList", () => {
     complianceLog(s.base, [{ msg: 1, turnKey: TURN, outcome: "sealed" }]);
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [, turn] = result.stdout.split("\n---\n");
-    assert.equal(turn, ["", "**This turn**", "", "Nothing named this turn.", ""].join("\n"));
+    assert.equal(turnPart(result.stdout), ["**This turn**", "", "Nothing named this turn.", ""].join("\n"));
   });
 
   it("holds the turn to the threads its own session wrote to (skills#353)", () => {
@@ -182,8 +185,7 @@ describe("ReferenceList", () => {
     ]);
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [, turn] = result.stdout.split("\n---\n");
-    assert.equal(turn, ["", "**This turn**", "", "- new thread: fix-it", `  - OPEN: ${SK12} - Fix it`, ""].join("\n"));
+    assert.equal(turnPart(result.stdout), ["**This turn**", "", "- new thread: fix-it", `  - OPEN: ${SK12} - Fix it`, ""].join("\n"));
     assert.doesNotMatch(result.stdout, /theirs|sk#30/);
   });
 

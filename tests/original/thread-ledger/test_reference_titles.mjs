@@ -12,7 +12,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 import { SKILL } from "./helpers.mjs";
-import { issue, opened, pull, recordsPr, references, sessionRoot, transcriptOf, work } from "./reference_fixtures.mjs";
+import { issue, openTree, opened, pull, recordsPr, references, sessionRoot, transcriptOf, work } from "./reference_fixtures.mjs";
 
 const SK12 = "[sk#12](https://github.com/pandoscope/skills/issues/12)";
 const SK34 = "[sk#34](https://github.com/pandoscope/skills/issues/34)";
@@ -43,7 +43,7 @@ function openPart(ticketTitle, pullTitle) {
   const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Picked up sk#34.", "t1"));
   const result = references(s, transcript);
   assert.equal(result.status, 0, result.stderr);
-  return result.stdout.split("\n---\n")[0];
+  return openTree(result);
 }
 
 describe("ReferenceTree, a title over its line's budget (skills#391)", () => {
@@ -51,8 +51,6 @@ describe("ReferenceTree, a title over its line's budget (skills#391)", () => {
     assert.equal(
       openPart(LONG, LONG),
       [
-        "**Open in the session**",
-        "",
         "- fix-it",
         `  - OPEN: ${SK12} - thread-ledger: the reference tree lists every open pull…`,
         `    - OPEN: ${PR40} - thread-ledger: the reference tree lists every open…`,
