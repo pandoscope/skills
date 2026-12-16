@@ -150,15 +150,23 @@ export function lastAssistantText(text) {
  * to. Run as a tool call, `ledger references` is that last call, and
  * sees the same text the Stop hook sees.
  *
+ * A reply the Stop hook blocked has printed the list already, and the
+ * next tool call makes it part of the work. So the text from a line
+ * that is one of `headings` to the end of its assistant message is left
+ * out (skills#391): it is the command's own output. A message the
+ * transcript splits over several records ends where its `id` changes.
+ *
  * @param {string} text the transcript JSONL
  * @param {string|Date|null} since the turn's start; null reads from the top
+ * @param {string[]} [headings] the lines that open text to leave out
  * @returns {string[]} the text blocks, in transcript order; empty when
  *   the turn made no tool call
  */
-export function turnWork(text, since) {
+export function turnWork(text, since, headings = []) {
   const boundary = since ? new Date(since).getTime() : null;
   const blocks = [];
   let worked = 0;
+  let cutMessage = null;
   for (const line of String(text).split("\n")) {
     if (!line.trim()) continue;
     let record;
@@ -171,12 +179,30 @@ export function turnWork(text, since) {
     if (boundary && record.timestamp && new Date(record.timestamp).getTime() < boundary) continue;
     const content = record.message?.content;
     if (!Array.isArray(content)) continue;
+    const id = record.message.id ?? null;
+    let cut = id !== null && id === cutMessage;
+    if (!cut) cutMessage = null;
     for (const block of content) {
-      if (block?.type === "text" && block.text?.trim()) blocks.push(block.text);
+      if (block?.type === "text" && !cut && block.text?.trim()) {
+        const kept = beforeHeading(block.text, headings);
+        if (kept.trim()) blocks.push(kept);
+        if (kept !== block.text) {
+          cut = true;
+          cutMessage = id;
+        }
+      }
       if (block?.type === "tool_use") worked = blocks.length;
     }
   }
   return blocks.slice(0, worked);
+}
+
+
+/** `text` up to its first line that is one of `headings`, or all of it. */
+function beforeHeading(text, headings) {
+  const lines = text.split("\n");
+  const at = lines.findIndex((line) => headings.includes(line.trim()));
+  return at < 0 ? text : lines.slice(0, at).join("\n");
 }
 
 

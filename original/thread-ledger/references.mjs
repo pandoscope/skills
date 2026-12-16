@@ -12,17 +12,14 @@ import path from "node:path";
 
 import { LedgerError, TERMINAL, currentStates } from "./core.mjs";
 import { refreshOpen } from "./references/cache.mjs";
+import { HEADING, TURN_HEADING } from "./references/headings.mjs";
 import { activeIn, namedIn, openedIn, recordedIn, sessionOf, turnWindows } from "./references/named.mjs";
 import { readOrders } from "./references/orders.mjs";
 import { buildTree, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
 
 export { commitOf } from "./references/named.mjs";
+export { HEADING, TURN_HEADING } from "./references/headings.mjs";
 
-/** The first part's heading, so a reader and the hook can find the list in a reply. */
-export const HEADING = "**Open in the session**";
-
-/** The second part's heading. */
-export const TURN_HEADING = "**This turn**";
 
 /** The group for references no thread claims. */
 const UNTIED = "not tied to a thread";
@@ -114,14 +111,18 @@ function rootThreads(nodes, shown) {
  * @param {{refs: object, orders: object}} turn.cache titles and states, updated in place when `read` is given
  * @param {((apiPath: string) => any) | null} turn.read the forge reader, or null to ask the forge nothing
  * @param {string} [turn.now] the time of a read
- * @returns {{text: string, owed: boolean, note: string|null}} the list in
- *   markdown without a trailing newline, empty for a session with nothing
- *   to list; whether the turn owes it, because it wrote to a thread or
- *   named a reference; and why no order was read, when none could be
+ * DECISION:SCOPE — a reference the forge cannot find stands nowhere,
+ * and the list goes on without it (skills#391).
+ *
+ * @returns {{text: string, owed: boolean, note: string|null, missed: string[]}}
+ *   the list in markdown without a trailing newline, empty for a session
+ *   with nothing to list; whether the turn owes it, because it wrote to a
+ *   thread or named a reference; why no order was read, when none could
+ *   be; and the references the forge answered this run it cannot find
  */
 export function referenceList(turn) {
   const { events, session, turnStart, transcriptText, clones, config, cache, read } = turn;
-  if (!turnStart) return { text: "", owed: false, note: null };
+  if (!turnStart) return { text: "", owed: false, note: null, missed: [] };
   const now = turn.now ?? new Date().toISOString();
   const reading = sessionOf({ events, session, config });
   const { orders, note } = readOrders(turn.waybillRoot);
@@ -137,12 +138,17 @@ export function referenceList(turn) {
   const owned = reading.threads.flatMap((slug) => reading.owned.get(slug).map((item) => ({ ...item, thread: slug })));
   const items = [...owned, ...perWindow.flat()];
 
-  const build = () => buildTree({ reading, items, cache, read, orders, waybill, now });
+  const missed = [];
+  const build = () => {
+    const tree = buildTree({ reading, items, cache, read, orders, waybill, now });
+    missed.push(...tree.missed);
+    return tree;
+  };
   let { nodes, idOf } = build();
   if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill)) ({ nodes, idOf } = build());
 
   const context = { cache, url: reading.url, sessionLink: sessionLinker(turn.root, turn.sessionUrl) };
-  const line = (node) => lineOf(node, context);
+  const line = (node, level) => lineOf(node, context, level);
 
   const states = currentStates(events);
   const open = openNodes(nodes, cache);
@@ -160,12 +166,12 @@ export function referenceList(turn) {
   if (focusThreads.has(null)) turnGroups.push({ slug: null, label: UNTIED });
 
   const owed = active.length > 0 || turnItems.length > 0;
-  if (!openGroups.length && !turnGroups.length) return { text: "", owed, note };
+  if (!openGroups.length && !turnGroups.length) return { text: "", owed, note, missed };
   const lines = [HEADING, ""];
   lines.push(...(openGroups.length ? renderTree(nodes, open, openGroups, line) : ["Nothing open in the session."]));
   lines.push("", "---", "", TURN_HEADING, "");
   lines.push(...(turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."]));
-  return { text: lines.join("\n"), owed, note };
+  return { text: lines.join("\n"), owed, note, missed };
 }
 
 /**

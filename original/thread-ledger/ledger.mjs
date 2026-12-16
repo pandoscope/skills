@@ -238,7 +238,7 @@ function references(root, transcript, opts) {
   const since = turnBoundary(localFile("reminder-compliance.jsonl"), session, text);
   if (!since) throw new LedgerError(`the transcript ${transcript} holds no user turn, so there is no turn to list`);
   const cache = readCache(root);
-  const { text: list, note } = referenceList({
+  const { text: list, note, missed } = referenceList({
     events: readAll(root),
     session,
     sessionUrl,
@@ -253,6 +253,9 @@ function references(root, transcript, opts) {
   });
   writeCache(root, cache);
   if (note) process.stderr.write(`ledger: ${note}\n`);
+  for (const key of missed) {
+    process.stderr.write(`ledger: the forge cannot find ${key}, so the list leaves it out and no later run asks for it\n`);
+  }
   return list ? `${list}\n` : "";
 }
 

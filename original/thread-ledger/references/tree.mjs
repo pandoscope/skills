@@ -7,12 +7,23 @@
 // (skills#384), and in a short form under each ticket of the tree it
 // only advances (skills#387). With a forge reader, a
 // reference the cache lacks is read once and cached; without one, as in
-// the Stop hook, it stands without a title or a state.
+// the Stop hook, it stands without a title or a state. A reference the
+// forge cannot find is left out, and the cache remembers the miss
+// (skills#391).
 
 import { LedgerError } from "../core.mjs";
-import { issueEntry, pullEntry } from "./cache.mjs";
+import { ForgeNotFound, issueEntry, pullEntry } from "./cache.mjs";
 
 const STATE = { open: "OPEN", closed: "CLOSED", merged: "MERGED" };
+
+/** The visible characters of a line at the ticket's level (skills#391). */
+const BUDGET = 72;
+
+/** How many fewer each level below the ticket's has. */
+const STEP = 4;
+
+/** The work branch of a build order `implement_build_<tier>_<code><n>_<k>`: `claude/<code><n>-implement-<k>`. */
+const BUILD_NAME = /^implement_build_[^_]+_([a-z]*\d+)_(\d+)$/;
 
 /**
  * Where an order stands among the orders of one parent (skills#387).
@@ -37,9 +48,10 @@ function orderRank(order) {
  * @param {Map<string, object>} input.orders the waybill clone's orders by name
  * @param {string|null} input.waybill the waybill's repository, `owner/repo`, when the shortcode map names it
  * @param {string} input.now the time of a read
- * @returns {{nodes: Map<string, object>, idOf: (item: object) => string}}
- *   the nodes by id, each with `parent`, `children` and `thread`, and the
- *   id an item maps to; a pull request that closes several tickets of
+ * @returns {{nodes: Map<string, object>, idOf: (item: object) => string, missed: string[]}}
+ *   the nodes by id, each with `parent`, `children` and `thread`, the
+ *   id an item maps to, and the references the forge answered it cannot
+ *   find in this build, which stand nowhere; a pull request that closes several tickets of
  *   the tree is a child of each, and `parent` names the first; under a
  *   ticket of the tree that it only advances, it has a node of type
  *   `advance` of its own; a pull request that closes no ticket carries
@@ -49,8 +61,19 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
   const { repos, ref, repoOf } = reading;
   const inMap = new Set(Object.values(repos));
   const nodes = new Map();
+  const missed = [];
 
-  /** The cached entry of a ticket or pull request, read on first appearance. */
+  /**
+   * The cached entry of a ticket or pull request, read on first appearance.
+   *
+   * DECISION:FALLBACK: the forge answers that it cannot find the reference (skills#391).
+   * Missing: the reference's title, state and kind.
+   * In its place: an entry `{missing: true}` in the cache, so no later run asks again,
+   * and the tree leaves the reference out.
+   * Told: `missed`, which `ledger references` prints to stderr on the run that asked.
+   * Test: "prints the known reference, leaves out the unknown one and exits 0"
+   * in test_reference_not_found.mjs.
+   */
   const entryOf = (key) => {
     if (cache.refs[key] || !read) return cache.refs[key] ?? null;
     const repo = key.replace(/#\d+$/, "");
@@ -58,13 +81,23 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
     // the org: its references stand without a title or a state, unread.
     if (!inMap.has(repo)) return null;
     const n = key.slice(repo.length + 1);
-    let entry = issueEntry(read(`repos/${repo}/issues/${n}`), repo, repoOf, now);
-    // Only the pulls endpoint names the head branch, which says whether
-    // a waybill pull request carries an order.
-    if (entry.kind === "pull" && repo === waybill) entry = pullEntry(read(`repos/${repo}/pulls/${n}`), repo, repoOf, now);
+    let entry;
+    try {
+      entry = issueEntry(read(`repos/${repo}/issues/${n}`), repo, repoOf, now);
+      // Only the pulls endpoint names the head branch, which says whether
+      // a waybill pull request carries an order.
+      if (entry.kind === "pull" && repo === waybill) entry = pullEntry(read(`repos/${repo}/pulls/${n}`), repo, repoOf, now);
+    } catch (error) {
+      if (!(error instanceof ForgeNotFound)) throw error;
+      entry = { missing: true, checked: now };
+      missed.push(key);
+    }
     cache.refs[key] = entry;
     return entry;
   };
+
+  /** Whether the forge answered that it cannot find a reference. */
+  const isMissing = (key) => entryOf(key)?.missing === true;
 
   /** The key of an order's waybill pull request, looked up on first appearance. */
   const orderPr = (name) => {
@@ -96,9 +129,13 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
     parent.thread ??= child.thread;
   };
 
-  /** The node of a ticket or pull request key; an order's waybill pull request becomes the order. */
+  /**
+   * The node of a ticket or pull request key; an order's waybill pull
+   * request becomes the order. Null for a reference the forge cannot find.
+   */
   const refNode = (key, sigil, thread) => {
     const entry = entryOf(key);
+    if (entry?.missing) return null;
     const name = orderOfEntry(entry);
     if (name) return orderNode(name, thread);
     const [repo, n] = [key.replace(/#\d+$/, ""), Number(key.replace(/^.*#/, ""))];
@@ -125,7 +162,7 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
     if (node.parent) return;
     if (node.type === "pull") {
       const entry = entryOf(node.key);
-      const ticket = (entry?.tickets ?? []).find((key) => key !== node.key);
+      const ticket = (entry?.tickets ?? []).find((key) => key !== node.key && !isMissing(key));
       if (!ticket) return;
       adopt(refNode(ticket, "#", node.thread), node);
       // One that closes no ticket stands only in the short form (skills#387).
@@ -135,11 +172,13 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
       const subject = canonical(order?.subject);
       if (!subject) return;
       const parent = refNode(subject, "#", node.thread);
+      if (!parent) return;
       adopt(parent, node);
       // A pull request whose body names no ticket takes the order's first ticket.
       const ticket = canonical(order.tickets[0]);
-      if (parent.type === "pull" && !parent.parent && ticket && !(entryOf(parent.key)?.tickets ?? []).length) {
-        adopt(refNode(ticket, "#", parent.thread), parent);
+      const owner = ticket ? refNode(ticket, "#", parent.thread) : null;
+      if (parent.type === "pull" && !parent.parent && owner && !(entryOf(parent.key)?.tickets ?? []).length) {
+        adopt(owner, parent);
       }
     }
   };
@@ -162,7 +201,7 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
     for (const [key, entry] of Object.entries(cache.refs)) {
       if (entry.kind !== "pull" || key === ticket.key || !(entry.tickets ?? []).includes(ticket.key)) continue;
       const pull = refNode(key, "!", ticket.thread);
-      if (pull.type !== "pull") continue;
+      if (pull?.type !== "pull") continue;
       place(pull);
       if (pull.parent === ticket.id) continue;
       if (!(entry.closes ?? []).includes(ticket.key)) {
@@ -189,11 +228,46 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
       if (subject && nodes.has(subject)) place(orderNode(order.name, nodes.get(subject).thread));
     }
   }
+  /**
+   * Whether an open or merged pull request comes from the work branch of
+   * a build order whose result stays incomplete (skills#278, skills#391).
+   *
+   * DECISION:SCOPE — the refresh's list is the issues endpoint, which
+   * names no head branch. So the branch of each open or merged pull
+   * request that closes or advances the build's subject ticket is read
+   * once through the pulls endpoint and kept in the cache, where a head
+   * branch never changes: one request per such pull request, ever.
+   */
+  const built = (order) => {
+    if (order?.role !== "implementer" || order.pass !== "build" || order.result?.state !== "incomplete") return false;
+    const name = BUILD_NAME.exec(order.name);
+    const subject = canonical(order.subject);
+    if (!name || !subject) return false;
+    const branch = `claude/${name[1]}-implement-${name[2]}`;
+    for (const [key, entry] of Object.entries(cache.refs)) {
+      if (entry.kind !== "pull" || entry.state === "closed" || !(entry.tickets ?? []).includes(subject)) continue;
+      const repo = key.replace(/#\d+$/, "");
+      if (!entry.head && read && inMap.has(repo) && repo !== waybill) {
+        try {
+          cache.refs[key] = { ...entry, head: pullEntry(read(`repos/${repo}/pulls/${key.slice(repo.length + 1)}`), repo, repoOf, now).head };
+        } catch (error) {
+          if (!(error instanceof ForgeNotFound)) throw error;
+        }
+      }
+      if (cache.refs[key].head === branch) return true;
+    }
+    return false;
+  };
+
   for (const node of nodes.values()) {
     if (node.type === "order") {
+      const order = orders.get(node.name);
       node.pr = orderPr(node.name);
-      node.session = orders.get(node.name)?.session ?? null;
-      node.rank = orderRank(orders.get(node.name));
+      node.session = order?.session ?? null;
+      node.rank = orderRank(order);
+      node.review = order?.role === "reviewer";
+      node.result = order?.result ?? null;
+      node.built = built(order);
     }
   }
 
@@ -204,7 +278,7 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
     const name = orderOfEntry(cache.refs[item.key]);
     return name ? `order:${name}` : item.key;
   };
-  return { nodes, idOf };
+  return { nodes, idOf, missed };
 }
 
 /** The keys of every ticket and pull request the tree shows, orders' pull requests included. */
@@ -218,36 +292,117 @@ export function treeKeys(nodes) {
 }
 
 /**
+ * Where an order stands (skills#391).
+ *
+ * DECISION:SCOPE — a result whose state is neither `incomplete` nor
+ * `complete` shows that state in capitals: the result schema also knows
+ * `failed` and `blocked`, which skills#387 does not name, and a session
+ * must not read such an order as running.
+ *
+ * @param {object} node an order's node
+ * @param {{refs: object}} cache titles and states
+ * @returns {string} `CLOSED` when its waybill pull request is closed or
+ *   merged; else `PLACED` without a result file, `DONE` for a complete
+ *   result or a build whose work branch has a pull request, `RUNNING`
+ *   for an incomplete result, and any other result state in capitals
+ */
+function orderState(node, cache) {
+  const state = node.pr ? cache.refs[node.pr]?.state : undefined;
+  if (state === "closed" || state === "merged") return "CLOSED";
+  const result = node.result?.state;
+  if (!node.result) return "PLACED";
+  if (result === "complete") return "DONE";
+  if (result === "incomplete") return node.built ? "DONE" : "RUNNING";
+  if (!result) {
+    throw new LedgerError(`the result file of the order ${node.name} names no state, which the result schema requires`);
+  }
+  return result.toUpperCase();
+}
+
+/**
+ * A finished review's finding count (skills#391).
+ *
+ * DECISION:FALLBACK: a complete review's result file holds no `findings` list.
+ * Missing: the findings to count.
+ * In its place: `findings unknown`, where the count would stand.
+ * Told: the order's line itself.
+ * Test: "ends a finished review whose result holds no findings list with `findings unknown`"
+ * in test_reference_order_states.mjs.
+ *
+ * @param {number|null} count the result's findings, null when it holds no list
+ * @returns {string}
+ */
+function findingCount(count) {
+  if (count === null) return "findings unknown";
+  if (count === 0) return "no finding";
+  if (count === 1) return "1 finding";
+  return `${count} findings`;
+}
+
+/**
+ * A title cut to fit `room` visible characters (skills#391).
+ *
+ * @param {string} title the title
+ * @param {number} room the characters the line leaves the title
+ * @returns {string} the title whole when it fits; else as many of its
+ *   words as fit with a closing "…", which counts toward `room`, and
+ *   only "…" when not even its first word fits
+ */
+export function cutTitle(title, room) {
+  if (title.length <= room) return title;
+  let kept = "";
+  for (const word of title.split(" ")) {
+    const next = kept ? `${kept} ${word}` : word;
+    if (next.length + 1 > room) break;
+    kept = next;
+  }
+  return `${kept}…`;
+}
+
+/**
  * A node's line, without its indent.
+ *
+ * A title is cut to the line's budget of visible characters, its text
+ * without the link's URL: 72 at the ticket's level and 4 fewer at each
+ * level below (skills#391). An order's line and the short form carry no
+ * title and are never cut.
  *
  * @param {object} node the node
  * @param {object} context
  * @param {{refs: object}} context.cache titles and states
  * @param {(sigil: string, repo: string, n: number) => string} context.url the link builder
  * @param {(id: string) => string} context.sessionLink the link to a session
+ * @param {number} [level] the node's level, 0 for the tree's top
  * @returns {string} `STATE: [label](url) - title` for a ticket or pull
  *   request, `[label](url) (advances)` for a pull request in the short
- *   form, `STATE: [name](url) -> [session](link)` for an order,
- *   `name - no pull request` for an order without a waybill pull request,
- *   and the item's own line for a commit, a comment or a bare number;
- *   without a cached state, the line has no state
+ *   form, `STATE: [name](url) -> [session](link)` for an order, which a
+ *   finished review ends with ` - <finding count>`, `CLOSED: [name](url)`
+ *   for a closed order, `STATE: name - no pull request` for an order
+ *   without a waybill pull request, and the item's own line for a commit,
+ *   a comment or a bare number; a ticket or pull request without a
+ *   cached state has no state
+ * @throws {LedgerError} when an order's result file names no state
  */
-export function lineOf(node, { cache, url, sessionLink }) {
+export function lineOf(node, { cache, url, sessionLink }, level = 0) {
   if (node.type === "leaf") return node.line;
   if (node.type === "advance" || node.short) return `[${node.label}](${node.url}) (advances)`;
-  const stated = (entry, text) => (entry ? `${STATE[entry.state]}: ${text}` : text);
   if (node.type === "order") {
-    const entry = node.pr ? cache.refs[node.pr] : null;
     const repo = node.pr?.replace(/#\d+$/, "");
     const named = node.pr
       ? `[${node.name}](${url("!", repo, Number(node.pr.replace(/^.*#/, "")))})`
       : `${node.name} - no pull request`;
+    const state = orderState(node, cache);
+    if (state === "CLOSED") return `CLOSED: ${named}`;
     const session = node.session ? ` -> [${node.session}](${sessionLink(node.session)})` : "";
-    return `${stated(entry, named)}${session}`;
+    const count = state === "DONE" && node.review ? ` - ${findingCount(node.result.findings)}` : "";
+    return `${state}: ${named}${session}${count}`;
   }
   const entry = cache.refs[node.key];
-  const title = entry?.title ? ` - ${entry.title}` : "";
-  return `${stated(entry, `[${node.label}](${node.url})`)}${title}`;
+  const stated = (text) => (entry ? `${STATE[entry.state]}: ${text}` : text);
+  // The visible text before the title: the state, the label and ` - `.
+  const room = BUDGET - STEP * level - stated(node.label).length - 3;
+  const title = entry?.title ? ` - ${cutTitle(entry.title, room)}` : "";
+  return `${stated(`[${node.label}](${node.url})`)}${title}`;
 }
 
 /**
@@ -255,7 +410,7 @@ export function lineOf(node, { cache, url, sessionLink }) {
  * A pull request's short line counts as the pull request does.
  *
  * An order is open only through its waybill pull request (skills#376):
- * without one, it is not.
+ * without one, it is not. Its state on the line does not change that.
  */
 export function isOpen(node, cache) {
   if (node.type === "leaf") return false;
@@ -276,7 +431,7 @@ export function isOpen(node, cache) {
  * @param {Map<string, object>} nodes the tree
  * @param {Set<string>} shown the ids to print
  * @param {{slug: string|null, label: string}[]} threads the thread lines, in order; a null slug is the group of untied references
- * @param {(node: object) => string} line a node's line
+ * @param {(node: object, level: number) => string} line a node's line at its level, 0 for the tree's top
  * @returns {string[]}
  */
 export function renderTree(nodes, shown, threads, line) {
@@ -289,7 +444,7 @@ export function renderTree(nodes, shown, threads, line) {
     return [...orders, ...full, ...short];
   };
   const walk = (node, depth) => {
-    out.push(`${"  ".repeat(depth)}- ${line(node)}`);
+    out.push(`${"  ".repeat(depth)}- ${line(node, depth - 1)}`);
     for (const child of sorted(node.children)) walk(child, depth + 1);
   };
   const roots = [...nodes.values()].filter((node) => !node.parent).map((node) => node.id);
