@@ -46,7 +46,7 @@ import { renderPage } from "./store/pages.mjs";
 import { referenceList } from "./references.mjs";
 import { ghReader, readCache, writeCache } from "./references/cache.mjs";
 import { openLine, openPath, openText, writeOpenFile } from "./references/open-file.mjs";
-import { buildLookupOn } from "./references/tree.mjs";
+import { buildLookupOn, notFoundNamed } from "./references/tree.mjs";
 import { USAGE, declareText, eventFrom, parseArgs } from "./store/cli.mjs";
 
 // The surface the heartbeat and the tests import from the entry point,
@@ -249,6 +249,7 @@ function references(root, transcript, opts) {
   const cache = readCache(root);
   const now = new Date().toISOString();
   const buildLookup = buildLookupOn(process.env.LEDGER_BUILD_LOOKUP);
+  const namesNotFound = notFoundNamed(process.env.LEDGER_BUILD_LOOKUP_NOT_FOUND);
   const { open, tickets, turn, note, missed, lookup } = referenceList({
     events: readAll(root),
     session,
@@ -271,7 +272,8 @@ function references(root, transcript, opts) {
   for (const key of missed) {
     process.stderr.write(`ledger: the forge cannot find ${key}, so the list leaves it out and no later run asks for it\n`);
   }
-  for (const { key, message } of lookup.failed) {
+  for (const { key, message, notFound } of lookup.failed) {
+    if (notFound && !namesNotFound) continue;
     process.stderr.write(`ledger: cannot read the head branch of ${key}, so its build order stays RUNNING until a later run reads it: ${message}\n`);
   }
   if (lookup.limited) {

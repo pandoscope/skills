@@ -39,11 +39,28 @@ export function buildLookupOn(value) {
 }
 
 /**
+ * Whether a "Not Found" answer to the build-state lookup is named on stderr,
+ * from `LEDGER_BUILD_LOOKUP_NOT_FOUND` (skills#399).
+ *
+ * @param {string|undefined} value the variable's value
+ * @returns {boolean} true when unset, empty or `named`, false for `quiet`
+ * @throws {LedgerError} for any other value
+ */
+export function notFoundNamed(value) {
+  if (value === undefined || value === "" || value === "named") return true;
+  if (value === "quiet") return false;
+  throw new LedgerError(
+    `LEDGER_BUILD_LOOKUP_NOT_FOUND is ${JSON.stringify(value)}; it takes \`named\` or \`quiet\`, and unset means named`,
+  );
+}
+
+/**
  * The state of one run's build-state lookup, shared by every tree the run builds (skills#395).
  *
  * @param {boolean} on whether `LEDGER_BUILD_LOOKUP` lets the run read head branches
- * @returns {{on: boolean, limited: boolean, failed: {key: string, message: string}[]}}
- *   `limited` once the forge answered a rate limit, and each read that failed
+ * @returns {{on: boolean, limited: boolean, failed: {key: string, message: string, notFound: boolean}[]}}
+ *   `limited` once the forge answered a rate limit, and each read that failed,
+ *   `notFound` when the forge answered "Not Found"
  */
 export function headLookup(on) {
   return { on, limited: false, failed: [] };
@@ -273,10 +290,13 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now, l
    * In its place: no head, so the build order shows RUNNING unless another candidate's
    * cached head is its work branch; a failure is cached nowhere, and a later run asks again.
    * Told: each failed read in `lookup.failed`, which `ledger references` prints to stderr,
-   * with a line of its own once the rate limit stopped the run's reads.
+   * with a line of its own once the rate limit stopped the run's reads;
+   * `LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet` leaves out a "Not Found" answer (skills#399).
    * Test: "exits 0, shows RUNNING and names the failure once on stderr when the read hits
    * the rate limit" and "makes no pulls request with LEDGER_BUILD_LOOKUP=off and shows the
-   * build order RUNNING" in test_reference_build_lookup.mjs.
+   * build order RUNNING" in test_reference_build_lookup.mjs; the quiet "Not Found" by
+   * "prints nothing about a \"Not Found\" answer with LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet,
+   * exits 0 and shows RUNNING" there.
    */
   const readHead = (key, repo, entry) => {
     if (!lookup.on || lookup.limited || lookup.failed.some((failure) => failure.key === key)) return;
@@ -284,7 +304,7 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now, l
       cache.refs[key] = { ...entry, head: pullEntry(read(`repos/${repo}/pulls/${key.slice(repo.length + 1)}`), repo, repoOf, now).head };
     } catch (error) {
       if (!(error instanceof LedgerError)) throw error;
-      lookup.failed.push({ key, message: error.message });
+      lookup.failed.push({ key, message: error.message, notFound: error instanceof ForgeNotFound });
       if (error instanceof ForgeRateLimited) lookup.limited = true;
     }
   };

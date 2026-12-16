@@ -396,6 +396,8 @@ A build order's work branch comes from one `pulls/<n>` read per candidate pull r
 `LEDGER_BUILD_LOOKUP=off` turns that read off; a cached head still counts, and an order without one stays `RUNNING`.
 A failed read leaves the order `RUNNING`, is named on stderr and is not cached; after a rate limit the run reads no further head
 ([skills#395](https://github.com/pandoscope/skills/issues/395)).
+`LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet` keeps a "Not Found" answer to that read off stderr, and only that
+([skills#399](https://github.com/pandoscope/skills/issues/399)).
 Without gh the command fails.
 
 The turn's work is the text up to the turn's last tool call, the tickets
