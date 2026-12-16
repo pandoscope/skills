@@ -59,32 +59,51 @@ function exclude(file) {
   fs.appendFileSync(list, `${glue}${entry}\n`);
 }
 
+/** A failure's message on one line. */
+function said(error) {
+  return String(/** @type {Error} */ (error).message).replace(/\s+/g, " ");
+}
+
 /**
  * Write the open tree to `file`, making its directory, and keep the file
  * out of its work tree's changes.
  *
- * DECISION:FALLBACK — missing: a file the command can write, or the
- * exclude list of its work tree. In its place: the command goes on
- * without the file and prints the turn's part as ever. The session is
- * told in the printed line, which names the file and the failure.
- * Covered by `test_reference_open_file.mjs`, "names a file it cannot
- * write in the printed line, and exits 0". The ticket rules that the
- * failure fails nothing (skills#394): the turn's part is what the reply
- * owes.
+ * DECISION:FALLBACK — missing: a file the command can write. In its
+ * place: the command goes on without the file and prints the turn's part
+ * as ever. The session is told in the printed line, which names the file
+ * and the failure, also when the turn's part is empty (skills#401), and
+ * at a Stop in the response check's detail. Covered by
+ * `test_reference_open_file.mjs`, "names a file it cannot write in the
+ * printed line, and exits 0", and `test_open_file_at_stop.mjs`, "changes
+ * no verdict when the open path cannot be written". The ticket rules that
+ * the failure fails nothing (skills#394): the turn's part is what the
+ * reply owes.
+ *
+ * DECISION:FALLBACK — missing: the exclude list of the file's work tree
+ * (skills#401). In its place: the file stands written and may show as a
+ * change. The session is told in the printed line, which says the file
+ * was written and why it could not be kept out of the changes. Covered by
+ * `test_reference_open_file.mjs`, "says the file was written when only
+ * its exclude entry fails, and exits 0".
  *
  * @param {string} file an absolute path, from `openPath`
  * @param {string} text the file's text, from `openText`
- * @returns {string|null} why the file was not written, or null when it was
+ * @returns {{written: boolean, failure: string|null}} whether the file was
+ *   written, and why it was not, or why its exclude entry was not, or null
  */
 export function writeOpenFile(file, text) {
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
-    exclude(file);
-    return null;
   } catch (error) {
-    return String(/** @type {Error} */ (error).message).replace(/\s+/g, " ");
+    return { written: false, failure: said(error) };
   }
+  try {
+    exclude(file);
+  } catch (error) {
+    return { written: true, failure: said(error) };
+  }
+  return { written: true, failure: null };
 }
 
 /**
@@ -92,11 +111,13 @@ export function writeOpenFile(file, text) {
  *
  * @param {string} file the file, from `openPath`
  * @param {number} tickets how many tickets the tree holds
- * @param {string|null} failure why the file was not written, from `writeOpenFile`
- * @returns {string}
+ * @param {{written: boolean, failure: string|null}} outcome what `writeOpenFile` returned
+ * @returns {string} the line that names the file; for a file not written,
+ *   the failure; for a file written whose exclude entry failed, that and why
  */
-export function openLine(file, tickets, failure) {
+export function openLine(file, tickets, { written, failure }) {
   const count = `${tickets} ticket${tickets === 1 ? "" : "s"}`;
-  if (failure) return `${OPEN_TITLE}: ${count}, not written to \`${file}\`: ${failure}`;
+  if (!written) return `${OPEN_TITLE}: ${count}, not written to \`${file}\`: ${failure}`;
+  if (failure) return `${OPEN_TITLE}: ${count} in \`${file}\`, which could not be kept out of the work tree's changes: ${failure}`;
   return `${OPEN_TITLE}: ${count} in \`${file}\``;
 }

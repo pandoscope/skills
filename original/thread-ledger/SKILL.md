@@ -339,7 +339,8 @@ The list has two parts
 The command writes the first to `LEDGER_OPEN_PATH`, else `open-in-session.md` under `--repos`,
 and prints a line naming it and its ticket count, then **This turn**
 ([skills#394](https://github.com/pandoscope/skills/issues/394)).
-The file goes in its work tree's `.git/info/exclude`; a failed write is said there and fails nothing.
+The file goes in its work tree's `.git/info/exclude`; a failed write is said there and fails nothing,
+and a failed exclude entry is said as such.
 **Open in the session** lists each thread this session wrote to that the ledger does not hold as finished.
 Under a thread stands each open ticket,
 under a ticket its build order and each of its open pull requests,
@@ -398,6 +399,10 @@ A failed read leaves the order `RUNNING`, is named on stderr and is not cached; 
 ([skills#395](https://github.com/pandoscope/skills/issues/395)).
 `LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet` keeps a "Not Found" answer to that read off stderr, and only that
 ([skills#399](https://github.com/pandoscope/skills/issues/399)).
+Both match in any case; an unknown value keeps the default and is named on stderr.
+Set them, like `LEDGER_OPEN_PATH`, where the session's hooks and this command both see them:
+in the environment's variables, or the `env` block of `settings.json`
+([skills#401](https://github.com/pandoscope/skills/issues/401)).
 Without gh the command fails.
 
 The turn's work is the text up to the turn's last tool call, the tickets
@@ -419,6 +424,8 @@ the one the blocking Stop recorded
 
 The Stop hook builds the same list from the cache, without asking the forge;
 a reply passes when its **This turn** names every reference of the hook's.
+It writes the open file on every Stop; a failed write is named in its detail and blocks nothing
+([skills#401](https://github.com/pandoscope/skills/issues/401)).
 A title or a state that differs fails nothing.
 A reference left out blocks once, and the reason carries the finished list for one short closing message.
 The form of the references in the reply's body fails nothing.

@@ -26,32 +26,60 @@ const STEP = 4;
 const BUILD_NAME = /^implement_build_[^_]+_([a-z]*\d+)_(\d+)$/;
 
 /**
- * Whether the build-state lookup is on, from `LEDGER_BUILD_LOOKUP` (skills#395).
+ * A setting's value among `values`, matched without regard to case (skills#401).
+ *
+ * DECISION:FALLBACK: a value the setting does not take.
+ * Missing: the user's meant value.
+ * In its place: `fallback`, the value unset means.
+ * Told: `notice`, the line `ledger references` prints to stderr, which names the variable,
+ * its value and the values it takes.
+ * Test: "exits 0, keeps the lookup on and names the variable once on stderr with
+ * LEDGER_BUILD_LOOKUP=false (skills#401)" and "exits 0, still names a \"Not Found\" answer
+ * and names the variable once on stderr with an unknown value (skills#401)"
+ * in test_reference_build_lookup.mjs.
+ * The ticket rules that a setting never fails the list: the list is what the reply owes.
+ *
+ * @param {string} name the variable's name
+ * @param {string|undefined} value the variable's value
+ * @param {string[]} values the values it takes, in lower case; the first is the default
+ * @returns {{value: string, notice: string|null}} the value in lower case, or the default
+ *   when unset, empty or unknown; and for an unknown value the line that names it
+ */
+function setting(name, value, values) {
+  const fallback = values[0];
+  if (value === undefined || value === "") return { value: fallback, notice: null };
+  const lower = value.toLowerCase();
+  if (values.includes(lower)) return { value: lower, notice: null };
+  const taken = values.map((one) => `\`${one}\``).join(" or ");
+  return {
+    value: fallback,
+    notice: `${name} is ${JSON.stringify(value)}, which it does not take; it takes ${taken}, so it stays ${fallback}`,
+  };
+}
+
+/**
+ * Whether the build-state lookup is on, from `LEDGER_BUILD_LOOKUP` (skills#395, skills#401).
  *
  * @param {string|undefined} value the variable's value
- * @returns {boolean} true when unset, empty or `on`, false for `off`
- * @throws {LedgerError} for any other value
+ * @returns {{on: boolean, notice: string|null}} false for `off` in any case, else true;
+ *   the line that names an unknown value, which keeps the lookup on
  */
 export function buildLookupOn(value) {
-  if (value === undefined || value === "" || value === "on") return true;
-  if (value === "off") return false;
-  throw new LedgerError(`LEDGER_BUILD_LOOKUP is ${JSON.stringify(value)}; it takes \`on\` or \`off\`, and unset means on`);
+  const { value: chosen, notice } = setting("LEDGER_BUILD_LOOKUP", value, ["on", "off"]);
+  return { on: chosen === "on", notice };
 }
 
 /**
  * Whether a "Not Found" answer to the build-state lookup is named on stderr,
- * from `LEDGER_BUILD_LOOKUP_NOT_FOUND` (skills#399).
+ * from `LEDGER_BUILD_LOOKUP_NOT_FOUND` (skills#399, skills#401).
  *
  * @param {string|undefined} value the variable's value
- * @returns {boolean} true when unset, empty or `named`, false for `quiet`
- * @throws {LedgerError} for any other value
+ * @returns {{named: boolean, notice: string|null}} false for `quiet` in any case, else true;
+ *   the line that names an unknown value, which keeps the answer named
  */
 export function notFoundNamed(value) {
-  if (value === undefined || value === "" || value === "named") return true;
-  if (value === "quiet") return false;
-  throw new LedgerError(
-    `LEDGER_BUILD_LOOKUP_NOT_FOUND is ${JSON.stringify(value)}; it takes \`named\` or \`quiet\`, and unset means named`,
-  );
+  const { value: chosen, notice } = setting("LEDGER_BUILD_LOOKUP_NOT_FOUND", value, ["named", "quiet"]);
+  return { named: chosen === "named", notice };
 }
 
 /**

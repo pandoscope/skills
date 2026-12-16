@@ -210,14 +210,18 @@ export function main(argv) {
  * `LEDGER_OPEN_PATH` names, else to `open-in-session.md` in the directory
  * of clones, and prints in its place one line that names the file and
  * how many tickets it holds (skills#394). A file it cannot write is said
- * in that line and fails nothing.
+ * in that line and fails nothing, and so is an exclude entry it cannot
+ * write (skills#401). An unknown value of `LEDGER_BUILD_LOOKUP` or
+ * `LEDGER_BUILD_LOOKUP_NOT_FOUND` keeps the default and is named on
+ * stderr (skills#401).
  *
  * @param {string} root the store
  * @param {string|null} transcript the conversation's transcript file
  * @param {object} opts the parsed options: `repos`, `session`, `session-url`
  * @returns {string} the line that names the file, the second part and a
- *   newline; or nothing for a session with no thread and no reference,
- *   whose file still says that nothing is open
+ *   newline; for a session with no thread and no reference, whose file
+ *   says that nothing is open, nothing, or the line and a newline when
+ *   the file was not written
  * @throws {LedgerError} without a clone directory, the waybill's
  *   shortcode map, a transcript, a user turn in it, or gh where the
  *   forge must be read
@@ -250,6 +254,9 @@ function references(root, transcript, opts) {
   const now = new Date().toISOString();
   const buildLookup = buildLookupOn(process.env.LEDGER_BUILD_LOOKUP);
   const namesNotFound = notFoundNamed(process.env.LEDGER_BUILD_LOOKUP_NOT_FOUND);
+  for (const notice of [buildLookup.notice, namesNotFound.notice]) {
+    if (notice) process.stderr.write(`ledger: ${notice}\n`);
+  }
   const { open, tickets, turn, note, missed, lookup } = referenceList({
     events: readAll(root),
     session,
@@ -263,23 +270,30 @@ function references(root, transcript, opts) {
     cache,
     read: ghReader(forgeOf(map.config).base),
     now,
-    buildLookup,
+    buildLookup: buildLookup.on,
   });
   writeCache(root, cache);
   const file = openPath(repos, process.env.LEDGER_OPEN_PATH);
-  const failure = writeOpenFile(file, openText(open, now));
+  const outcome = writeOpenFile(file, openText(open, now));
   if (note) process.stderr.write(`ledger: ${note}\n`);
   for (const key of missed) {
     process.stderr.write(`ledger: the forge cannot find ${key}, so the list leaves it out and no later run asks for it\n`);
   }
   for (const { key, message, notFound } of lookup.failed) {
-    if (notFound && !namesNotFound) continue;
-    process.stderr.write(`ledger: cannot read the head branch of ${key}, so its build order stays RUNNING until a later run reads it: ${message}\n`);
+    if (notFound && !namesNotFound.named) continue;
+    // The line names the switch that silences it, as the rate-limit line does (skills#401).
+    const silenced = notFound ? "; LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet silences this line" : "";
+    process.stderr.write(
+      `ledger: cannot read the head branch of ${key}, so its build order stays RUNNING until a later run reads it: ${message}${silenced}\n`,
+    );
   }
   if (lookup.limited) {
     process.stderr.write("ledger: the forge's rate limit is reached, so this run read no further head branch; LEDGER_BUILD_LOOKUP=off turns these reads off\n");
   }
-  return turn ? `${openLine(file, tickets, failure)}\n\n${turn}\n` : "";
+  const line = openLine(file, tickets, outcome);
+  if (turn) return `${line}\n\n${turn}\n`;
+  // An empty turn part still says a file that was not written (skills#401).
+  return outcome.written ? "" : `${line}\n`;
 }
 
 // Only the body of `renderBody` is shared with the page; node never
