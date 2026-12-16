@@ -1,28 +1,31 @@
-// The reference list (skills#342, skills#365).
+// The reference list (skills#342, skills#365, skills#394).
 //
-// Two parts, separated by a rule: what is open in the session, as a
-// tree of tickets, their pull requests and the orders placed for them;
-// then the same tree cut to what the turn named. `ledger references`
-// prints it for the session to end its reply with, and the Stop hook's
-// response check compares the reply's list against the same function.
-// Header contract: `ledger.mjs`.
+// Two parts: what is open in the session, as a tree of tickets, their
+// pull requests and the orders placed for them; then the same tree cut
+// to what the turn named. `ledger references` writes the first part to a
+// file and prints the second for the session to end its reply with, and
+// the Stop hook's response check compares the reply's second part
+// against the same function. Header contract: `ledger.mjs`.
 
 import fs from "node:fs";
 import path from "node:path";
 
 import { LedgerError, TERMINAL, currentStates } from "./core.mjs";
 import { refreshOpen } from "./references/cache.mjs";
-import { HEADING, TURN_HEADING } from "./references/headings.mjs";
+import { TURN_HEADING } from "./references/headings.mjs";
 import { activeIn, namedIn, openedIn, recordedIn, sessionOf, turnWindows } from "./references/named.mjs";
 import { readOrders } from "./references/orders.mjs";
 import { buildTree, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
 
 export { commitOf } from "./references/named.mjs";
-export { HEADING, TURN_HEADING } from "./references/headings.mjs";
+export { OPEN_LINE, OPEN_TITLE, TURN_HEADING } from "./references/headings.mjs";
 
 
 /** The group for references no thread claims. */
 const UNTIED = "not tied to a thread";
+
+/** The first part, when nothing is open. */
+const NOTHING_OPEN = "Nothing open in the session.";
 
 /**
  * The link to a session: the store's record of its URL, else this
@@ -114,15 +117,19 @@ function rootThreads(nodes, shown) {
  * DECISION:SCOPE — a reference the forge cannot find stands nowhere,
  * and the list goes on without it (skills#391).
  *
- * @returns {{text: string, owed: boolean, note: string|null, missed: string[]}}
- *   the list in markdown without a trailing newline, empty for a session
- *   with nothing to list; whether the turn owes it, because it wrote to a
- *   thread or named a reference; why no order was read, when none could
- *   be; and the references the forge answered this run it cannot find
+ * @returns {{open: string, tickets: number, turn: string, owed: boolean, note: string|null, missed: string[]}}
+ *   the first part's tree in markdown without its heading and without a
+ *   trailing newline, "Nothing open in the session." when it is empty;
+ *   how many tickets it holds; the second part in markdown with its
+ *   heading and without a trailing newline, empty for a session with
+ *   nothing to list; whether the turn owes the second part, because it
+ *   wrote to a thread or named a reference; why no order was read, when
+ *   none could be; and the references the forge answered this run it
+ *   cannot find
  */
 export function referenceList(turn) {
   const { events, session, turnStart, transcriptText, clones, config, cache, read } = turn;
-  if (!turnStart) return { text: "", owed: false, note: null, missed: [] };
+  if (!turnStart) return { open: NOTHING_OPEN, tickets: 0, turn: "", owed: false, note: null, missed: [] };
   const now = turn.now ?? new Date().toISOString();
   const reading = sessionOf({ events, session, config });
   const { orders, note } = readOrders(turn.waybillRoot);
@@ -166,12 +173,16 @@ export function referenceList(turn) {
   if (focusThreads.has(null)) turnGroups.push({ slug: null, label: UNTIED });
 
   const owed = active.length > 0 || turnItems.length > 0;
-  if (!openGroups.length && !turnGroups.length) return { text: "", owed, note, missed };
-  const lines = [HEADING, ""];
-  lines.push(...(openGroups.length ? renderTree(nodes, open, openGroups, line) : ["Nothing open in the session."]));
-  lines.push("", "---", "", TURN_HEADING, "");
+  const tickets = new Set();
+  const openLine = (node, level) => {
+    if (node.type === "issue") tickets.add(node.id);
+    return line(node, level);
+  };
+  const openText = openGroups.length ? renderTree(nodes, open, openGroups, openLine).join("\n") : NOTHING_OPEN;
+  if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note, missed };
+  const lines = [TURN_HEADING, ""];
   lines.push(...(turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."]));
-  return { text: lines.join("\n"), owed, note, missed };
+  return { open: openText, tickets: tickets.size, turn: lines.join("\n"), owed, note, missed };
 }
 
 /**
@@ -179,7 +190,7 @@ export function referenceList(turn) {
  * the line's first word where it has no link. Thread lines are not
  * references, and an order's session link is not its reference.
  *
- * @param {string} list the list, as `referenceList` prints it
+ * @param {string} list a part of the list, as `referenceList` returns it
  * @returns {string[]}
  */
 export function listedReferences(list) {
@@ -196,19 +207,20 @@ export function listedReferences(list) {
 /**
  * The references of `list` that the reply's list leaves out.
  *
- * The reply's list starts at its last first-part heading. It names a
- * reference when it carries the reference's link, or, for one without a
- * link, its text. A title or a state that differs fails nothing
- * (skills#365).
+ * The reply's list starts at its last **This turn** heading: the first
+ * part is in a file, and the reply does not carry it (skills#394). It
+ * names a reference when it carries the reference's link, or, for one
+ * without a link, its text. A title or a state that differs fails
+ * nothing (skills#365).
  *
  * @param {string} reply the reply's text
- * @param {string} list the list the command prints for the turn
+ * @param {string} list the second part, as `referenceList` returns it as `turn`
  * @returns {string[]} the missing references; every one of them when
  *   the reply carries no list
  */
 export function missingReferences(reply, list) {
   const wanted = listedReferences(list);
-  const at = reply.lastIndexOf(HEADING);
+  const at = reply.lastIndexOf(TURN_HEADING);
   if (at < 0) return wanted;
   const tail = reply.slice(at);
   const links = new Set([...tail.matchAll(/\[[^\]\n]*\]\(([^()\s]+)\)/g)].map((match) => match[1]));

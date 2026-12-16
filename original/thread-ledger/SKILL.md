@@ -334,21 +334,21 @@ principal must read or answer this turn, and nothing that is only
 information — and the command's output, verbatim
 ([skills#342](https://github.com/pandoscope/skills/issues/342)).
 
-The output has two parts, separated by a rule
+The list has two parts
 ([skills#365](https://github.com/pandoscope/skills/issues/365)).
+The command writes the first to `LEDGER_OPEN_PATH`, else `open-in-session.md` under `--repos`,
+and prints a line naming it and its ticket count, then **This turn**
+([skills#394](https://github.com/pandoscope/skills/issues/394)).
+The file goes in its work tree's `.git/info/exclude`; a failed write is said there and fails nothing.
 **Open in the session** lists each thread this session wrote to that the ledger does not hold as finished.
 Under a thread stands each open ticket,
 under a ticket its build order and each of its open pull requests,
 and under a pull request each order placed for it whose waybill pull request is open.
-A ticket's open pull request stands under it when its body closes the ticket, though neither the ledger nor an order names it
-([skills#384](https://github.com/pandoscope/skills/issues/384));
-one that closes two listed tickets stands under each.
-The same holds for a pull request whose body advances the ticket
-([skills#387](https://github.com/pandoscope/skills/issues/387)).
+A ticket's open pull request stands under it when its body closes or advances it, though neither the ledger nor an order names it
+([skills#384](https://github.com/pandoscope/skills/issues/384), [skills#387](https://github.com/pandoscope/skills/issues/387)).
 A pull request stands in full under every listed ticket it closes,
 and under every listed ticket it only advances in the short form `[XXX!n](url) (advances)`: the link and the word, without state and title.
-A pull request in the short form carries no orders; they stand under its full line.
-Where it closes no ticket, it stands only in the short form, and its orders stand under its first short line.
+Its orders stand under its full line, or, where it closes no ticket and stands only in the short form, under its first short line.
 Under a ticket, the build order comes first, then the pull requests in full, then those in the short form.
 Under a pull request, its review orders come first, then its fix orders, then any other.
 **This turn** shows the same tree, cut to what the turn's work named, whatever its state.
@@ -381,7 +381,7 @@ An order's `role` and `pass` say whether it is a review or a fix.
 
 Nobody merges an order, so a finished order stays open until a session closes it
 ([skills#384](https://github.com/pandoscope/skills/issues/384)).
-When an order's work has merged or was folded into its parent pull request, or a review's result was read and answered, the session that placed the order closes the order's pull request in the waybill.
+When an order's work has merged or was folded into its parent pull request, or a review's result was read and answered, the session that placed the order closes its waybill pull request.
 A closed ticket that is listed only because of an open order is the sign of an order to close.
 
 Titles and states come from the store's cache, `cache/references.json`, which no commit carries.
@@ -411,9 +411,8 @@ so the command takes the turn's start from the same boundary as the hook,
 the one the blocking Stop recorded
 ([skills#360](https://github.com/pandoscope/skills/issues/360)).
 
-The Stop hook builds the same list from the cache, without asking the forge,
-and compares which references the reply's list names.
-A reply passes when its list names every reference of the hook's list.
+The Stop hook builds the same list from the cache, without asking the forge;
+a reply passes when its **This turn** names every reference of the hook's.
 A title or a state that differs fails nothing.
 A reference left out blocks once, and the reason carries the finished list for one short closing message.
 The form of the references in the reply's body fails nothing.
