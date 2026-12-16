@@ -98,9 +98,10 @@ export function evidenceUrl(dir, spec) {
  *
  * `script` names the executable under test so the red-gates below can
  * substitute a deliberately broken heartbeat and prove the runner
- * notices. Everything else is the shipped path.
+ * notices. `env` overrides the environment, and an undefined value
+ * leaves a variable out. Everything else is the shipped path.
  */
-export function fire(dir, spec, script = HEARTBEAT) {
+export function fire(dir, spec, script = HEARTBEAT, env = {}) {
   const transcript = path.join(dir, "transcript.jsonl");
   const stdin = JSON.stringify({
     hook_event_name: "Stop",
@@ -139,6 +140,9 @@ export function fire(dir, spec, script = HEARTBEAT) {
       ...(spec.observe ? { HEARTBEAT_OBSERVE: "1" } : {}),
       ...(spec.render_path ? { LEDGER_RENDER_PATH: path.join(dir, spec.render_path) } : {}),
       // Only set when the kata names it, so every other kata keeps
+      // writing the open file to the directory of clones (skills#401).
+      ...(spec.open_path ? { LEDGER_OPEN_PATH: path.join(dir, spec.open_path) } : {}),
+      // Only set when the kata names it, so every other kata keeps
       // exercising the built-in-only scan an ordinary session runs.
       ...(spec.push_blocklist ? { PUSH_BLOCKLIST: spec.push_blocklist } : {}),
       // Only set when the kata names it, so every other kata keeps
@@ -148,6 +152,8 @@ export function fire(dir, spec, script = HEARTBEAT) {
       // absent, which is a session's first Stop before the composer
       // has written anything (skills#181).
       ...(spec.answers_path ? { REINSET_ANSWERS: path.join(dir, spec.answers_path) } : {}),
+      // A suite's own variables, last; an undefined value leaves one out.
+      ...env,
     },
   });
   assert.equal(result.error, undefined, `the hook did not run: ${result.error}`);

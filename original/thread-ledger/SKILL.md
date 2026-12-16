@@ -334,45 +334,75 @@ principal must read or answer this turn, and nothing that is only
 information — and the command's output, verbatim
 ([skills#342](https://github.com/pandoscope/skills/issues/342)).
 
-The output has two parts, separated by a rule
+The list has two parts
 ([skills#365](https://github.com/pandoscope/skills/issues/365)).
+The command writes the first to `LEDGER_OPEN_PATH`, else `open-in-session.md` under `--repos`,
+and prints a line naming it and its ticket count, then **This turn**
+([skills#394](https://github.com/pandoscope/skills/issues/394)).
+The file goes in its work tree's `.git/info/exclude`; a failed write is said there and fails nothing,
+and a failed exclude entry is said as such.
 **Open in the session** lists each thread this session wrote to that the ledger does not hold as finished.
 Under a thread stands each open ticket,
-under a ticket each of its open pull requests,
+under a ticket its build order and each of its open pull requests,
 and under a pull request each order placed for it whose waybill pull request is open.
-A ticket's open pull request stands under it when its body closes the ticket, though neither the ledger nor an order names it
-([skills#384](https://github.com/pandoscope/skills/issues/384));
-one that closes two listed tickets stands under each.
+A ticket's open pull request stands under it when its body closes or advances it, though neither the ledger nor an order names it
+([skills#384](https://github.com/pandoscope/skills/issues/384), [skills#387](https://github.com/pandoscope/skills/issues/387)).
+A pull request stands in full under every listed ticket it closes,
+and under every listed ticket it only advances in the short form `[XXX!n](url) (advances)`: the link and the word, without state and title.
+Its orders stand under its full line, or, where it closes no ticket and stands only in the short form, under its first short line.
+Under a ticket, the build order comes first, then the pull requests in full, then those in the short form.
+Under a pull request, its review orders come first, then its fix orders, then any other.
 **This turn** shows the same tree, cut to what the turn's work named, whatever its state.
 An event the turn appended names the ticket and pull request it records, not what its thread owns
 ([skills#376](https://github.com/pandoscope/skills/issues/376)).
 A named ticket brings all its pull requests and their orders.
 A named pull request stands alone under its ticket, with its orders.
 A named order stands alone under its ticket and pull request.
-A commit, a comment, or a pull request whose body closes no ticket stands directly under its thread.
+A commit, a comment, or a pull request whose body names no ticket stands directly under its thread.
 A thread opened this turn reads `new thread: <slug>`.
 A turn that named nothing gets the line "Nothing named this turn."
 
 Each ticket and pull request gets a line with its state in capitals, its link in the shortcode form and its title:
 `XXX#n` for tickets, `XXX!n` for PRs, `XXX@<hash>` for commits.
+A line's text without the URL has a budget of 72 characters at the ticket's level and 4 fewer per level below;
+a longer title is cut at a word boundary and ends in "…"
+([skills#391](https://github.com/pandoscope/skills/issues/391)).
 An order's line links the order's name to its waybill pull request.
+It opens with `PLACED` while its branch holds no result file, `RUNNING` while the result file says `incomplete`,
+`DONE` once it says `complete`, and `CLOSED` once its waybill pull request is closed.
+A finished review's line ends with its finding count, such as `- no finding`.
+A build order is `DONE` once a pull request comes from its work branch, `claude/<code><n>-implement-<k>`.
 Where the order's result file names a session, an arrow and the session's link follow.
 An order without a waybill pull request reads `<name> - no pull request`, and only **This turn** shows it.
 The command reads an order's `subject` and `tickets` from the branch `order/<name>` of the waybill clone.
-A pull request belongs to the ticket its body closes with `CLOSES` or `FIXES`,
-and only when it closes none to the ticket it names with `ADVANCES`.
+A pull request belongs to the first ticket its body closes with `CLOSES` or `FIXES`,
+and only when it closes none to the first ticket it names with `ADVANCES`.
+That ticket's line holds the pull request's orders, and a turn that names the pull request shows it under that ticket alone.
+An order's `role` and `pass` say whether it is a review or a fix.
 
 Nobody merges an order, so a finished order stays open until a session closes it
 ([skills#384](https://github.com/pandoscope/skills/issues/384)).
-When an order's work has merged or was folded into its parent pull request, or a review's result was read and answered, the session that placed the order closes the order's pull request in the waybill.
+When an order's work has merged or was folded into its parent pull request, or a review's result was read and answered, the session that placed the order closes its waybill pull request.
 A closed ticket that is listed only because of an open order is the sign of an order to close.
 
 Titles and states come from the store's cache, `cache/references.json`, which no commit carries.
 The command reads a reference with `gh api` when it first appears,
 and once per turn refreshes what the cache holds as open, with one list request per repository.
 That list reaches back to when a ticket that no list has covered yet was opened,
-and brings each open pull request whose body closes a cached ticket.
+and brings each open pull request whose body closes or advances a cached ticket, of any repository.
+It finds a pull request only in a repository it lists, one where the list holds something open.
 A cache of an earlier layout is dropped once, and its references are read again.
+A reference the forge cannot find is left out, and the cache keeps the miss, so later runs do not ask.
+A build order's work branch comes from one `pulls/<n>` read per candidate pull request, cached for good.
+`LEDGER_BUILD_LOOKUP=off` turns that read off; a cached head still counts, and an order without one stays `RUNNING`.
+A failed read leaves the order `RUNNING`, is named on stderr and is not cached; after a rate limit the run reads no further head
+([skills#395](https://github.com/pandoscope/skills/issues/395)).
+`LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet` keeps a "Not Found" answer to that read off stderr, and only that
+([skills#399](https://github.com/pandoscope/skills/issues/399)).
+Both match in any case; an unknown value keeps the default and is named on stderr.
+Set them, like `LEDGER_OPEN_PATH`, where the session's hooks and this command both see them:
+in the environment's variables, or the `env` block of `settings.json`
+([skills#401](https://github.com/pandoscope/skills/issues/401)).
 Without gh the command fails.
 
 The turn's work is the text up to the turn's last tool call, the tickets
@@ -392,9 +422,10 @@ so the command takes the turn's start from the same boundary as the hook,
 the one the blocking Stop recorded
 ([skills#360](https://github.com/pandoscope/skills/issues/360)).
 
-The Stop hook builds the same list from the cache, without asking the forge,
-and compares which references the reply's list names.
-A reply passes when its list names every reference of the hook's list.
+The Stop hook builds the same list from the cache, without asking the forge;
+a reply passes when its **This turn** names every reference of the hook's.
+It writes the open file on every Stop; a failed write is named in its detail and blocks nothing
+([skills#401](https://github.com/pandoscope/skills/issues/401)).
 A title or a state that differs fails nothing.
 A reference left out blocks once, and the reason carries the finished list for one short closing message.
 The form of the references in the reply's body fails nothing.
@@ -446,35 +477,8 @@ while fenced blocks stay quoted material, exempt as everywhere else.
 
 ## Diligence
 
-`diligence.mjs` reads the compliance log and reports what the reminders
-cost against what they buy — per turn, per check, per model. Cycle 1 is
-the unprompted baseline, and everything above it is the reminder's price
-in round-trips. The report prints its own limits beside its numbers.
-`HEARTBEAT_OBSERVE` runs every check and logs every verdict while
-surfacing nothing: the unobserved arm, for measuring what the reminder
-itself changes. `--cut <ISO time>` adds the blocked rounds per turn
-before and after that time, per model and check: the measure of a
-change that moves work from the model into the hook.
-
-A check defect that fires wrongly still lands in the corpus as model
-non-compliance. The correction is a **dispute**: a line in the store's
-`diligence/disputes.jsonl` naming the check, the window, and the
-ticket that filed the defect, written at diagnosis time. The report
-counts matching failures apart — billed to neither side — while the
-records themselves stay immutable; a dispute without a filed ticket is
-rejected, because an eraser the recorder could reach for is exactly
-what the corpus must not have.
-
-The rendered page makes the same numbers legible per stretch:
-a sessions section leads the page — one chip per session, and the chip
-both unfolds that session's stretches and filters the thread lists.
-Every seal is a thin rule carrying when, the threads touched, the
-checks that fired (ignored ones marked), the reminder count, and total
-tokens and wall-span weighted against the session's own median.
-Clean stretches stay quiet; reminders go amber; a stretch that was
-reminded and still did not finish goes red.
-A compaction reset renders as an explicit gap, never as zero, and
-seals from before the digest existed collapse to one counted line.
+`diligence.mjs` reports what the reminders cost against what they buy.
+[diligence.md](diligence.md) describes the report, its disputes, and the page's stretches.
 
 ## Reconciling against the world
 

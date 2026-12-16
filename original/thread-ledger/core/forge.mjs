@@ -4,7 +4,7 @@
 // recognized from the tool calls a turn made, because the forge itself
 // is not reachable from here. Pure and browser-safe.
 
-import { ghApiWrites } from "./shell.mjs";
+import { ghApiNumbers, ghApiWrites } from "./shell.mjs";
 
 /**
  * The attribution footer every Claude-authored forge post carries.
@@ -199,10 +199,10 @@ export function ticketWrites(text, since) {
     if (record.type === "user") {
       for (const block of content) {
         if (block?.type !== "tool_result") continue;
-        const creates = pendingCreates.get(block.tool_use_id);
-        if (!creates) continue;
+        const pending = pendingCreates.get(block.tool_use_id);
+        if (!pending) continue;
         pendingCreates.delete(block.tool_use_id);
-        for (const ticket of createdTickets(resultText(block.content), creates)) {
+        for (const ticket of createdTickets(resultText(block.content), pending)) {
           written.add(ticket.toLowerCase());
         }
       }
@@ -218,10 +218,12 @@ export function ticketWrites(text, since) {
           if (write.n !== null) {
             written.add(`${write.repo}#${write.n}`.toLowerCase());
           } else {
-            creates.push({ repo: write.repo, bare: write.bare });
+            creates.push(write.repo);
           }
         }
-        if (creates.length && block.id) pendingCreates.set(block.id, creates);
+        if (creates.length && block.id) {
+          pendingCreates.set(block.id, { creates, printed: ghApiNumbers(input.command ?? "") });
+        }
         continue;
       }
       if (!input.owner || !input.repo) continue;
@@ -237,7 +239,7 @@ export function ticketWrites(text, since) {
       if (Number.isInteger(n)) {
         written.add(`${repo}#${n}`.toLowerCase());
       } else if (input.method === "create" && block.id) {
-        pendingCreates.set(block.id, [{ repo, bare: false }]);
+        pendingCreates.set(block.id, { creates: [repo], printed: [] });
       }
     }
   }
@@ -251,33 +253,35 @@ export function ticketWrites(text, since) {
  *
  * A create counts as a write of every ticket its output links for its
  * repository. A create whose `--jq` selects `.number` prints the bare
- * number instead: each line of the output that is a bare number counts
+ * number instead: a line of the output that is a bare number counts
  * for such a create.
  *
- * DECISION:SCOPE — bare numbers pair with the `.number` creates in
- * command order, one line each, because a create prints one number and
- * the creates run in that order. A bare-number line past the last such
- * create, or in a call with none, is a number no create produced and
- * counts for nothing: a read's `--jq .comments` or `wc -l` prints one
- * too.
+ * DECISION:SCOPE — bare numbers pair with the calls that print one, in
+ * command order, one line each, because each such call prints one
+ * number and the calls run in that order. A call that prints one
+ * without creating a ticket, as a comment call printing its id with
+ * `--jq .id`, takes its line and names nothing (skills#391). A
+ * bare-number line past the last such call is a number no create
+ * produced and counts for nothing: a read's `--jq .comments` or `wc -l`
+ * prints one too.
  *
  * @param {string} text the tool result's text
- * @param {{repo: string, bare: boolean}[]} creates the call's creates,
- *   in command order
+ * @param {{creates: string[], printed: {create: string|null}[]}} pending
+ *   the repositories the call's creates write to, and the calls that
+ *   print one bare number, each in command order
  * @returns {string[]} the created tickets, repository as the call wrote it
  */
-function createdTickets(text, creates) {
+function createdTickets(text, { creates, printed }) {
   const tickets = [];
-  for (const repo of new Set(creates.map((create) => create.repo))) {
+  for (const repo of new Set(creates)) {
     for (const n of issueNumbersIn(text, repo)) tickets.push(`${repo}#${n}`);
   }
   const numbers = text
     .split("\n")
     .map((line) => /^\s*(\d+)\s*$/.exec(line)?.[1])
     .filter(Boolean);
-  const bare = creates.filter((create) => create.bare);
-  bare.forEach((create, index) => {
-    if (numbers[index]) tickets.push(`${create.repo}#${numbers[index]}`);
+  printed.forEach((call, index) => {
+    if (call.create && numbers[index]) tickets.push(`${call.create}#${numbers[index]}`);
   });
   return tickets;
 }

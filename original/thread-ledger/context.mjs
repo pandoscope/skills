@@ -365,6 +365,9 @@ export function context(input) {
       .map((name) => name.trim())
       .filter(Boolean),
     renderPath: process.env.LEDGER_RENDER_PATH || null,
+    // Where the response check writes the open tree; unset, it goes to
+    // the directory of clones, as `ledger references` writes it (skills#401).
+    openPath: process.env.LEDGER_OPEN_PATH || null,
     answers: readAnswers(),
     clones: clonesUnder(process.env.HEARTBEAT_REPO_ROOT || null),
     summary: readTurnSummary(),

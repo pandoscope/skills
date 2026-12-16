@@ -11,32 +11,36 @@ import fs from "node:fs";
 import { LedgerError } from "../core.mjs";
 import { gitOrNull } from "../store/io.mjs";
 
+/** The scalar fields `orderFields` reads. */
+const SCALARS = ["subject", "role", "pass"];
+
 /**
- * The `subject` and `tickets` of an order file.
+ * The `subject`, `role`, `pass` and `tickets` of an order file.
  *
- * DECISION:SCOPE — a line reader for the two fields, not a YAML parser:
+ * DECISION:SCOPE — a line reader for these fields, not a YAML parser:
  * the order check of the waybill holds every order file to the flat
  * shape its README shows, `subject: <ref>` and `tickets:` with one
  * `  - <ref>` per line, and the skill ships with no dependency.
  *
  * @param {string} text the order file
- * @returns {{subject: string|null, tickets: string[]}}
+ * @returns {{subject: string|null, role: string|null, pass: string|null, tickets: string[]}}
+ *   each scalar null where the file has none
  */
 export function orderFields(text) {
-  let subject = null;
+  const fields = { subject: null, role: null, pass: null };
   const tickets = [];
   let inTickets = false;
   for (const line of String(text).split("\n")) {
     const field = /^(\w+):\s*(.*?)\s*$/.exec(line);
     if (field) {
       inTickets = field[1] === "tickets";
-      if (field[1] === "subject") subject = field[2] || null;
+      if (SCALARS.includes(field[1])) fields[field[1]] = field[2] || null;
       continue;
     }
     const item = /^\s+-\s*(\S+)\s*$/.exec(line);
     if (inTickets && item) tickets.push(item[1]);
   }
-  return { subject, tickets };
+  return { ...fields, tickets };
 }
 
 /**
@@ -79,12 +83,15 @@ function batch(repo, specs) {
  *
  * Every branch `order/<name>`, remote-tracking first: a fetch keeps
  * them current, and the session's own order is checked out as a local
- * branch of the same name. Each order carries its subject, its tickets
- * and the session its result file names.
+ * branch of the same name. Each order carries its subject, its role,
+ * its pass, its tickets, the session its result file names, and what
+ * the result file says of the order's state and findings (skills#391).
  *
  * @param {string} waybill the waybill clone
- * @returns {{orders: Map<string, {name: string, subject: string|null, tickets: string[], session: string|null}>, note: string|null}}
- *   the orders by name, and why none were read when the checkout is not a clone
+ * @returns {{orders: Map<string, {name: string, subject: string|null, role: string|null, pass: string|null, tickets: string[], session: string|null, result: {state: string|null, findings: number|null}|null}>, note: string|null}}
+ *   the orders by name, and why none were read when the checkout is not a
+ *   clone; `result` is null when the branch holds no result file, and
+ *   `findings` counts the result's findings, null when it holds no list
  * @throws {LedgerError} when an order's result file does not parse
  */
 export function readOrders(waybill) {
@@ -116,16 +123,20 @@ export function readOrders(waybill) {
   names.forEach((name, i) => {
     const file = contents[2 * i];
     if (file === null) return;
-    const result = contents[2 * i + 1];
+    const text = contents[2 * i + 1];
     let session = null;
-    if (result !== null) {
+    let result = null;
+    if (text !== null) {
+      let data;
       try {
-        session = JSON.parse(result).session_id ?? null;
+        data = JSON.parse(text);
       } catch (error) {
         throw new LedgerError(`the result file results/${name}.json on ${byName.get(name)} in ${waybill} does not parse: ${error}`);
       }
+      session = data.session_id ?? null;
+      result = { state: typeof data.state === "string" ? data.state : null, findings: Array.isArray(data.findings) ? data.findings.length : null };
     }
-    orders.set(name, { name, ...orderFields(file), session });
+    orders.set(name, { name, ...orderFields(file), session, result });
   });
   return { orders, note: null };
 }

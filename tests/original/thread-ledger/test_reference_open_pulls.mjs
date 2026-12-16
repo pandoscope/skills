@@ -18,6 +18,7 @@ import {
   appendRecords,
   ghCalls,
   issue,
+  openTree,
   opened,
   pull,
   references,
@@ -30,6 +31,7 @@ import {
 const SK12 = "[sk#12](https://github.com/pandoscope/skills/issues/12)";
 const SK34 = "[sk#34](https://github.com/pandoscope/skills/issues/34)";
 const PR60 = "[sk!60](https://github.com/pandoscope/skills/pull/60)";
+const PR61 = "[sk!61](https://github.com/pandoscope/skills/pull/61)";
 const LIST = "repos/pandoscope/skills/issues?";
 
 /**
@@ -68,9 +70,9 @@ function laterTurns(lists, { replies = {}, firstWork = "Looked around." } = {}) 
   return { s, runs };
 }
 
-/** The first part of the command's output. */
+/** The open tree the run wrote to its file. */
 function openPart(result) {
-  return result.stdout.split("\n---\n")[0];
+  return openTree(result);
 }
 
 describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () => {
@@ -78,7 +80,7 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
     const { runs } = laterTurns([[pull(60, "Unnamed fix", { body: "CLOSES #12" })]]);
     assert.equal(
       openPart(runs[0].result),
-      ["**Open in the session**", "", "- fix-it", `  - OPEN: ${SK12} - Fix it`, `    - OPEN: ${PR60} - Unnamed fix`, ""].join("\n"),
+      ["- fix-it", `  - OPEN: ${SK12} - Fix it`, `    - OPEN: ${PR60} - Unnamed fix`, ""].join("\n"),
     );
   });
 
@@ -90,8 +92,6 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
     assert.equal(
       openPart(runs[0].result),
       [
-        "**Open in the session**",
-        "",
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
         `    - OPEN: ${PR60} - Unnamed fix`,
@@ -118,7 +118,7 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
     assert.ok(since && new Date(since) <= new Date(CREATED), `the list starts at ${since}, after the ticket was opened at ${CREATED}`);
   });
 
-  it("leaves out a pull request that only advances the ticket, and one that closes it but is no longer open", () => {
+  it("shows a pull request that only advances the ticket in the short form (skills#387), and leaves out one that closes it but is no longer open", () => {
     const { runs } = laterTurns([
       [
         pull(61, "Advances it", { body: "ADVANCES #12" }),
@@ -126,8 +126,11 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
         pull(63, "Dropped fix", { state: "closed", body: "FIXES #12" }),
       ],
     ]);
-    assert.equal(openPart(runs[0].result), ["**Open in the session**", "", "- fix-it", `  - OPEN: ${SK12} - Fix it`, ""].join("\n"));
-    assert.doesNotMatch(runs[0].result.stdout, /sk!6[123]/);
+    assert.equal(
+      openPart(runs[0].result),
+      ["- fix-it", `  - OPEN: ${SK12} - Fix it`, `    - ${PR61} (advances)`, ""].join("\n"),
+    );
+    assert.doesNotMatch(openTree(runs[0].result), /sk!6[23]/);
   });
 });
 

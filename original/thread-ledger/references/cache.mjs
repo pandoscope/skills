@@ -4,9 +4,9 @@
 // reference first appears, and once per turn refreshes what the cache
 // holds as open, with one list request per repository. That list also
 // brings every open pull request whose body closes a cached ticket
-// (skills#384). A reference the cache holds as closed or merged is
-// never asked for again. The Stop hook reads the cache and asks the
-// forge nothing.
+// (skills#384) or advances one (skills#387). A reference the cache holds as closed or merged is
+// never asked for again, nor one the forge answered it cannot find
+// (skills#391). The Stop hook reads the cache and asks the forge nothing.
 // Header contract: `../ledger.mjs`.
 
 import { spawnSync } from "node:child_process";
@@ -67,10 +67,42 @@ export function writeCache(root, cache) {
 }
 
 /**
+ * The forge's answer that the path it was asked names nothing: the
+ * reference does not exist, was deleted, or lies in a repository the
+ * session cannot read (skills#391).
+ */
+export class ForgeNotFound extends LedgerError {
+  /**
+   * @param {string} apiPath the path the forge was asked
+   * @param {string} message gh's report
+   */
+  constructor(apiPath, message) {
+    super(message);
+    this.apiPath = apiPath;
+  }
+}
+
+/**
+ * The forge's answer that the session's rate limit is reached, primary
+ * or secondary (skills#395).
+ */
+export class ForgeRateLimited extends LedgerError {}
+
+// gh's report of a forge that answered "Not Found" or "Gone".
+const NOT_FOUND = /\(HTTP (?:404|410)\)/;
+
+// gh's report of a forge that answered a rate limit: GitHub's 403 says
+// "rate limit" in its message, and a 429 is one by its status.
+const RATE_LIMITED = /rate limit|\(HTTP 429\)/i;
+
+/**
  * A forge reader through `gh api`.
  *
  * @param {string} base the forge's web base, such as https://github.com
  * @returns {(apiPath: string) => any} reads one API path and returns its JSON
+ * @throws {ForgeNotFound} when the forge answers that the path names nothing
+ * @throws {ForgeRateLimited} when the forge answers that the rate limit is reached
+ * @throws {LedgerError} when gh does not run, fails otherwise, or prints no JSON
  */
 export function ghReader(base) {
   const host = new URL(base).host;
@@ -83,7 +115,10 @@ export function ghReader(base) {
       );
     }
     if (run.status !== 0) {
-      throw new LedgerError(`gh api --hostname ${host} ${apiPath} failed (exit ${run.status}): ${run.stderr.trim()}`);
+      const message = `gh api --hostname ${host} ${apiPath} failed (exit ${run.status}): ${run.stderr.trim()}`;
+      if (NOT_FOUND.test(run.stderr)) throw new ForgeNotFound(apiPath, message);
+      if (RATE_LIMITED.test(run.stderr)) throw new ForgeRateLimited(message);
+      throw new LedgerError(message);
     }
     try {
       return JSON.parse(run.stdout);
@@ -99,8 +134,9 @@ export function ghReader(base) {
  * A closing keyword says which ticket the pull request builds
  * (skills#376), so `tickets` lists the tickets it closes first, each
  * part in the body's order; the tree places the pull request under the
- * first, and also under every other ticket of `closes` it shows
- * (skills#384).
+ * first, and also under every other ticket of `tickets` it shows: in
+ * full under one it closes (skills#384), in a short form under one it
+ * only advances (skills#387).
  *
  * @param {string|null|undefined} body the pull request's body
  * @param {string} repo the pull request's repository, for a bare `#n`
@@ -193,7 +229,8 @@ function listStart(entry) {
  * last read before the turn began. One list request per repository, for
  * everything changed since the earliest `listStart` of an open entry
  * there. The answer updates every cached entry it holds, and adds each
- * open pull request whose body closes a cached ticket (skills#384).
+ * open pull request whose body closes a cached ticket (skills#384) or
+ * advances one (skills#387), of any repository.
  * Every open entry of the repository then counts as read and listed now.
  *
  * DECISION:SCOPE — the list adds no pull request of the waybill: an
@@ -231,7 +268,7 @@ export function refreshOpen(cache, keys, read, turnStart, repoOf, now, waybill) 
           cache.refs[key] = { ...issueEntry(item, repo, repoOf, now), head: known.head ?? null, listed: known.listed ?? false };
         } else if (item.pull_request && item.state === "open" && repo !== waybill) {
           const entry = issueEntry(item, repo, repoOf, now);
-          if (entry.closes.some((ticket) => cache.refs[ticket]?.kind === "issue")) cache.refs[key] = { ...entry, head: null };
+          if (entry.tickets.some((ticket) => cache.refs[ticket]?.kind === "issue")) cache.refs[key] = { ...entry, head: null };
         }
       }
       if (items.length < 100) break;

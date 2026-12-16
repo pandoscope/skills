@@ -5,7 +5,10 @@
 // the turn's reference list, so the principal sees what the turn
 // touched, linked. Header contract: `../heartbeat.mjs`.
 
+import fs from "node:fs";
+
 import { readCache } from "../references/cache.mjs";
+import { openLine, openPath, openText, writeOpenFile } from "../references/open-file.mjs";
 import { readShortcodeMap, waybillOf } from "../store/shortcodes.mjs";
 import { missingReferences, referenceList } from "../references.mjs";
 
@@ -13,7 +16,9 @@ import { missingReferences, referenceList } from "../references.mjs";
  * Check 6 — the reply ends with the reference list (skills#342, skills#365).
  *
  * The list is built in code (`ledger references`, `../references.mjs`),
- * so the hook compares rather than grades: the form of the references
+ * so the hook compares rather than grades. The command writes what is
+ * open in the session to a file, so the hook compares the reply's end
+ * with the turn's part alone (skills#394). The form of the references
  * in the reply's body fails nothing. The hook reads titles and states
  * from the store's cache and asks the forge nothing, and it compares
  * which references the reply's list names, not the text: a title or a
@@ -21,6 +26,11 @@ import { missingReferences, referenceList } from "../references.mjs";
  * left out blocks once, and the reason carries the finished list, so
  * the session answers with one short closing message instead of
  * repeating its reply.
+ *
+ * On every Stop the check writes the open tree it has just built to the
+ * file the command writes, so the file is current at every turn's end
+ * without a model turn (skills#401). A failed write changes no verdict;
+ * the detail names it. The preflight writes nothing.
  *
  * @returns {{verdict: string, detail: string, reason?: string}}
  */
@@ -41,7 +51,8 @@ export function checkResponseHygiene(ctx) {
     // No map was consulted, and "never looked" must not read as "clean".
     return { verdict: "unconfigured", detail: `${map.note} — the response was not examined` };
   }
-  const { text: list, owed, note } = referenceList({
+  const now = new Date().toISOString();
+  const { open, tickets, turn: list, owed, note } = referenceList({
     events: ctx.events,
     session: ctx.session,
     sessionUrl: ctx.sessionUrl ?? null,
@@ -53,8 +64,10 @@ export function checkResponseHygiene(ctx) {
     waybillRoot: waybillOf(ctx.root),
     cache: readCache(ctx.root),
     read: null,
+    now,
   });
-  const noted = note ? `; ${note}` : "";
+  const written = ctx.preflight ? null : writeOpen(ctx, open, tickets, now);
+  const noted = [note, written].filter(Boolean).map((text) => `; ${text}`).join("");
   if (!owed || !list) {
     return { verdict: "pass", detail: `no thread active and no reference named — no list owed${noted}` };
   }
@@ -76,4 +89,36 @@ export function checkResponseHygiene(ctx) {
       list,
     ].join("\n"),
   };
+}
+
+/**
+ * Write the open tree to the file `ledger references` writes (skills#401).
+ *
+ * DECISION:FALLBACK: neither `LEDGER_OPEN_PATH` nor `HEARTBEAT_REPO_ROOT`
+ * names where the file goes, or `HEARTBEAT_REPO_ROOT` names a directory
+ * that does not exist. In its place: no file is written, and the verdict
+ * stands as it would; the hook makes no directory of clones, which would
+ * hide a mistyped root from the clone-config check of later turns. Told:
+ * the check's detail, as for a file that could not be written. Test:
+ * "names a missing place for the open file in the detail, and changes no
+ * verdict" and "makes no directory of clones that does not exist, and
+ * names it in the detail" in test_open_file_at_stop.mjs.
+ *
+ * @param {{openPath?: string|null, repoRoot: string|null}} ctx the hook's context
+ * @param {string} open the open tree, as `referenceList` returns it
+ * @param {number} tickets how many tickets the tree holds
+ * @param {string} now when it is written, as an ISO time
+ * @returns {string|null} the line that names the failure, or null when the
+ *   file was written and kept out of its work tree's changes
+ */
+function writeOpen(ctx, open, tickets, now) {
+  if (!ctx.openPath && !ctx.repoRoot) {
+    return "the open file is not written: neither LEDGER_OPEN_PATH nor HEARTBEAT_REPO_ROOT is set";
+  }
+  if (!ctx.openPath && !fs.existsSync(ctx.repoRoot ?? "")) {
+    return `the open file is not written: the directory of clones ${ctx.repoRoot}, from HEARTBEAT_REPO_ROOT, does not exist`;
+  }
+  const file = openPath(ctx.repoRoot ?? "", ctx.openPath ?? undefined);
+  const outcome = writeOpenFile(file, openText(open, now));
+  return outcome.failure ? openLine(file, tickets, outcome) : null;
 }
