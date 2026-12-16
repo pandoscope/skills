@@ -29,8 +29,7 @@ Its context holds:
 - the evidence, with the count of sessions behind it;
 - each neighbouring rule of the active set, with its id and counters.
 
-Its three options are the three verdicts most plausible for that candidate,
-out of these:
+The verdicts on a candidate are these seven:
 
 - **promote as recommended**;
 - **promote reworded**;
@@ -40,8 +39,28 @@ out of these:
 - **leave as proposal**;
 - **decline**.
 
-Every other verdict goes through the free-text slot the renderer appends,
-and so does the principal's own wording.
+## Two layers
+
+The question has two layers.
+Its first two options are the two verdicts that you find most plausible for that candidate.
+Its third option is **another verdict**.
+
+**another verdict** opens one follow-up question about the same candidate.
+Its options are the verdicts that the first layer did not list, at most three at a time, most plausible first.
+A verdict left over after that goes through the free-text slot the renderer appends.
+The principal's own wording goes through the free-text slot, in either layer.
+
+The follow-up is an ordinary question with the next number of the session.
+The follow-up's context names the candidate's first question by its id,
+for example "Follows S2Q3, another verdict."
+On recording, the follow-up's record carries `drill_down_of`,
+which names the record of the candidate's first question
+(`drill_down_of_slug` while both are drafts of one batch).
+
+The cap of three listed options per question stays.
+No question type is added to the session contract.
+
+## Rulings on a candidate
 
 - A promoted rule needs an id.
   An option that promotes proposes the rule's id in the option's text,

@@ -259,7 +259,7 @@ test("the skill says how a candidate becomes a grilling question", () => {
 // The two layers (pandoscope/skills#366, the principal's ruling of
 // 2026-12-16): a candidate's question lists two verdicts and "another
 // verdict"; that option opens one follow-up about the same candidate.
-red.fails("the skill puts a candidate's verdicts in two layers", () => {
+test("the skill puts a candidate's verdicts in two layers", () => {
   const text = skillText();
   assert.match(text, /first two options are the two verdicts[^.]*most plausible/, "layer 1 lists the two most plausible verdicts");
   assert.match(text, /third option is \*\*another verdict\*\*/, "layer 1's third option is another verdict");
@@ -268,7 +268,7 @@ red.fails("the skill puts a candidate's verdicts in two layers", () => {
   assert.match(text, /[Nn]o question type is added to the session contract/, "no question type is added");
 });
 
-red.fails("the skill says how another verdict opens the follow-up question", () => {
+test("the skill says how another verdict opens the follow-up question", () => {
   const text = skillText();
   assert.match(text, /\*\*another verdict\*\* opens one follow-up question about the same candidate/);
   assert.match(text, /verdicts that the first layer did not list, at most three at a time, most plausible first/, "the follow-up lists the rest, three at a time");
@@ -276,7 +276,7 @@ red.fails("the skill says how another verdict opens the follow-up question", () 
   assert.match(text, /own wording[^.]*free-text slot, in either layer/, "the principal's wording goes through free text in either layer");
 });
 
-red.fails("the skill records the follow-up with a link to the candidate's first question", () => {
+test("the skill records the follow-up with a link to the candidate's first question", () => {
   const text = skillText();
   assert.match(text, /follow-up's context names the candidate's first question by its id/, "the session JSON links the follow-up in its context");
   assert.match(text, /`drill_down_of`[^.]*candidate's first question/, "the record links the follow-up to the first question's record");
