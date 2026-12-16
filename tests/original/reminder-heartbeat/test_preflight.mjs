@@ -97,6 +97,13 @@ describe("preflight", () => {
     assert.deepEqual(outcomes, ["preflight"]);
   });
 
+  it("writes no open file, which the Stop alone writes (skills#401)", () => {
+    const dir = stage();
+    const result = preflight(dir, "All checks are green; nothing else changed this turn.\n");
+    assert.equal(result.status, 0, `expected clean preflight, got:\n${result.stdout}${result.stderr}`);
+    assert.ok(!fs.existsSync(path.join(dir, "repos", "open-in-session.md")), "the preflight wrote the open file");
+  });
+
   it("fails nothing over a bare ref in the draft", () => {
     // skills#342: the reply's body may name references in any form; the
     // hook compares the reference list the reply ends with instead.

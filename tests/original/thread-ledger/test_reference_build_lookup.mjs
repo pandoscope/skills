@@ -9,6 +9,8 @@
 // in the run. The reads a reference itself needs still fail the command.
 // `LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet` silences only a "Not Found" answer
 // to the read, which still leaves the order RUNNING and is not cached (skills#399).
+// Both settings are matched without regard to case, and an unknown value
+// keeps the default and is named on stderr, so it never fails the list (skills#401).
 // The fake gh of `reference_fixtures.mjs` answers and counts the requests.
 
 import assert from "node:assert/strict";
@@ -98,6 +100,11 @@ function turnLines(result) {
   return turnPart(result.stdout).split("\n");
 }
 
+/** The lines of stderr that say a setting holds a value it does not take (skills#401). */
+function settingLines(result, name) {
+  return result.stderr.split("\n").filter((line) => line.startsWith(`ledger: ${name} is `));
+}
+
 describe("ReferenceTree, the build-state lookup turned off (skills#395)", () => {
   it("makes no pulls request with LEDGER_BUILD_LOOKUP=off and shows the build order RUNNING", () => {
     const s = buildSession({ 40: pullFrom(40, "Fix it, part 40", BRANCH, { body: "CLOSES #12" }) });
@@ -120,12 +127,26 @@ describe("ReferenceTree, the build-state lookup turned off (skills#395)", () => 
     assert.ok(lines.includes(buildLine("DONE")), lines.join("\n"));
   });
 
-  it("fails, naming the setting, on a value other than `on` or `off`", () => {
+  it("exits 0, keeps the lookup on and names the variable once on stderr with LEDGER_BUILD_LOOKUP=false (skills#401)", () => {
     const s = buildSession({ 40: pullFrom(40, "Fix it, part 40", BRANCH, { body: "CLOSES #12" }) });
-    const result = run(s, { LEDGER_BUILD_LOOKUP: "of" });
-    assert.notEqual(result.status, 0, result.stdout);
-    assert.match(result.stderr, /LEDGER_BUILD_LOOKUP/);
-    assert.match(result.stderr, /"of"/);
+    const result = run(s, { LEDGER_BUILD_LOOKUP: "false" });
+    const lines = turnLines(result);
+    assert.ok(lines.includes(buildLine("DONE")), lines.join("\n"));
+    assert.equal(headReads(s).length, 1, headReads(s).join("\n"));
+    const named = settingLines(result, "LEDGER_BUILD_LOOKUP");
+    assert.equal(named.length, 1, result.stderr);
+    assert.match(named[0], /"false"/);
+    assert.match(named[0], /`on`/);
+    assert.match(named[0], /`off`/);
+  });
+
+  it("turns the lookup off with LEDGER_BUILD_LOOKUP=OFF, and names no setting (skills#401)", () => {
+    const s = buildSession({ 40: pullFrom(40, "Fix it, part 40", BRANCH, { body: "CLOSES #12" }) });
+    const result = run(s, { LEDGER_BUILD_LOOKUP: "OFF" });
+    const lines = turnLines(result);
+    assert.ok(lines.includes(buildLine("RUNNING")), lines.join("\n"));
+    assert.deepEqual(headReads(s), []);
+    assert.deepEqual(settingLines(result, "LEDGER_BUILD_LOOKUP"), [], result.stderr);
   });
 });
 
@@ -245,12 +266,31 @@ describe("ReferenceTree, a \"Not Found\" build-state lookup and its setting (ski
     assert.match(result.stderr, /pandoscope\/skills#40.*error connecting to api\.github\.com/);
   });
 
-  it("fails, naming the setting, on a value other than `named` or `quiet`", () => {
+  it("ends the \"Not Found\" line with the setting that silences it (skills#401)", () => {
+    const s = buildSession({ 40: { __fail: NOT_FOUND } });
+    const named = namesForty(run(s));
+    assert.equal(named.length, 1);
+    assert.ok(named[0].includes("LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet"), named[0]);
+  });
+
+  it("exits 0, still names a \"Not Found\" answer and names the variable once on stderr with an unknown value (skills#401)", () => {
     const s = buildSession({ 40: { __fail: NOT_FOUND } });
     const result = run(s, { LEDGER_BUILD_LOOKUP_NOT_FOUND: "silent" });
-    assert.notEqual(result.status, 0, result.stdout);
-    assert.match(result.stderr, /LEDGER_BUILD_LOOKUP_NOT_FOUND/);
-    assert.match(result.stderr, /"silent"/);
+    assert.ok(turnLines(result).includes(buildLine("RUNNING")), result.stdout);
+    assert.equal(namesForty(result).length, 1, result.stderr);
+    const named = settingLines(result, "LEDGER_BUILD_LOOKUP_NOT_FOUND");
+    assert.equal(named.length, 1, result.stderr);
+    assert.match(named[0], /"silent"/);
+    assert.match(named[0], /`named`/);
+    assert.match(named[0], /`quiet`/);
+  });
+
+  it("silences a \"Not Found\" answer with LEDGER_BUILD_LOOKUP_NOT_FOUND=Quiet, and names no setting (skills#401)", () => {
+    const s = buildSession({ 40: { __fail: NOT_FOUND } });
+    const result = run(s, { LEDGER_BUILD_LOOKUP_NOT_FOUND: "Quiet" });
+    assert.ok(turnLines(result).includes(buildLine("RUNNING")), result.stdout);
+    assert.deepEqual(namesForty(result), [], result.stderr);
+    assert.deepEqual(settingLines(result, "LEDGER_BUILD_LOOKUP_NOT_FOUND"), [], result.stderr);
   });
 });
 
@@ -265,6 +305,14 @@ describe("SKILL.md on the build-state lookup (skills#395)", () => {
 
   it("names the setting that silences a \"Not Found\" answer (skills#399)", () => {
     assert.match(section, /`LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet`/);
+  });
+
+  it("says where a user sets the variables so the hooks and the command both see them (skills#401)", () => {
+    assert.match(section, /the environment's variables, or the `env` block of `settings\.json`/);
+  });
+
+  it("stays under the repository's token cap (skills#401)", () => {
+    assert.ok(Math.ceil(Buffer.byteLength(text) / 4) <= 10000, `SKILL.md holds about ${Math.ceil(Buffer.byteLength(text) / 4)} tokens`);
   });
 
   it("says a failed lookup leaves the order RUNNING and a rate limit stops the run's further lookups", () => {

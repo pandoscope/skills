@@ -14,6 +14,9 @@ import { describe, it } from "node:test";
 import {
   git,
   issue,
+  text,
+  toolResult,
+  toolUse,
   openFile,
   openTree,
   opened,
@@ -160,6 +163,59 @@ describe("The open tree in a file", () => {
     assert.ok(line.startsWith(`Open in the session: 3 tickets, not written to \`${file}\`: `), line);
     assert.match(line, /ENOTDIR|EEXIST/);
     assert.match(turnPart(result.stdout), /sk#34/);
+  });
+});
+
+/** A session with no thread, and a turn that named nothing: its turn part is empty. */
+function emptyTurn() {
+  const s = sessionRoot([], { replies: REPLIES });
+  const transcript = transcriptOf(s.base, [
+    text("2026-12-10T10:01:00.000Z", "Looked around; nothing to touch."),
+    toolUse("2026-12-10T10:01:01.000Z", "t1"),
+    toolResult("2026-12-10T10:01:02.000Z", "t1"),
+  ]);
+  return { s, transcript };
+}
+
+describe("The open file's failures (skills#401)", () => {
+  it("prints the line that names an unwritten file when the turn part is empty, and exits 0", () => {
+    const { s, transcript } = emptyTurn();
+    const blocker = path.join(s.base, "a-file");
+    fs.writeFileSync(blocker, "not a directory\n");
+    const file = path.join(blocker, "open.md");
+    const result = references(s, transcript, { LEDGER_OPEN_PATH: file });
+    assert.equal(result.status, 0, result.stderr);
+    const lines = result.stdout.split("\n");
+    assert.equal(lines.length, 2, result.stdout);
+    assert.equal(lines[1], "", result.stdout);
+    assert.ok(lines[0].startsWith(`Open in the session: 0 tickets, not written to \`${file}\`: `), lines[0]);
+    assert.match(lines[0], /ENOTDIR|EEXIST/);
+  });
+
+  it("prints nothing when the turn part is empty and the file was written", () => {
+    const { s, transcript } = emptyTurn();
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(openTree(result), "Nothing open in the session.\n");
+  });
+
+  it("says the file was written when only its exclude entry fails, and exits 0", () => {
+    const { s, transcript } = session();
+    const work = path.join(s.base, "work");
+    fs.mkdirSync(work, { recursive: true });
+    git(work, "init", "-q", "-b", "main");
+    // A file where the directory of the exclude list belongs: the entry cannot be written.
+    fs.rmSync(path.join(work, ".git", "info"), { recursive: true, force: true });
+    fs.writeFileSync(path.join(work, ".git", "info"), "not a directory\n");
+    const file = path.join(work, "open-in-session.md");
+    const result = references(s, transcript, { LEDGER_OPEN_PATH: file });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(openTree(result), TREE);
+    const line = fileLine(result.stdout);
+    assert.ok(line.startsWith(`Open in the session: 3 tickets in \`${file}\``), line);
+    assert.match(line, /could not be kept out of the work tree's changes: .*(EEXIST|ENOTDIR)/);
+    assert.doesNotMatch(line, /not written/);
   });
 });
 
