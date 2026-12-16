@@ -84,11 +84,14 @@ function batch(repo, specs) {
  * Every branch `order/<name>`, remote-tracking first: a fetch keeps
  * them current, and the session's own order is checked out as a local
  * branch of the same name. Each order carries its subject, its role,
- * its pass, its tickets and the session its result file names.
+ * its pass, its tickets, the session its result file names, and what
+ * the result file says of the order's state and findings (skills#391).
  *
  * @param {string} waybill the waybill clone
- * @returns {{orders: Map<string, {name: string, subject: string|null, role: string|null, pass: string|null, tickets: string[], session: string|null}>, note: string|null}}
- *   the orders by name, and why none were read when the checkout is not a clone
+ * @returns {{orders: Map<string, {name: string, subject: string|null, role: string|null, pass: string|null, tickets: string[], session: string|null, result: {state: string|null, findings: number|null}|null}>, note: string|null}}
+ *   the orders by name, and why none were read when the checkout is not a
+ *   clone; `result` is null when the branch holds no result file, and
+ *   `findings` counts the result's findings, null when it holds no list
  * @throws {LedgerError} when an order's result file does not parse
  */
 export function readOrders(waybill) {
@@ -120,16 +123,20 @@ export function readOrders(waybill) {
   names.forEach((name, i) => {
     const file = contents[2 * i];
     if (file === null) return;
-    const result = contents[2 * i + 1];
+    const text = contents[2 * i + 1];
     let session = null;
-    if (result !== null) {
+    let result = null;
+    if (text !== null) {
+      let data;
       try {
-        session = JSON.parse(result).session_id ?? null;
+        data = JSON.parse(text);
       } catch (error) {
         throw new LedgerError(`the result file results/${name}.json on ${byName.get(name)} in ${waybill} does not parse: ${error}`);
       }
+      session = data.session_id ?? null;
+      result = { state: typeof data.state === "string" ? data.state : null, findings: Array.isArray(data.findings) ? data.findings.length : null };
     }
-    orders.set(name, { name, ...orderFields(file), session });
+    orders.set(name, { name, ...orderFields(file), session, result });
   });
   return { orders, note: null };
 }

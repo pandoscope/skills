@@ -5,8 +5,8 @@
 // holds as open, with one list request per repository. That list also
 // brings every open pull request whose body closes a cached ticket
 // (skills#384) or advances one (skills#387). A reference the cache holds as closed or merged is
-// never asked for again. The Stop hook reads the cache and asks the
-// forge nothing.
+// never asked for again, nor one the forge answered it cannot find
+// (skills#391). The Stop hook reads the cache and asks the forge nothing.
 // Header contract: `../ledger.mjs`.
 
 import { spawnSync } from "node:child_process";
@@ -67,10 +67,31 @@ export function writeCache(root, cache) {
 }
 
 /**
+ * The forge's answer that the path it was asked names nothing: the
+ * reference does not exist, was deleted, or lies in a repository the
+ * session cannot read (skills#391).
+ */
+export class ForgeNotFound extends LedgerError {
+  /**
+   * @param {string} apiPath the path the forge was asked
+   * @param {string} message gh's report
+   */
+  constructor(apiPath, message) {
+    super(message);
+    this.apiPath = apiPath;
+  }
+}
+
+// gh's report of a forge that answered "Not Found" or "Gone".
+const NOT_FOUND = /\(HTTP (?:404|410)\)/;
+
+/**
  * A forge reader through `gh api`.
  *
  * @param {string} base the forge's web base, such as https://github.com
  * @returns {(apiPath: string) => any} reads one API path and returns its JSON
+ * @throws {ForgeNotFound} when the forge answers that the path names nothing
+ * @throws {LedgerError} when gh does not run, fails otherwise, or prints no JSON
  */
 export function ghReader(base) {
   const host = new URL(base).host;
@@ -83,7 +104,9 @@ export function ghReader(base) {
       );
     }
     if (run.status !== 0) {
-      throw new LedgerError(`gh api --hostname ${host} ${apiPath} failed (exit ${run.status}): ${run.stderr.trim()}`);
+      const message = `gh api --hostname ${host} ${apiPath} failed (exit ${run.status}): ${run.stderr.trim()}`;
+      if (NOT_FOUND.test(run.stderr)) throw new ForgeNotFound(apiPath, message);
+      throw new LedgerError(message);
     }
     try {
       return JSON.parse(run.stdout);

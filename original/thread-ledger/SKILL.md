@@ -363,7 +363,14 @@ A turn that named nothing gets the line "Nothing named this turn."
 
 Each ticket and pull request gets a line with its state in capitals, its link in the shortcode form and its title:
 `XXX#n` for tickets, `XXX!n` for PRs, `XXX@<hash>` for commits.
+A line's text without the URL has a budget of 72 characters at the ticket's level and 4 fewer per level below;
+a longer title is cut at a word boundary and ends in "…"
+([skills#391](https://github.com/pandoscope/skills/issues/391)).
 An order's line links the order's name to its waybill pull request.
+It opens with `PLACED` while its branch holds no result file, `RUNNING` while the result file says `incomplete`,
+`DONE` once it says `complete`, and `CLOSED` once its waybill pull request is closed.
+A finished review's line ends with its finding count, such as `- no finding`.
+A build order is `DONE` once a pull request comes from its work branch, `claude/<code><n>-implement-<k>`.
 Where the order's result file names a session, an arrow and the session's link follow.
 An order without a waybill pull request reads `<name> - no pull request`, and only **This turn** shows it.
 The command reads an order's `subject` and `tickets` from the branch `order/<name>` of the waybill clone.
@@ -384,6 +391,7 @@ That list reaches back to when a ticket that no list has covered yet was opened,
 and brings each open pull request whose body closes or advances a cached ticket, of any repository.
 It finds a pull request only in a repository it lists, one where the list holds something open.
 A cache of an earlier layout is dropped once, and its references are read again.
+A reference the forge cannot find is left out, and the cache keeps the miss, so later runs do not ask.
 Without gh the command fails.
 
 The turn's work is the text up to the turn's last tool call, the tickets

@@ -33,6 +33,9 @@ const ISSUE_PATH = /^repos\/([\w.-]+)\/([\w.-]+)\/issues(?:\/(\d+)(\/comments)?)
 // A `--jq` expression that prints the created ticket's bare number.
 const SELECTS_NUMBER = /^\s*\.number\s*$/;
 
+// A `--jq` expression that prints one bare number: a ticket's, or a comment's id.
+const PRINTS_NUMBER = /^\s*\.(?:number|id)\s*$/;
+
 
 /**
  * The issue writes a shell command makes through `gh api`.
@@ -42,14 +45,11 @@ const SELECTS_NUMBER = /^\s*\.number\s*$/;
  * `--input` gives it a body. Only `repos/«owner»/«repo»/issues/«n»` and
  * its `comments` path count as writing ticket n (skills#353). A POST to
  * `repos/«owner»/«repo»/issues` creates a ticket whose number only the
- * command's output holds, so it comes back with `n: null`, and with
- * `bare: true` when its `--jq` selects `.number`, so that the output
- * holds the number with no link around it (skills#367).
+ * command's output holds, so it comes back with `n: null`.
  *
  * @param {string} command a Bash tool call's command line
- * @returns {{repo: string, n: number|null, bare: boolean}[]} one entry
- *   per write, in command order; `repo` is `owner/repo` as written;
- *   `bare` is true only for a create that prints its bare number
+ * @returns {{repo: string, n: number|null}[]} one entry per write, in
+ *   command order; `repo` is `owner/repo` as written
  */
 export function ghApiWrites(command) {
   const writes = [];
@@ -61,12 +61,39 @@ export function ghApiWrites(command) {
     if (!match) continue;
     const repo = `${match[1]}/${match[2]}`;
     if (match[3]) {
-      writes.push({ repo, n: Number(match[3]), bare: false });
+      writes.push({ repo, n: Number(match[3]) });
     } else if (call.method === "POST") {
-      writes.push({ repo, n: null, bare: SELECTS_NUMBER.test(call.jq) });
+      writes.push({ repo, n: null });
     }
   }
   return writes;
+}
+
+
+/**
+ * The `gh api` calls of a shell command that print one bare number,
+ * in command order: each call whose `--jq` selects `.number` or `.id`.
+ *
+ * A create whose `--jq` selects `.number` prints the new ticket's
+ * number with no link around it (skills#367). Any other such call
+ * prints a number that names no ticket: a comment's id, above all
+ * (skills#391).
+ *
+ * @param {string} command a Bash tool call's command line
+ * @returns {{create: string|null}[]} one entry per call; `create` is
+ *   the repository, `owner/repo` as written, of a create that prints
+ *   the new ticket's number, and null for every other call
+ */
+export function ghApiNumbers(command) {
+  const printed = [];
+  for (const words of commands(String(command))) {
+    const call = ghApiCall(words);
+    if (!call || !PRINTS_NUMBER.test(call.jq)) continue;
+    const match = ISSUE_PATH.exec(call.endpoint);
+    const creates = match && !match[3] && call.method === "POST" && SELECTS_NUMBER.test(call.jq);
+    printed.push({ create: creates ? `${match[1]}/${match[2]}` : null });
+  }
+  return printed;
 }
 
 

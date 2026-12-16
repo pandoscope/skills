@@ -51,9 +51,9 @@ function orderReplies(name, n) {
   return { [`repos/pandoscope/waybill/pulls?state=all&head=pandoscope:order/${name}`]: [orderPull(n, name)] };
 }
 
-/** An order's line, linked to its waybill pull request `n`. */
+/** The line of an order without a result file, linked to its waybill pull request `n`. */
 function orderLine(name, n) {
-  return `OPEN: [${name}](https://github.com/pandoscope/waybill/pull/${n})`;
+  return `PLACED: [${name}](https://github.com/pandoscope/waybill/pull/${n})`;
 }
 
 /** The first part of the command's output. */

@@ -85,8 +85,8 @@ const OPEN_PART = [
   "- fix-it",
   `  - OPEN: ${SK12} - Fix it`,
   `    - OPEN: ${PR40} - Fix it, part one`,
-  `      - OPEN: ${PROSE_LINE}`,
-  `      - OPEN: ${SPEC_LINE}`,
+  `      - PLACED: ${PROSE_LINE}`,
+  `      - RUNNING: ${SPEC_LINE}`,
 ];
 
 const RULE = ["", "---", "", "**This turn**", ""];
@@ -108,8 +108,8 @@ describe("ReferenceTree", () => {
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
     const lines = result.stdout.split("\n");
-    assert.ok(lines.includes(`      - OPEN: ${SPEC_LINE}`), result.stdout);
-    assert.ok(lines.includes(`      - OPEN: ${PROSE_LINE}`), result.stdout);
+    assert.ok(lines.includes(`      - RUNNING: ${SPEC_LINE}`), result.stdout);
+    assert.ok(lines.includes(`      - PLACED: ${PROSE_LINE}`), result.stdout);
   });
 
   it("prints the first part and says the second is empty for a turn that names nothing", () => {
@@ -133,8 +133,8 @@ describe("ReferenceTree", () => {
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
         `    - OPEN: ${PR40} - Fix it, part one`,
-        `      - OPEN: ${PROSE_LINE}`,
-        `      - OPEN: ${SPEC_LINE}`,
+        `      - PLACED: ${PROSE_LINE}`,
+        `      - RUNNING: ${SPEC_LINE}`,
         `    - MERGED: ${PR41} - Fix it, part two`,
         "",
       ].join("\n"),
@@ -156,8 +156,8 @@ describe("ReferenceTree", () => {
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
         `    - OPEN: ${PR40} - Fix it, part one`,
-        `      - OPEN: ${PROSE_LINE}`,
-        `      - OPEN: ${SPEC_LINE}`,
+        `      - PLACED: ${PROSE_LINE}`,
+        `      - RUNNING: ${SPEC_LINE}`,
         `    - MERGED: ${PR41} - Fix it, part two`,
         "",
       ].join("\n"),
@@ -179,8 +179,8 @@ describe("ReferenceTree", () => {
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
         `    - OPEN: ${PR40} - Fix it, part one`,
-        `      - OPEN: ${PROSE_LINE}`,
-        `      - OPEN: ${SPEC_LINE}`,
+        `      - PLACED: ${PROSE_LINE}`,
+        `      - RUNNING: ${SPEC_LINE}`,
         "",
       ].join("\n"),
     );
@@ -201,7 +201,7 @@ describe("ReferenceTree", () => {
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
         `    - OPEN: ${PR40} - Fix it, part one`,
-        `      - OPEN: ${SPEC_LINE}`,
+        `      - RUNNING: ${SPEC_LINE}`,
         "",
       ].join("\n"),
     );
@@ -249,8 +249,8 @@ const PR40_ALONE = [
   "- fix-it",
   `  - OPEN: ${SK12} - Fix it`,
   `    - OPEN: ${PR40} - Fix it, part one`,
-  `      - OPEN: ${PROSE_LINE}`,
-  `      - OPEN: ${SPEC_LINE}`,
+  `      - PLACED: ${PROSE_LINE}`,
+  `      - RUNNING: ${SPEC_LINE}`,
   "",
 ].join("\n");
 
@@ -298,8 +298,8 @@ describe("ReferenceTree, what the turn named (skills#376)", () => {
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
         `    - OPEN: ${PR40} - Fix it, part one`,
-        `      - OPEN: ${PROSE_LINE}`,
-        `      - OPEN: ${SPEC_LINE}`,
+        `      - PLACED: ${PROSE_LINE}`,
+        `      - RUNNING: ${SPEC_LINE}`,
         `    - MERGED: ${PR41} - Fix it, part two`,
         "",
       ].join("\n"),
@@ -374,7 +374,7 @@ describe("ReferenceTree, orders without a waybill pull request (skills#376)", ()
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
         `    - OPEN: ${PR40} - Fix it, part one`,
-        `      - ${PROSE} - no pull request`,
+        `      - PLACED: ${PROSE} - no pull request`,
         "",
       ].join("\n"),
     );
