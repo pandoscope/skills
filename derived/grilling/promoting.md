@@ -71,5 +71,6 @@ No question type is added to the session contract.
 - **leave as proposal** promotes nothing and holds back nothing:
   the session's pull request is still approved with its records.
 
-Each verdict that promotes becomes one `pref-promote:` commit on the session's pull request,
+The session writes one `pref-promote:` commit per promoted rule on the session's pull request,
 in the form the store's conventions give it.
+A verdict that promotes more than one rule, such as a **split**, gets one commit for each rule.

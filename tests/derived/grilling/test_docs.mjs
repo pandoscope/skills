@@ -281,3 +281,13 @@ test("the skill records the follow-up with a link to the candidate's first quest
   assert.match(text, /follow-up's context names the candidate's first question by its id/, "the session JSON links the follow-up in its context");
   assert.match(text, /`drill_down_of`[^.]*candidate's first question/, "the record links the follow-up to the first question's record");
 });
+
+// Review finding 0 of review_spec-fidelity_sonnet_sk408_1c: the ticket
+// counts one `pref-promote:` commit per promoted rule, so a verdict that
+// promotes more than one rule, such as a split, gets one commit per rule.
+test("promoting.md writes one pref-promote commit per promoted rule, not per verdict", () => {
+  const promoting = skillFile("promoting.md");
+  assert.doesNotMatch(promoting, /verdict that promotes becomes one `pref-promote:` commit/, "the count is per rule, not per verdict");
+  assert.match(promoting, /one `pref-promote:` commit per promoted rule/);
+  assert.match(promoting, /verdict that promotes more than one rule[^.]*\*\*split\*\*[^.]*one commit for each rule/, "a split gets one commit for each rule");
+});
