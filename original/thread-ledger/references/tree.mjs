@@ -12,7 +12,7 @@
 // (skills#391).
 
 import { LedgerError } from "../core.mjs";
-import { ForgeNotFound, issueEntry, pullEntry } from "./cache.mjs";
+import { ForgeNotFound, ForgeRateLimited, issueEntry, pullEntry } from "./cache.mjs";
 
 const STATE = { open: "OPEN", closed: "CLOSED", merged: "MERGED" };
 
@@ -24,6 +24,30 @@ const STEP = 4;
 
 /** The work branch of a build order `implement_build_<tier>_<code><n>_<k>`: `claude/<code><n>-implement-<k>`. */
 const BUILD_NAME = /^implement_build_[^_]+_([a-z]*\d+)_(\d+)$/;
+
+/**
+ * Whether the build-state lookup is on, from `LEDGER_BUILD_LOOKUP` (skills#395).
+ *
+ * @param {string|undefined} value the variable's value
+ * @returns {boolean} true when unset, empty or `on`, false for `off`
+ * @throws {LedgerError} for any other value
+ */
+export function buildLookupOn(value) {
+  if (value === undefined || value === "" || value === "on") return true;
+  if (value === "off") return false;
+  throw new LedgerError(`LEDGER_BUILD_LOOKUP is ${JSON.stringify(value)}; it takes \`on\` or \`off\`, and unset means on`);
+}
+
+/**
+ * The state of one run's build-state lookup, shared by every tree the run builds (skills#395).
+ *
+ * @param {boolean} on whether `LEDGER_BUILD_LOOKUP` lets the run read head branches
+ * @returns {{on: boolean, limited: boolean, failed: {key: string, message: string}[]}}
+ *   `limited` once the forge answered a rate limit, and each read that failed
+ */
+export function headLookup(on) {
+  return { on, limited: false, failed: [] };
+}
 
 /**
  * Where an order stands among the orders of one parent (skills#387).
@@ -48,6 +72,7 @@ function orderRank(order) {
  * @param {Map<string, object>} input.orders the waybill clone's orders by name
  * @param {string|null} input.waybill the waybill's repository, `owner/repo`, when the shortcode map names it
  * @param {string} input.now the time of a read
+ * @param {ReturnType<typeof headLookup>} input.lookup the run's build-state lookup, updated in place
  * @returns {{nodes: Map<string, object>, idOf: (item: object) => string, missed: string[]}}
  *   the nodes by id, each with `parent`, `children` and `thread`, the
  *   id an item maps to, and the references the forge answered it cannot
@@ -57,7 +82,7 @@ function orderRank(order) {
  *   `advance` of its own; a pull request that closes no ticket carries
  *   `short`, and its `parent` names the first ticket it advances
  */
-export function buildTree({ reading, items, cache, read, orders, waybill, now }) {
+export function buildTree({ reading, items, cache, read, orders, waybill, now, lookup }) {
   const { repos, ref, repoOf } = reading;
   const inMap = new Set(Object.values(repos));
   const nodes = new Map();
@@ -237,7 +262,33 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
    * request that closes or advances the build's subject ticket is read
    * once through the pulls endpoint and kept in the cache, where a head
    * branch never changes: one request per such pull request, ever.
+   * `LEDGER_BUILD_LOOKUP=off` turns these reads off; a cached head still counts (skills#395).
    */
+  /**
+   * Cache the head branch of the pull request `key`, unless the lookup is off or stopped.
+   *
+   * DECISION:FALLBACK: the head branch of a candidate pull request of a build (skills#395).
+   * Missing: the head, because `LEDGER_BUILD_LOOKUP=off`, the forge refused its read,
+   * or the forge answered a rate limit earlier in the run.
+   * In its place: no head, so the build order shows RUNNING unless another candidate's
+   * cached head is its work branch; a failure is cached nowhere, and a later run asks again.
+   * Told: each failed read in `lookup.failed`, which `ledger references` prints to stderr,
+   * with a line of its own once the rate limit stopped the run's reads.
+   * Test: "exits 0, shows RUNNING and names the failure once on stderr when the read hits
+   * the rate limit" and "makes no pulls request with LEDGER_BUILD_LOOKUP=off and shows the
+   * build order RUNNING" in test_reference_build_lookup.mjs.
+   */
+  const readHead = (key, repo, entry) => {
+    if (!lookup.on || lookup.limited || lookup.failed.some((failure) => failure.key === key)) return;
+    try {
+      cache.refs[key] = { ...entry, head: pullEntry(read(`repos/${repo}/pulls/${key.slice(repo.length + 1)}`), repo, repoOf, now).head };
+    } catch (error) {
+      if (!(error instanceof LedgerError)) throw error;
+      lookup.failed.push({ key, message: error.message });
+      if (error instanceof ForgeRateLimited) lookup.limited = true;
+    }
+  };
+
   const built = (order) => {
     if (order?.role !== "implementer" || order.pass !== "build" || order.result?.state !== "incomplete") return false;
     const name = BUILD_NAME.exec(order.name);
@@ -247,13 +298,7 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now })
     for (const [key, entry] of Object.entries(cache.refs)) {
       if (entry.kind !== "pull" || entry.state === "closed" || !(entry.tickets ?? []).includes(subject)) continue;
       const repo = key.replace(/#\d+$/, "");
-      if (!entry.head && read && inMap.has(repo) && repo !== waybill) {
-        try {
-          cache.refs[key] = { ...entry, head: pullEntry(read(`repos/${repo}/pulls/${key.slice(repo.length + 1)}`), repo, repoOf, now).head };
-        } catch (error) {
-          if (!(error instanceof ForgeNotFound)) throw error;
-        }
-      }
+      if (!entry.head && read && inMap.has(repo) && repo !== waybill) readHead(key, repo, entry);
       if (cache.refs[key].head === branch) return true;
     }
     return false;

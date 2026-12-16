@@ -46,6 +46,7 @@ import { renderPage } from "./store/pages.mjs";
 import { referenceList } from "./references.mjs";
 import { ghReader, readCache, writeCache } from "./references/cache.mjs";
 import { openLine, openPath, openText, writeOpenFile } from "./references/open-file.mjs";
+import { buildLookupOn } from "./references/tree.mjs";
 import { USAGE, declareText, eventFrom, parseArgs } from "./store/cli.mjs";
 
 // The surface the heartbeat and the tests import from the entry point,
@@ -247,7 +248,8 @@ function references(root, transcript, opts) {
   if (!since) throw new LedgerError(`the transcript ${transcript} holds no user turn, so there is no turn to list`);
   const cache = readCache(root);
   const now = new Date().toISOString();
-  const { open, tickets, turn, note, missed } = referenceList({
+  const buildLookup = buildLookupOn(process.env.LEDGER_BUILD_LOOKUP);
+  const { open, tickets, turn, note, missed, lookup } = referenceList({
     events: readAll(root),
     session,
     sessionUrl,
@@ -260,6 +262,7 @@ function references(root, transcript, opts) {
     cache,
     read: ghReader(forgeOf(map.config).base),
     now,
+    buildLookup,
   });
   writeCache(root, cache);
   const file = openPath(repos, process.env.LEDGER_OPEN_PATH);
@@ -267,6 +270,12 @@ function references(root, transcript, opts) {
   if (note) process.stderr.write(`ledger: ${note}\n`);
   for (const key of missed) {
     process.stderr.write(`ledger: the forge cannot find ${key}, so the list leaves it out and no later run asks for it\n`);
+  }
+  for (const { key, message } of lookup.failed) {
+    process.stderr.write(`ledger: cannot read the head branch of ${key}, so its build order stays RUNNING until a later run reads it: ${message}\n`);
+  }
+  if (lookup.limited) {
+    process.stderr.write("ledger: the forge's rate limit is reached, so this run read no further head branch; LEDGER_BUILD_LOOKUP=off turns these reads off\n");
   }
   return turn ? `${openLine(file, tickets, failure)}\n\n${turn}\n` : "";
 }

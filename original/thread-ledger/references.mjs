@@ -15,7 +15,7 @@ import { refreshOpen } from "./references/cache.mjs";
 import { TURN_HEADING } from "./references/headings.mjs";
 import { activeIn, namedIn, openedIn, recordedIn, sessionOf, turnWindows } from "./references/named.mjs";
 import { readOrders } from "./references/orders.mjs";
-import { buildTree, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
+import { buildTree, headLookup, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
 
 export { commitOf } from "./references/named.mjs";
 export { OPEN_LINE, OPEN_TITLE, TURN_HEADING } from "./references/headings.mjs";
@@ -114,22 +114,25 @@ function rootThreads(nodes, shown) {
  * @param {{refs: object, orders: object}} turn.cache titles and states, updated in place when `read` is given
  * @param {((apiPath: string) => any) | null} turn.read the forge reader, or null to ask the forge nothing
  * @param {string} [turn.now] the time of a read
+ * @param {boolean} [turn.buildLookup] false to read no head branch for a build's state
+ *   (skills#395); the Stop hook, which reads nothing, leaves it out
  * DECISION:SCOPE — a reference the forge cannot find stands nowhere,
  * and the list goes on without it (skills#391).
  *
- * @returns {{open: string, tickets: number, turn: string, owed: boolean, note: string|null, missed: string[]}}
+ * @returns {{open: string, tickets: number, turn: string, owed: boolean, note: string|null, missed: string[], lookup: ReturnType<typeof headLookup>}}
  *   the first part's tree in markdown without its heading and without a
  *   trailing newline, "Nothing open in the session." when it is empty;
  *   how many tickets it holds; the second part in markdown with its
  *   heading and without a trailing newline, empty for a session with
  *   nothing to list; whether the turn owes the second part, because it
  *   wrote to a thread or named a reference; why no order was read, when
- *   none could be; and the references the forge answered this run it
- *   cannot find
+ *   none could be; the references the forge answered this run it
+ *   cannot find; and how the run's build-state lookup went
  */
 export function referenceList(turn) {
   const { events, session, turnStart, transcriptText, clones, config, cache, read } = turn;
-  if (!turnStart) return { open: NOTHING_OPEN, tickets: 0, turn: "", owed: false, note: null, missed: [] };
+  const lookup = headLookup(turn.buildLookup !== false);
+  if (!turnStart) return { open: NOTHING_OPEN, tickets: 0, turn: "", owed: false, note: null, missed: [], lookup };
   const now = turn.now ?? new Date().toISOString();
   const reading = sessionOf({ events, session, config });
   const { orders, note } = readOrders(turn.waybillRoot);
@@ -147,7 +150,7 @@ export function referenceList(turn) {
 
   const missed = [];
   const build = () => {
-    const tree = buildTree({ reading, items, cache, read, orders, waybill, now });
+    const tree = buildTree({ reading, items, cache, read, orders, waybill, now, lookup });
     missed.push(...tree.missed);
     return tree;
   };
@@ -179,10 +182,10 @@ export function referenceList(turn) {
     return line(node, level);
   };
   const openText = openGroups.length ? renderTree(nodes, open, openGroups, openLine).join("\n") : NOTHING_OPEN;
-  if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note, missed };
+  if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note, missed, lookup };
   const lines = [TURN_HEADING, ""];
   lines.push(...(turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."]));
-  return { open: openText, tickets: tickets.size, turn: lines.join("\n"), owed, note, missed };
+  return { open: openText, tickets: tickets.size, turn: lines.join("\n"), owed, note, missed, lookup };
 }
 
 /**

@@ -82,8 +82,18 @@ export class ForgeNotFound extends LedgerError {
   }
 }
 
+/**
+ * The forge's answer that the session's rate limit is reached, primary
+ * or secondary (skills#395).
+ */
+export class ForgeRateLimited extends LedgerError {}
+
 // gh's report of a forge that answered "Not Found" or "Gone".
 const NOT_FOUND = /\(HTTP (?:404|410)\)/;
+
+// gh's report of a forge that answered a rate limit: GitHub's 403 says
+// "rate limit" in its message, and a 429 is one by its status.
+const RATE_LIMITED = /rate limit|\(HTTP 429\)/i;
 
 /**
  * A forge reader through `gh api`.
@@ -91,6 +101,7 @@ const NOT_FOUND = /\(HTTP (?:404|410)\)/;
  * @param {string} base the forge's web base, such as https://github.com
  * @returns {(apiPath: string) => any} reads one API path and returns its JSON
  * @throws {ForgeNotFound} when the forge answers that the path names nothing
+ * @throws {ForgeRateLimited} when the forge answers that the rate limit is reached
  * @throws {LedgerError} when gh does not run, fails otherwise, or prints no JSON
  */
 export function ghReader(base) {
@@ -106,6 +117,7 @@ export function ghReader(base) {
     if (run.status !== 0) {
       const message = `gh api --hostname ${host} ${apiPath} failed (exit ${run.status}): ${run.stderr.trim()}`;
       if (NOT_FOUND.test(run.stderr)) throw new ForgeNotFound(apiPath, message);
+      if (RATE_LIMITED.test(run.stderr)) throw new ForgeRateLimited(message);
       throw new LedgerError(message);
     }
     try {
