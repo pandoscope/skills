@@ -249,10 +249,35 @@ test("the skill says how a candidate becomes a grilling question", () => {
   for (const part of ["original wording", "shortened recommendation", "count of sessions", "neighbouring rule", "counters"]) {
     assert.match(text, new RegExp(part), `a candidate's context must hold its ${part}`);
   }
-  assert.match(text, /three verdicts[^.]*most plausible/, "the options are the three most plausible verdicts");
   assert.match(text, /free-text slot/, "every other verdict and the principal's own wording go through free text");
   assert.match(text, /proposes? (an|its|the rule's) id in the option's text/, "a promoted rule's id is proposed in the option");
   assert.match(text, /not asked again/, "a candidate with a verdict is not asked again");
   assert.match(text, /word for word in chat before the commit/, "a free-text wording is confirmed before its commit");
   assert.match(text, /untouched pending proposals in one line/, "the untouched pending proposals are counted");
+});
+
+// The two layers (pandoscope/skills#366, the principal's ruling of
+// 2026-12-16): a candidate's question lists two verdicts and "another
+// verdict"; that option opens one follow-up about the same candidate.
+red.fails("the skill puts a candidate's verdicts in two layers", () => {
+  const text = skillText();
+  assert.match(text, /first two options are the two verdicts[^.]*most plausible/, "layer 1 lists the two most plausible verdicts");
+  assert.match(text, /third option is \*\*another verdict\*\*/, "layer 1's third option is another verdict");
+  assert.doesNotMatch(text, /three verdicts[^.]*most plausible/, "layer 1 no longer lists three verdicts");
+  assert.match(text, /cap of three listed options per question stays/, "the option cap stays");
+  assert.match(text, /[Nn]o question type is added to the session contract/, "no question type is added");
+});
+
+red.fails("the skill says how another verdict opens the follow-up question", () => {
+  const text = skillText();
+  assert.match(text, /\*\*another verdict\*\* opens one follow-up question about the same candidate/);
+  assert.match(text, /verdicts that the first layer did not list, at most three at a time, most plausible first/, "the follow-up lists the rest, three at a time");
+  assert.match(text, /verdict left over[^.]*free-text slot/, "a verdict left over goes through free text");
+  assert.match(text, /own wording[^.]*free-text slot, in either layer/, "the principal's wording goes through free text in either layer");
+});
+
+red.fails("the skill records the follow-up with a link to the candidate's first question", () => {
+  const text = skillText();
+  assert.match(text, /follow-up's context names the candidate's first question by its id/, "the session JSON links the follow-up in its context");
+  assert.match(text, /`drill_down_of`[^.]*candidate's first question/, "the record links the follow-up to the first question's record");
 });
