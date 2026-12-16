@@ -77,11 +77,20 @@ test("recording.md records chosenBecause as the ruling's reason and keeps the am
   assert.match(recording, /`amendment`[^.]*record/, "the amendment must stay on the record");
 });
 
-test("the skill says how to merge a paste that carries only the new answers", () => {
+test("the skill names the page's copy buttons and what each paste carries", () => {
   for (const name of ["SKILL.md", "reading.md"]) {
-    assert.match(skillFile(name), /new or changed since the last copy/, `${name} must say what a paste carries`);
+    const text = skillFile(name);
+    assert.match(text, /"Copy S«s»Q«q» Answer"[^.]*the question on screen/, `${name} must name the first button and what it copies`);
+    assert.match(text, /"Copy All Answers"[^.]*every answer/, `${name} must name the second button and what it copies`);
+    assert.doesNotMatch(text, /Copy new answers|Copy whole session|new or changed since the last copy/, `${name} names a copy the page no longer has`);
   }
   assert.match(skillFile("reading.md"), /questions the paste does not name keep their answers/);
+});
+
+test("the skill's reading instructions name no skip control on the page", () => {
+  for (const name of ["SKILL.md", "reading.md"]) {
+    assert.doesNotMatch(skillFile(name), /skip (this question|button|control)|"Skip/i, `${name} names a skip control`);
+  }
 });
 
 test("reading.md says that an empty entry in a paste clears the answer", () => {
