@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { issue, opened, references, sessionRoot, text, transcriptOf } from "./reference_fixtures.mjs";
+import { issue, opened, references, sessionRoot, text, transcriptOf, turnPart } from "./reference_fixtures.mjs";
 
 const ID = "7737012448";
 const SK12 = "[sk#12](https://github.com/pandoscope/skills/issues/12)";
@@ -43,7 +43,7 @@ function turnOf(command, output) {
   const transcript = transcriptOf(s.base, [text("2026-12-10T10:01:00.000Z", "Posting."), ...bash("2026-12-10T10:01:01.000Z", "t1", command, output)]);
   const result = references(s, transcript);
   assert.equal(result.status, 0, result.stderr);
-  return result.stdout.split("\n---\n")[1];
+  return turnPart(result.stdout);
 }
 
 const COMMENT = "gh api repos/pandoscope/skills/issues/12/comments -f body=done --jq .id";

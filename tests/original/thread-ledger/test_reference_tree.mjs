@@ -22,6 +22,8 @@ import {
   appendRecords,
   ghCalls,
   issue,
+  openFile,
+  openTree,
   opened,
   orderPull,
   pull,
@@ -29,6 +31,7 @@ import {
   references,
   sessionRoot,
   transcriptOf,
+  turnPart,
   userTurn,
   waybillOrders,
   work,
@@ -80,8 +83,6 @@ function treeSession(replies = REPLIES, later = []) {
 }
 
 const OPEN_PART = [
-  "**Open in the session**",
-  "",
   "- fix-it",
   `  - OPEN: ${SK12} - Fix it`,
   `    - OPEN: ${PR40} - Fix it, part one`,
@@ -89,7 +90,7 @@ const OPEN_PART = [
   `      - RUNNING: ${SPEC_LINE}`,
 ];
 
-const RULE = ["", "---", "", "**This turn**", ""];
+const RULE = ["**This turn**", ""];
 
 describe("ReferenceTree", () => {
   it("shows the open ticket, its open pull request and both orders, with titles, names and states", () => {
@@ -97,7 +98,7 @@ describe("ReferenceTree", () => {
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [open] = result.stdout.split("\n---\n");
+    const open = openTree(result);
     assert.equal(open, [...OPEN_PART, ""].join("\n"));
     assert.doesNotMatch(open, /sk!41/);
   });
@@ -107,9 +108,10 @@ describe("ReferenceTree", () => {
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const lines = result.stdout.split("\n");
-    assert.ok(lines.includes(`      - RUNNING: ${SPEC_LINE}`), result.stdout);
-    assert.ok(lines.includes(`      - PLACED: ${PROSE_LINE}`), result.stdout);
+    const open = openTree(result);
+    const lines = open.split("\n");
+    assert.ok(lines.includes(`      - RUNNING: ${SPEC_LINE}`), open);
+    assert.ok(lines.includes(`      - PLACED: ${PROSE_LINE}`), open);
   });
 
   it("prints the first part and says the second is empty for a turn that names nothing", () => {
@@ -117,7 +119,8 @@ describe("ReferenceTree", () => {
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, [...OPEN_PART, ...RULE, "Nothing named this turn.", ""].join("\n"));
+    assert.equal(openTree(result), [...OPEN_PART, ""].join("\n"));
+    assert.equal(turnPart(result.stdout), [...RULE, "Nothing named this turn.", ""].join("\n"));
   });
 
   it("shows a named ticket with all its pull requests and their orders", () => {
@@ -125,10 +128,10 @@ describe("ReferenceTree", () => {
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Checked sk#12.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
+    assert.equal(openTree(result), [...OPEN_PART, ""].join("\n"));
     assert.equal(
-      result.stdout,
+      turnPart(result.stdout),
       [
-        ...OPEN_PART,
         ...RULE,
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
@@ -146,12 +149,10 @@ describe("ReferenceTree", () => {
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Reviewed sk!40 of sk#12.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [, turn] = result.stdout.split("\n---\n");
+    const turn = turnPart(result.stdout);
     assert.equal(
       turn,
-      [
-        "",
-        "**This turn**",
+      ["**This turn**",
         "",
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
@@ -169,12 +170,10 @@ describe("ReferenceTree", () => {
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Reviewed sk!40.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [, turn] = result.stdout.split("\n---\n");
+    const turn = turnPart(result.stdout);
     assert.equal(
       turn,
-      [
-        "",
-        "**This turn**",
+      ["**This turn**",
         "",
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
@@ -191,12 +190,10 @@ describe("ReferenceTree", () => {
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Placed wb!7.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [, turn] = result.stdout.split("\n---\n");
+    const turn = turnPart(result.stdout);
     assert.equal(
       turn,
-      [
-        "",
-        "**This turn**",
+      ["**This turn**",
         "",
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
@@ -216,7 +213,8 @@ describe("ReferenceTree", () => {
     ]);
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [open, turn] = result.stdout.split("\n---\n");
+    const open = openTree(result);
+    const turn = turnPart(result.stdout);
     assert.ok(open.split("\n").includes(`  - OPEN: ${SK34} - Blocker`), open);
     assert.doesNotMatch(turn, /sk#34/);
   });
@@ -230,7 +228,7 @@ describe("ReferenceTree", () => {
     ]);
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [open] = result.stdout.split("\n---\n");
+    const open = openTree(result);
     assert.equal(open, [...OPEN_PART, ""].join("\n"));
     assert.doesNotMatch(result.stdout, /sk#34/);
   });
@@ -242,9 +240,7 @@ function progress(at) {
 }
 
 /** The second part, for a turn that named sk!40 and nothing above it. */
-const PR40_ALONE = [
-  "",
-  "**This turn**",
+const PR40_ALONE = ["**This turn**",
   "",
   "- fix-it",
   `  - OPEN: ${SK12} - Fix it`,
@@ -262,7 +258,7 @@ describe("ReferenceTree, what the turn named (skills#376)", () => {
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Reviewed sk!40.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [, turn] = result.stdout.split("\n---\n");
+    const turn = turnPart(result.stdout);
     assert.equal(turn, PR40_ALONE);
   });
 
@@ -271,7 +267,7 @@ describe("ReferenceTree, what the turn named (skills#376)", () => {
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [, turn] = result.stdout.split("\n---\n");
+    const turn = turnPart(result.stdout);
     assert.equal(turn, PR40_ALONE);
   });
 
@@ -280,7 +276,8 @@ describe("ReferenceTree, what the turn named (skills#376)", () => {
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, [...OPEN_PART, ...RULE, "Nothing named this turn.", ""].join("\n"));
+    assert.equal(openTree(result), [...OPEN_PART, ""].join("\n"));
+    assert.equal(turnPart(result.stdout), [...RULE, "Nothing named this turn.", ""].join("\n"));
   });
 
   it("shows a ticket the turn names with all its pull requests, when the turn also wrote to its thread", () => {
@@ -288,12 +285,10 @@ describe("ReferenceTree, what the turn named (skills#376)", () => {
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Checked sk#12.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [, turn] = result.stdout.split("\n---\n");
+    const turn = turnPart(result.stdout);
     assert.equal(
       turn,
-      [
-        "",
-        "**This turn**",
+      ["**This turn**",
         "",
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
@@ -311,8 +306,8 @@ describe("ReferenceTree, what the turn named (skills#376)", () => {
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [, turn] = result.stdout.split("\n---\n");
-    assert.equal(turn, ["", "**This turn**", "", "- new thread: fix-it", ""].join("\n"));
+    const turn = turnPart(result.stdout);
+    assert.equal(turn, ["**This turn**", "", "- new thread: fix-it", ""].join("\n"));
   });
 
   it("passes the Stop hook's comparison for a reply that carries the command's output", () => {
@@ -342,8 +337,8 @@ describe("ReferenceTree, what the turn named (skills#376)", () => {
       read: null,
     });
     assert.ok(hook.owed, "the turn wrote to a thread, so it owes the list");
-    assert.ok(hook.text, "the hook's list is empty");
-    assert.deepEqual(missingReferences(`Reviewed it.\n\n${result.stdout}`, hook.text), []);
+    assert.ok(hook.turn, "the hook's list is empty");
+    assert.deepEqual(missingReferences(`Reviewed it.\n\n${result.stdout}`, hook.turn), []);
   });
 });
 
@@ -355,7 +350,7 @@ describe("ReferenceTree, orders without a waybill pull request (skills#376)", ()
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [open] = result.stdout.split("\n---\n");
+    const open = openTree(result);
     assert.equal(open, [...OPEN_PART.filter((line) => !line.includes(PROSE)), ""].join("\n"));
   });
 
@@ -364,12 +359,10 @@ describe("ReferenceTree, orders without a waybill pull request (skills#376)", ()
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", `Placed ${PROSE}.`, "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    const [, turn] = result.stdout.split("\n---\n");
+    const turn = turnPart(result.stdout);
     assert.equal(
       turn,
-      [
-        "",
-        "**This turn**",
+      ["**This turn**",
         "",
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
@@ -399,20 +392,20 @@ describe("ReferenceTree, the ticket a pull request stands under (skills#376)", (
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Opened sk!50.", "t1"));
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
-    return result.stdout.split("\n---\n")[1];
+    return turnPart(result.stdout);
   }
 
   it("places it under the ticket its body closes, though a ticket it advances comes first", () => {
     assert.equal(
       turnFor("ADVANCES #342\nCLOSES #365"),
-      ["", "**This turn**", "", "- fix-it", `  - OPEN: ${SK365} - The tree`, `    - OPEN: ${PR50} - Group the list`, ""].join("\n"),
+      ["**This turn**", "", "- fix-it", `  - OPEN: ${SK365} - The tree`, `    - OPEN: ${PR50} - Group the list`, ""].join("\n"),
     );
   });
 
   it("places it under the ticket it advances, in the short form, when it closes none (skills#387)", () => {
     assert.equal(
       turnFor("ADVANCES #342"),
-      ["", "**This turn**", "", "- fix-it", `  - OPEN: ${SK342} - The command`, `    - ${PR50} (advances)`, ""].join("\n"),
+      ["**This turn**", "", "- fix-it", `  - OPEN: ${SK342} - The command`, `    - ${PR50} (advances)`, ""].join("\n"),
     );
   });
 });
@@ -471,7 +464,7 @@ describe("ReferenceCache", () => {
     const third = references(s, transcript);
     assert.equal(third.status, 0, third.stderr);
     assert.equal(ghCalls(s).length, before + 2, "a second run in the same turn asked the forge again");
-    assert.match(second.stdout, /OPEN: \[dm#5\]\(https:\/\/github\.com\/pandoscope\/decision-memory\/issues\/5\) - Record it/);
+    assert.match(openTree(second), /OPEN: \[dm#5\]\(https:\/\/github\.com\/pandoscope\/decision-memory\/issues\/5\) - Record it/);
   });
 
   it("fails without gh to read titles and states with", () => {

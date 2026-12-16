@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "refs": {
+    "pandoscope/skills#99": {
+      "kind": "issue",
+      "title": "Roll the hygiene rules out",
+      "state": "open",
+      "checked": "2026-08-03T15:19:00.000Z",
+      "tickets": [],
+      "closes": [],
+      "created": "2026-08-01T09:00:00Z",
+      "listed": true
+    },
+    "pandoscope/skills#97": {
+      "kind": "issue",
+      "title": "Hygiene rules, part one",
+      "state": "open",
+      "checked": "2026-08-03T15:19:00.000Z",
+      "tickets": [],
+      "closes": [],
+      "created": "2026-08-01T09:00:00Z",
+      "listed": true
+    }
+  },
+  "orders": {}
+}

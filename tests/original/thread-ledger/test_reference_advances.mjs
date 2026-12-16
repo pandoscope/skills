@@ -17,6 +17,7 @@ import {
   appendRecords,
   ghCalls,
   issue,
+  openTree,
   opened,
   orderPull,
   pull,
@@ -56,9 +57,9 @@ function orderLine(name, n) {
   return `PLACED: [${name}](https://github.com/pandoscope/waybill/pull/${n})`;
 }
 
-/** The first part of the command's output. */
+/** The open tree the run wrote to its file. */
 function openPart(result) {
-  return result.stdout.split("\n---\n")[0];
+  return openTree(result);
 }
 
 /** Run the command for one turn whose work reads `body`, and fail on a non-zero exit. */
@@ -82,8 +83,6 @@ describe("ReferenceTree, a pull request under the tickets it advances (skills#38
     assert.equal(
       openPart(result),
       [
-        "**Open in the session**",
-        "",
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
         `    - OPEN: ${PR60} - Fix it, unblock it`,
@@ -106,7 +105,7 @@ describe("ReferenceTree, a pull request under the tickets it advances (skills#38
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Picked up pando#167.", "t1"));
     const first = references(s, transcript);
     assert.equal(first.status, 0, first.stderr);
-    assert.doesNotMatch(first.stdout, /sk!385/);
+    assert.doesNotMatch(openTree(first), /sk!385/);
 
     setReplies(s, {
       "repos/pandoscope/skills/issues?*": [pull(385, "Bring the paragraph", { body: "ADVANCES pandoscope/pandoscope#167" })],
@@ -124,8 +123,6 @@ describe("ReferenceTree, a pull request under the tickets it advances (skills#38
     assert.equal(
       openPart(second),
       [
-        "**Open in the session**",
-        "",
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
         "- not tied to a thread",
@@ -156,8 +153,6 @@ describe("ReferenceTree, a pull request under the tickets it advances (skills#38
     assert.equal(
       openPart(result),
       [
-        "**Open in the session**",
-        "",
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
         `    - ${PR50} (advances)`,
@@ -216,8 +211,6 @@ describe("ReferenceTree, the order of a ticket's children (skills#387)", () => {
     assert.equal(
       openPart(oneTurn(childrenSession(), "Looked around.")),
       [
-        "**Open in the session**",
-        "",
         "- fix-it",
         `  - OPEN: ${SK12} - Fix it`,
         `    - ${orderLine(BUILD, 5)}`,
