@@ -7,6 +7,8 @@
 // failure of it leaves the order RUNNING, is named on stderr and is not
 // cached, and a rate-limit answer stops every further read of this kind
 // in the run. The reads a reference itself needs still fail the command.
+// `LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet` silences only a "Not Found" answer
+// to the read, which still leaves the order RUNNING and is not cached (skills#399).
 // The fake gh of `reference_fixtures.mjs` answers and counts the requests.
 
 import assert from "node:assert/strict";
@@ -185,6 +187,73 @@ describe("ReferenceTree, a failed build-state lookup (skills#395)", () => {
   });
 });
 
+/** gh's report of a forge that answered "Not Found". */
+const NOT_FOUND = "gh: Not Found (HTTP 404)";
+
+/** The lines of stderr that name the pull request sk!40. */
+function namesForty(result) {
+  return result.stderr.split("\n").filter((line) => line.includes("pandoscope/skills#40"));
+}
+
+describe("ReferenceTree, a \"Not Found\" build-state lookup and its setting (skills#399)", () => {
+  it("names a \"Not Found\" answer once on stderr with LEDGER_BUILD_LOOKUP_NOT_FOUND unset", () => {
+    const s = buildSession({ 40: { __fail: NOT_FOUND } });
+    const result = run(s);
+    assert.ok(turnLines(result).includes(buildLine("RUNNING")), result.stdout);
+    const named = namesForty(result);
+    assert.equal(named.length, 1, result.stderr);
+    assert.match(named[0], /Not Found/);
+  });
+
+  for (const value of ["named", ""]) {
+    it(`names a "Not Found" answer once on stderr with LEDGER_BUILD_LOOKUP_NOT_FOUND=${JSON.stringify(value)}`, () => {
+      const s = buildSession({ 40: { __fail: NOT_FOUND } });
+      const result = run(s, { LEDGER_BUILD_LOOKUP_NOT_FOUND: value });
+      assert.ok(turnLines(result).includes(buildLine("RUNNING")), result.stdout);
+      assert.equal(namesForty(result).length, 1, result.stderr);
+    });
+  }
+
+  it("prints nothing about a \"Not Found\" answer with LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet, exits 0 and shows RUNNING", () => {
+    const s = buildSession({ 40: { __fail: NOT_FOUND } });
+    const result = run(s, { LEDGER_BUILD_LOOKUP_NOT_FOUND: "quiet" });
+    assert.ok(turnLines(result).includes(buildLine("RUNNING")), result.stdout);
+    assert.deepEqual(namesForty(result), [], result.stderr);
+    assert.doesNotMatch(result.stderr, /Not Found/);
+  });
+
+  it("caches nothing after a quiet \"Not Found\" answer, so the next run asks again", () => {
+    const s = buildSession({ 40: { __fail: NOT_FOUND } });
+    turnLines(run(s, { LEDGER_BUILD_LOOKUP_NOT_FOUND: "quiet" }));
+    turnLines(run(s, { LEDGER_BUILD_LOOKUP_NOT_FOUND: "quiet" }));
+    assert.equal(headReads(s).length, 2, headReads(s).join("\n"));
+  });
+
+  it("still names a rate-limit answer with LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet", () => {
+    const s = buildSession({ 40: { __fail: RATE_LIMIT } });
+    const result = run(s, { LEDGER_BUILD_LOOKUP_NOT_FOUND: "quiet" });
+    assert.ok(turnLines(result).includes(buildLine("RUNNING")), result.stdout);
+    const named = namesForty(result);
+    assert.equal(named.length, 1, result.stderr);
+    assert.match(named[0], /rate limit/);
+  });
+
+  it("still names another failure with LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet", () => {
+    const s = buildSession({ 40: { __fail: "error connecting to api.github.com" } });
+    const result = run(s, { LEDGER_BUILD_LOOKUP_NOT_FOUND: "quiet" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /pandoscope\/skills#40.*error connecting to api\.github\.com/);
+  });
+
+  it("fails, naming the setting, on a value other than `named` or `quiet`", () => {
+    const s = buildSession({ 40: { __fail: NOT_FOUND } });
+    const result = run(s, { LEDGER_BUILD_LOOKUP_NOT_FOUND: "silent" });
+    assert.notEqual(result.status, 0, result.stdout);
+    assert.match(result.stderr, /LEDGER_BUILD_LOOKUP_NOT_FOUND/);
+    assert.match(result.stderr, /"silent"/);
+  });
+});
+
 describe("SKILL.md on the build-state lookup (skills#395)", () => {
   const text = fs.readFileSync(path.join(SKILL, "SKILL.md"), "utf8");
   const start = text.indexOf("**The reply ends with the turn's reference list.**");
@@ -192,6 +261,10 @@ describe("SKILL.md on the build-state lookup (skills#395)", () => {
 
   it("names the setting that turns the lookup off", () => {
     assert.match(section, /`LEDGER_BUILD_LOOKUP=off`/);
+  });
+
+  it("names the setting that silences a \"Not Found\" answer (skills#399)", () => {
+    assert.match(section, /`LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet`/);
   });
 
   it("says a failed lookup leaves the order RUNNING and a rate limit stops the run's further lookups", () => {
