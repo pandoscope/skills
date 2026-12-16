@@ -16,7 +16,7 @@ import {
   isUserTurn,
 } from "../core.mjs";
 import { gitOrNull } from "../store/io.mjs";
-import { HEADING, TURN_HEADING } from "./headings.mjs";
+import { OPEN_LINE, TURN_HEADING } from "./headings.mjs";
 import { codesOf } from "../store/shortcodes.mjs";
 
 const COMMENT_FRAGMENT = /^(?:issuecomment-|discussion_r|pullrequestreview-)\d+$/;
@@ -260,7 +260,7 @@ export function namedIn(reading, { from, to, transcriptText, clones, config, ord
   const text = before(transcriptText, to);
 
   const named = [];
-  for (const block of turnWork(text, from, [HEADING, TURN_HEADING])) {
+  for (const block of turnWork(text, from, [OPEN_LINE, TURN_HEADING])) {
     // Fenced blocks are quoted material; a link's label repeats its URL.
     const prose = blank(block, /```[\s\S]*?```/g).replace(
       /\[([^\]\n]*)\]\(([^()\s]+)\)/g,

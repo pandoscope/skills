@@ -45,6 +45,7 @@ import { readShortcodeMap, waybillOf } from "./store/shortcodes.mjs";
 import { renderPage } from "./store/pages.mjs";
 import { referenceList } from "./references.mjs";
 import { ghReader, readCache, writeCache } from "./references/cache.mjs";
+import { openLine, openPath, openText, writeOpenFile } from "./references/open-file.mjs";
 import { USAGE, declareText, eventFrom, parseArgs } from "./store/cli.mjs";
 
 // The surface the heartbeat and the tests import from the entry point,
@@ -204,11 +205,18 @@ export function main(argv) {
  * cache: a reference the cache lacks is read once, and what it holds as
  * open is refreshed once per turn.
  *
+ * Writes the first part, what is open in the session, to the file
+ * `LEDGER_OPEN_PATH` names, else to `open-in-session.md` in the directory
+ * of clones, and prints in its place one line that names the file and
+ * how many tickets it holds (skills#394). A file it cannot write is said
+ * in that line and fails nothing.
+ *
  * @param {string} root the store
  * @param {string|null} transcript the conversation's transcript file
  * @param {object} opts the parsed options: `repos`, `session`, `session-url`
- * @returns {string} the list and a newline, or nothing for a session
- *   with no thread and no reference
+ * @returns {string} the line that names the file, the second part and a
+ *   newline; or nothing for a session with no thread and no reference,
+ *   whose file still says that nothing is open
  * @throws {LedgerError} without a clone directory, the waybill's
  *   shortcode map, a transcript, a user turn in it, or gh where the
  *   forge must be read
@@ -238,7 +246,8 @@ function references(root, transcript, opts) {
   const since = turnBoundary(localFile("reminder-compliance.jsonl"), session, text);
   if (!since) throw new LedgerError(`the transcript ${transcript} holds no user turn, so there is no turn to list`);
   const cache = readCache(root);
-  const { text: list, note, missed } = referenceList({
+  const now = new Date().toISOString();
+  const { open, tickets, turn, note, missed } = referenceList({
     events: readAll(root),
     session,
     sessionUrl,
@@ -250,13 +259,16 @@ function references(root, transcript, opts) {
     waybillRoot: waybillOf(root),
     cache,
     read: ghReader(forgeOf(map.config).base),
+    now,
   });
   writeCache(root, cache);
+  const file = openPath(repos, process.env.LEDGER_OPEN_PATH);
+  const failure = writeOpenFile(file, openText(open, now));
   if (note) process.stderr.write(`ledger: ${note}\n`);
   for (const key of missed) {
     process.stderr.write(`ledger: the forge cannot find ${key}, so the list leaves it out and no later run asks for it\n`);
   }
-  return list ? `${list}\n` : "";
+  return turn ? `${openLine(file, tickets, failure)}\n\n${turn}\n` : "";
 }
 
 // Only the body of `renderBody` is shared with the page; node never

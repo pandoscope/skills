@@ -13,7 +13,9 @@ import { missingReferences, referenceList } from "../references.mjs";
  * Check 6 — the reply ends with the reference list (skills#342, skills#365).
  *
  * The list is built in code (`ledger references`, `../references.mjs`),
- * so the hook compares rather than grades: the form of the references
+ * so the hook compares rather than grades. The command writes what is
+ * open in the session to a file, so the hook compares the reply's end
+ * with the turn's part alone (skills#394). The form of the references
  * in the reply's body fails nothing. The hook reads titles and states
  * from the store's cache and asks the forge nothing, and it compares
  * which references the reply's list names, not the text: a title or a
@@ -41,7 +43,7 @@ export function checkResponseHygiene(ctx) {
     // No map was consulted, and "never looked" must not read as "clean".
     return { verdict: "unconfigured", detail: `${map.note} — the response was not examined` };
   }
-  const { text: list, owed, note } = referenceList({
+  const { turn: list, owed, note } = referenceList({
     events: ctx.events,
     session: ctx.session,
     sessionUrl: ctx.sessionUrl ?? null,

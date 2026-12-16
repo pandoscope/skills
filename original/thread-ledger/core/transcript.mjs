@@ -152,13 +152,14 @@ export function lastAssistantText(text) {
  *
  * A reply the Stop hook blocked has printed the list already, and the
  * next tool call makes it part of the work. So the text from a line
- * that is one of `headings` to the end of its assistant message is left
+ * that `headings` names to the end of its assistant message is left
  * out (skills#391): it is the command's own output. A message the
  * transcript splits over several records ends where its `id` changes.
  *
  * @param {string} text the transcript JSONL
  * @param {string|Date|null} since the turn's start; null reads from the top
- * @param {string[]} [headings] the lines that open text to leave out
+ * @param {(string|RegExp)[]} [headings] the lines that open text to leave
+ *   out: a string is the whole line, trimmed; a pattern tests the line
  * @returns {string[]} the text blocks, in transcript order; empty when
  *   the turn made no tool call
  */
@@ -198,10 +199,11 @@ export function turnWork(text, since, headings = []) {
 }
 
 
-/** `text` up to its first line that is one of `headings`, or all of it. */
+/** `text` up to its first line that one of `headings` names, or all of it. */
 function beforeHeading(text, headings) {
   const lines = text.split("\n");
-  const at = lines.findIndex((line) => headings.includes(line.trim()));
+  const names = (line) => (heading) => (heading instanceof RegExp ? heading.test(line) : heading === line.trim());
+  const at = lines.findIndex((line) => headings.some(names(line)));
   return at < 0 ? text : lines.slice(0, at).join("\n");
 }
 
