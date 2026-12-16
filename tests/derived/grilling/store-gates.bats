@@ -391,3 +391,34 @@ unmerged_record() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"sentence"* ]]
 }
+
+# The principal's ruling of 2026-12-16 on pandoscope/skills#366:
+# resolve-store.sh keeps to the repo's bash code-line limit by sourcing
+# its functions from a library, not through an allowlist entry. The
+# limit and its measure stay with the file-length hook, so this test
+# runs that hook, with the token cap its configuration names and with
+# no allowlist.
+@test "resolve-store.sh and its library stay under the repo's bash code-line limit" {
+  [ -f "$SKILL/store-lib.sh" ]
+  cap=$(sed -n 's/.*check_file_length\.py --max-tokens \([0-9][0-9]*\).*/\1/p' "$REPO_ROOT/.pre-commit-config.yaml")
+  [ -n "$cap" ]
+  cd "$REPO_ROOT"
+  run python3 scripts/check_file_length.py --max-tokens "$cap" --allowlist /dev/null \
+    derived/grilling/resolve-store.sh derived/grilling/store-lib.sh
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+}
+
+@test "resolve-store.sh sources its functions and defines none of its own" {
+  grep -qE '^\. "\$HERE/store-lib\.sh"$' "$RESOLVE"
+  run grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*\(\)[[:space:]]*\{' "$RESOLVE"
+  [ "$status" -eq 1 ] || { echo "functions defined in resolve-store.sh: $output"; false; }
+}
+
+@test "the store library runs nothing when sourced, and its functions work alone" {
+  run bash -c '. "$1"' _ "$SKILL/store-lib.sh"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run bash -c '. "$1"; declare -F die store_path default_ref unmerged_records preferences_json store_mode >/dev/null && store_path' _ "$SKILL/store-lib.sh"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$STORE" ]
+}
