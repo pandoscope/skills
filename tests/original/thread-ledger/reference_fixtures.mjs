@@ -36,7 +36,9 @@ export function git(cwd, ...args) {
 // The fake forge CLI. CommonJS, because a file without an extension
 // outside any package loads as CommonJS. It answers `gh api ... <path>`
 // with the table entry for the path, or for a key ending in `*` that
-// the path starts with, and fails as gh does for anything else.
+// the path starts with, and fails as gh does for anything else. An
+// entry `{__fail: <message>}` fails with that message, as gh does when
+// the forge answers an error or cannot be reached.
 const FAKE_GH = `#!/usr/bin/env node
 const fs = require("fs");
 const path = require("path");
@@ -49,6 +51,10 @@ const key = Object.prototype.hasOwnProperty.call(replies, target)
   : Object.keys(replies).find((k) => k.endsWith("*") && target.startsWith(k.slice(0, -1)));
 if (key === undefined) {
   process.stderr.write("gh: Not Found (HTTP 404) " + target + "\\n");
+  process.exit(1);
+}
+if (replies[key] && typeof replies[key].__fail === "string") {
+  process.stderr.write(replies[key].__fail + "\\n");
   process.exit(1);
 }
 process.stdout.write(JSON.stringify(replies[key]));
@@ -104,11 +110,12 @@ export function fakeGh(bin, replies) {
  *
  * Each order is committed on its own branch `order/<name>` and left as
  * the remote-tracking ref a fetch leaves, with its result file when the
- * order names a session. An order without a role and a pass is a
- * spec-fidelity review.
+ * order names a session or a result. The result file is incomplete
+ * unless `result` says otherwise. An order without a role and a pass is
+ * a spec-fidelity review.
  *
  * @param {{base: string}} s the session root
- * @param {{name: string, subject: string, tickets: string[], role?: string, pass?: string, session?: string}[]} orders
+ * @param {{name: string, subject: string, tickets: string[], role?: string, pass?: string, session?: string, result?: object}[]} orders
  */
 export function waybillOrders(s, orders) {
   const waybill = path.join(s.base, "waybill");
@@ -129,11 +136,11 @@ export function waybillOrders(s, orders) {
       "",
     ].join("\n");
     fs.writeFileSync(path.join(waybill, "orders", `${order.name}.yml`), yml);
-    if (order.session) {
+    if (order.session || order.result) {
       fs.mkdirSync(path.join(waybill, "results"), { recursive: true });
       fs.writeFileSync(
         path.join(waybill, "results", `${order.name}.json`),
-        JSON.stringify({ order_id: order.name, session_id: order.session, state: "incomplete" }),
+        JSON.stringify({ order_id: order.name, session_id: order.session, state: "incomplete", ...order.result }),
       );
     }
     git(waybill, "add", "-A");
@@ -259,4 +266,17 @@ export function pull(n, title, { state = "open", merged = false, body = "" } = {
 /** An order's waybill pull request, as the forge's pulls endpoint returns it. */
 export function orderPull(n, name, state = "open") {
   return { number: n, title: `order: ${name}`, state, merged_at: null, body: "", created_at: CREATED, head: { ref: `order/${name}` } };
+}
+
+/** A pull request as the forge's pulls endpoint returns it, from the branch `head`. */
+export function pullFrom(n, title, head, { state = "open", merged = false, body = "" } = {}) {
+  return {
+    number: n,
+    title,
+    state: merged ? "closed" : state,
+    merged_at: merged ? "2026-12-09T00:00:00Z" : null,
+    body,
+    created_at: CREATED,
+    head: { ref: head },
+  };
 }
