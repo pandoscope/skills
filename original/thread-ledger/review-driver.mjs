@@ -376,15 +376,31 @@ function endImplementer(input) {
     order = orderOf(process.env);
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
-    appendLog(logFile, { event: "end", session, outcome: "not ended", why });
     process.stderr.write(`The driver could not end the result, nothing is pushed: ${why}. The stop goes on.\n`);
+    logEnd(logFile, { event: "end", session, outcome: "not ended", why });
     return 0;
   }
   if (!order || order.role !== "implementer") return 0;
   const ended = endResult(order, process.env);
-  appendLog(logFile, { event: "end", session, order: order.orderId, outcome: ended.outcome, exit: ended.exit, line: ended.line });
   process.stderr.write(`${ended.line}\n`);
+  logEnd(logFile, { event: "end", session, order: order.orderId, outcome: ended.outcome, exit: ended.exit, line: ended.line });
   return 0;
+}
+
+/**
+ * Logs an end, and never lets a failed write block the stop.
+ * DECISION:FALLBACK: missing is a writable driver's log (CLAUDE_CONFIG_DIR a file, or unwritable).
+ * In its place nothing runs: only the log line is lost.
+ * The session is told by the outcome line, which already went to stderr; the stop goes on with exit 0.
+ * Covered by the tests "… when the driver's log cannot be written" in tests/original/review-driver/test_end.mjs.
+ * @param {string} file @param {Record<string, unknown>} record
+ */
+function logEnd(file, record) {
+  try {
+    appendLog(file, record);
+  } catch {
+    // The log line is lost; the outcome line is not.
+  }
 }
 
 // ---------------------------------------------------------------- run

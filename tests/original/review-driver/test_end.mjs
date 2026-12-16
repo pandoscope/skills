@@ -163,6 +163,29 @@ describe("implementer Stop", () => {
     assert.equal(ends[0].exit, 2);
   });
 
+  it("still reports the end in one line and does not block the stop when the driver's log cannot be written", () => {
+    const { s, calls, stop } = staged({ exit: 0, out: PUSHED });
+    const notADir = path.join(s.root, "config-is-a-file");
+    fs.writeFileSync(notADir, "");
+    const r = stop({}, { CLAUDE_CONFIG_DIR: notADir });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(lines(r.err).length, 1, r.err);
+    assert.match(r.err, /complete, pushed 1a2b3c4 to order\/implement_build_opus_sk319_1/);
+    assert.equal(calls().length, 1);
+  });
+
+  it("names the unreadable order in one line and does not block the stop when the driver's log cannot be written", () => {
+    const { s, stop } = staged({ exit: 0, out: PUSHED });
+    fs.rmSync(s.order);
+    const notADir = path.join(s.root, "config-is-a-file");
+    fs.writeFileSync(notADir, "");
+    const r = stop({}, { CLAUDE_CONFIG_DIR: notADir });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(lines(r.err).length, 1, r.err);
+    assert.match(r.err, /nothing is pushed/);
+    assert.ok(r.err.includes(s.order), r.err);
+  });
+
   it("does not run the end at another event of an implementer session", () => {
     const { calls, s } = staged({ exit: 0, out: PUSHED });
     const env = { REINSET_PANDOSCOPE: "node /nonexistent.cjs" };
