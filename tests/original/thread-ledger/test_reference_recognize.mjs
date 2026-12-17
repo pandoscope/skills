@@ -177,6 +177,35 @@ describe("ReferenceRecognize", () => {
     );
   });
 
+  it("marks a guessed pull request in its short form (finding 2 of review_spec-fidelity_opus_sk413_10)", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], {
+      codes: CODES,
+      replies: { ...REPLIES, "repos/pandoscope/skills/issues/20": pull(20, "Prepare it", { body: "ADVANCES #12" }) },
+    });
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Picked up sk#12. Then !20 is next.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(lines.includes("    - [sk!20](https://github.com/pandoscope/skills/pull/20) (advances) (guess)"), lines.join("\n"));
+  });
+
+  it("marks a guessed pull request on its short line under a ticket it only advances (finding 2 of review_spec-fidelity_opus_sk413_10)", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], {
+      codes: CODES,
+      replies: {
+        ...REPLIES,
+        "repos/pandoscope/skills/issues/34": issue(34, "Unblock it"),
+        "repos/pandoscope/skills/issues/60": pull(60, "Fix it, unblock it", { body: "CLOSES #34\nADVANCES #12" }),
+      },
+    });
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Picked up sk#12 and sk#34. Then !60 is next.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(lines.includes("    - [sk!60](https://github.com/pandoscope/skills/pull/60) (advances) (guess)"), lines.join("\n"));
+    assert.ok(lines.some((line) => /\[sk!60\].* - Fix it, unblock it \(guess\)$/.test(line)), lines.join("\n"));
+  });
+
   it("guesses from a name in an earlier text block of the same reply (finding 5 of review_spec-fidelity_opus_sk413_8)", () => {
     const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
     const transcript = transcriptOf(s.base, [
