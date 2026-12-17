@@ -537,3 +537,20 @@ own_session_open() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"record.py open"* ]]
 }
+
+# The principal's ruling on the review of sk!427: each option fails when
+# given twice, as --override did before the options were parsed in a loop.
+@test "--override given twice fails, naming it" {
+  run "$RESOLVE" mode --override "$OVERRIDE" --override "$OVERRIDE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"--override GIVEN TWICE"* ]]
+  [[ "$output" != *"nothing blocks recording"* ]]
+}
+
+@test "--session-branch given twice fails, naming it" {
+  own_records_pushed
+  run "$RESOLVE" mode --session-branch "$SESSION_BRANCH" --session-branch "$SESSION_BRANCH"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"--session-branch GIVEN TWICE"* ]]
+  [[ "$output" != *"nothing blocks recording"* ]]
+}

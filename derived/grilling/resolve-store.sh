@@ -25,6 +25,8 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --override)
             [ "$command" = mode ] || die "--override BELONGS TO MODE" "$USAGE"
+            [ -z "$override" ] || die "--override GIVEN TWICE" "$USAGE" \
+                "Pass the principal's one sentence once."
             [ -n "${2:-}" ] || die "AN OVERRIDE NEEDS THE PRINCIPAL'S SENTENCE" \
                 "$USAGE" \
                 "Pass the principal's sentence from chat, word for word: it is the override."
@@ -33,6 +35,8 @@ while [ "$#" -gt 0 ]; do
             ;;
         --session-branch)
             [ "$command" = mode ] || die "--session-branch BELONGS TO MODE" "$USAGE"
+            [ -z "$session_branch" ] || die "--session-branch GIVEN TWICE" "$USAGE" \
+                "A session records on one branch: pass it once."
             [ -n "${2:-}" ] || die "--session-branch NEEDS THE BRANCH THIS SESSION RECORDS ON" \
                 "$USAGE" \
                 "Pass the branch 'record.py open' printed as the session branch."
