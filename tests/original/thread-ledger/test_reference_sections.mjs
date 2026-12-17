@@ -48,6 +48,7 @@ const ADVANCE = "Pull requests that only advance";
 const SK12 = "[sk#12](https://github.com/pandoscope/skills/issues/12)";
 const SK34 = "[sk#34](https://github.com/pandoscope/skills/issues/34)";
 const SK56 = "[sk#56](https://github.com/pandoscope/skills/issues/56)";
+const SK78 = "[sk#78](https://github.com/pandoscope/skills/issues/78)";
 const PR = (n) => `[sk!${n}](https://github.com/pandoscope/skills/pull/${n})`;
 const WB = (n) => `https://github.com/pandoscope/waybill/pull/${n}`;
 
@@ -161,13 +162,32 @@ function ours(at, event) {
   return { at, anchor: { session: SESSION, msg: 2, url: URL }, ...event };
 }
 
-/** A session whose thread fix-it records pull requests `prs`, each closing sk#12 unless `bodies` says otherwise. */
-function pullSession(prs, { replies = {}, bodies = {}, titles = {}, events = [] } = {}) {
+/**
+ * Commit copies of review results on the waybill's main, as the session copies a result before it closes the order.
+ *
+ * @param {{base: string}} s the session root
+ * @param {Record<string, number>} files an order's name → its result's number of findings
+ */
+function copiedResults(s, files) {
+  const folder = path.join(s.base, "waybill", "dispositions", "findings", "results");
+  fs.mkdirSync(folder, { recursive: true });
+  for (const [name, count] of Object.entries(files)) {
+    const findings = Array.from({ length: count }, (_, at) => ({ at: `a.mjs:${at + 1}` }));
+    fs.writeFileSync(path.join(folder, `${name}.json`), JSON.stringify({ order_id: name, state: "complete", findings }));
+  }
+  const waybill = path.join(s.base, "waybill");
+  git(waybill, "add", "-A");
+  git(waybill, "commit", "-q", "-m", "copied results");
+  git(waybill, "update-ref", "refs/remotes/origin/main", "HEAD");
+}
+
+/** A session whose thread fix-it records pull requests `prs`, each closing sk#12 unless `bodies` says otherwise; those in `merged` are merged. */
+function pullSession(prs, { replies = {}, bodies = {}, titles = {}, events = [], merged = [] } = {}) {
   const base = {
     "repos/pandoscope/skills/issues/12": issue(12, "Fix it"),
   };
   for (const n of prs) {
-    base[`repos/pandoscope/skills/issues/${n}`] = pull(n, titles[n] ?? `Part ${n}`, { body: bodies[n] ?? "CLOSES #12" });
+    base[`repos/pandoscope/skills/issues/${n}`] = pull(n, titles[n] ?? `Part ${n}`, { body: bodies[n] ?? "CLOSES #12", merged: merged.includes(n) });
   }
   const recorded = prs.map((n, at) => recordsPr(`2026-12-10T09:00:${String(10 + at).padStart(2, "0")}+00:00`, `${SKILLS}#${n}`));
   return sessionRoot([opened("2026-12-10T09:00:00+00:00"), ...recorded, ...events], {
@@ -316,7 +336,7 @@ describe("The open file, waiting for your answer and blocked (skills#392, points
 
   it("lists every open blocked event on the principal, a thread's and a subject's, the more urgent thread first", () => {
     const { result } = oneTurn(blockSession(), "Looked at sk#34 and sk#56.");
-    assert.deepEqual(sectionsOf(result)[WAITING], ["- other (thread) - your call", `- OPEN: ${SK34} - Blocker - which shape?`]);
+    assert.deepEqual(sectionsOf(result)[WAITING], [`- other (thread), ${SK78} - your call`, `- OPEN: ${SK34} - Blocker - which shape?`]);
   });
 
   it("lists a subject blocked on a reference in Blocked with what it waits for, and not one blocked on the principal", () => {
@@ -333,7 +353,7 @@ describe("The open file, waiting for your answer and blocked (skills#392, points
     }
     const { result } = oneTurn(s, "Looked at sk#34 and sk#56.");
     const sections = sectionsOf(result);
-    assert.deepEqual(sections[WAITING], ["- other (thread) - your call"]);
+    assert.deepEqual(sections[WAITING], [`- other (thread), ${SK78} - your call`]);
     assert.equal(sections[BLOCKED], undefined);
   });
 
@@ -393,5 +413,88 @@ describe("The open file, everything else open (skills#392, point 2)", () => {
     const s = pullSession([], { replies: { "repos/pandoscope/skills/issues/34": issue(34, "Done", "closed") } });
     const { result } = oneTurn(s, "Looked at sk#34.");
     assert.deepEqual(sectionsOf(result), { [TREE]: ["- fix-it", `  - OPEN: ${SK12} - Fix it`] });
+  });
+});
+
+describe("The open file, a waiting thread's ticket, open pull requests only, and a closed review's findings (skills#421)", () => {
+  const R40 = "review_spec-fidelity_opus_sk40_1";
+
+  it("links the ticket a thread waiting on the principal was opened with", () => {
+    const events = [
+      ours("2026-12-10T09:00:22+00:00", { ev: "opened", thread: "other", title: "Other", ticket: `${SKILLS}#78` }),
+      ours("2026-12-10T09:00:23+00:00", { ev: "blocked", thread: "other", on: "principal", what: "your call" }),
+    ];
+    const s = pullSession([], { events, replies: { "repos/pandoscope/skills/issues/78": issue(78, "Other") } });
+    const { result } = oneTurn(s);
+    assert.deepEqual(sectionsOf(result)[WAITING], [`- other (thread), ${SK78} - your call`]);
+  });
+
+  it("leaves a merged pull request out of Ready, though its review is done and answered, its order open and its checks pass", () => {
+    const s = pullSession([40], {
+      merged: [40],
+      titles: { 40: "Ready one" },
+      replies: { ...orderReplies([[R40, 1]]), [CHECKS(SKILLS, 40)]: PASSING },
+    });
+    waybillOrders(s, [review(R40, 40, 1)]);
+    dispositions(s, { [R40]: [`fixed ${SKILLS}@abc1234`] });
+    const { result } = oneTurn(s);
+    assert.ok(sectionsOf(result)[TREE].some((line) => line.includes(`MERGED: ${PR(40)}`)), result.openText);
+    assert.equal(sectionsOf(result)[READY], undefined);
+  });
+
+  it("leaves a merged pull request that only advances a ticket out of the advance section, though an open order stands under it", () => {
+    const name = "review_spec-fidelity_opus_sk50_1";
+    const s = pullSession([60, 50], {
+      merged: [50],
+      bodies: { 50: "ADVANCES #12", 60: "CLOSES #12" },
+      titles: { 50: "Part of it", 60: "Closes it" },
+      replies: orderReplies([[name, 9]]),
+    });
+    waybillOrders(s, [{ name, subject: `${SKILLS}#50`, tickets: [`${SKILLS}#12`] }]);
+    const { result } = oneTurn(s);
+    const sections = sectionsOf(result);
+    assert.ok(sections[TREE].includes(`    - ${PR(50)} (advances)`), sections[TREE].join("\n"));
+    assert.equal(sections[ADVANCE], undefined);
+  });
+
+  /** PR 40, whose review R40 found two things and whose order is closed; checks pass. */
+  function closedSession() {
+    const s = pullSession([40], {
+      titles: { 40: "Ready one" },
+      replies: { ...orderReplies([[R40, 1, "closed"]]), [CHECKS(SKILLS, 40)]: PASSING },
+    });
+    waybillOrders(s, [review(R40, 40, 2)]);
+    return s;
+  }
+
+  it("counts a closed review without a disposition file as not answered", () => {
+    const s = closedSession();
+    copiedResults(s, { [R40]: 2 });
+    const { result } = oneTurn(s);
+    assert.equal(sectionsOf(result)[READY], undefined);
+  });
+
+  it("counts a closed review as answered once its disposition file answers every finding of the copied result", () => {
+    const s = closedSession();
+    copiedResults(s, { [R40]: 2 });
+    dispositions(s, { [R40]: [`fixed ${SKILLS}@abc1234`, "no-commit: wrong"] });
+    const { result } = oneTurn(s);
+    assert.deepEqual(sectionsOf(result)[READY], [`- OPEN: ${PR(40)} - Ready one`]);
+  });
+
+  it("counts a closed review as not answered while its disposition file leaves a finding of the copied result open", () => {
+    const s = closedSession();
+    copiedResults(s, { [R40]: 3 });
+    dispositions(s, { [R40]: [`fixed ${SKILLS}@abc1234`, "no-commit: wrong", "open"] });
+    const { result } = oneTurn(s);
+    assert.equal(sectionsOf(result)[READY], undefined);
+  });
+
+  it("counts a closed review whose result was not copied to the waybill's main as not answered, and says so on stderr", () => {
+    const s = closedSession();
+    dispositions(s, { [R40]: [`fixed ${SKILLS}@abc1234`, "no-commit: wrong"] });
+    const { result } = oneTurn(s);
+    assert.equal(sectionsOf(result)[READY], undefined);
+    assert.match(result.stderr, new RegExp(`${R40}.*dispositions/findings/results`));
   });
 });
