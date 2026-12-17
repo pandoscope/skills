@@ -155,6 +155,11 @@ const CASES = [
     ],
   },
   {
+    name: "inline code that holds only a repository name serves as that name (review finding 4 of sk413)",
+    text: "In `decision-memory`, #12 is open.",
+    refs: [{ text: "#12", repo: DM, n: 12, sigil: "#", rule: RULES.nameNear }],
+  },
+  {
     name: "inline code that holds two references names neither",
     text: "ran `git log sk#12 sk#13` today",
     refs: [],

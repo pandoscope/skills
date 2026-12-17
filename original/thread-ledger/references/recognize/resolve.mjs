@@ -62,23 +62,29 @@ function countOf(tokens) {
 }
 
 /**
- * What an inline code span stands for: the one reference it holds, or nothing.
+ * What an inline code span stands for: the one reference it holds, the
+ * names it holds when it holds no reference, or nothing.
  *
  * Its tokens resolve with the names of the segment outside every span
  * and the names inside it. A number that resolves to no repository
  * fits none of the Spec's forms and is no reference, so `sk#411 step 2`
  * holds one. A span whose only reference names no repository stands for
- * it unresolved, as a bare `#50` does outside code.
+ * it unresolved, as a bare `#50` does outside code. A span that holds a
+ * repository name and no reference, as `decision-memory` does, is that
+ * name to the numbers near it.
  *
- * @returns {object[]} the span's references, each spanning the span; empty
- *   when it holds none or more than one
+ * @returns {{refs: object[], hints: object[]}} the span's references,
+ *   each spanning the span, empty when it holds none or more than one;
+ *   and the names it gives the numbers near it
  */
 function codeSpan(span, outerHints, record) {
   const hints = [...outerHints, ...span.inner.filter((token) => token.hint)].sort((a, b) => a.start - b.start);
   const resolved = resolveAll(span.inner, hints, record);
+  if (resolved.length === 0) return { refs: [], hints: span.inner.filter((token) => token.kind === "name") };
   const named = resolved.filter((token) => token.rule !== RULES.none);
   const held = countOf(named) === 1 ? named : named.length === 0 && countOf(resolved) === 1 ? resolved : [];
-  return held.map((token) => ({ ...token, start: span.start, end: span.end }));
+  const refs = held.map((token) => ({ ...token, start: span.start, end: span.end }));
+  return { refs, hints: refs.filter((token) => token.hint) };
 }
 
 /**
@@ -97,7 +103,8 @@ function codeSpan(span, outerHints, record) {
  * - `none`: anything else names no repository.
  *
  * Inline code stands for the one reference it holds, and then serves as
- * its name; a span that holds another count stands for nothing.
+ * its name; a span that holds no reference serves as the names it
+ * holds; a span that holds more than one stands for nothing.
  *
  * @param {object[]} tokens the tokens of one segment, as `select` returns them
  * @param {{keys: Set<string>}} record what earlier replies named, as `recordOf` returns it
@@ -107,6 +114,7 @@ function codeSpan(span, outerHints, record) {
 export function resolveSegment(tokens, record) {
   const outerHints = tokens.filter((token) => token.hint);
   const spans = tokens.filter((token) => token.kind === "code").map((span) => codeSpan(span, outerHints, record));
-  const hints = [...outerHints, ...spans.flat().filter((token) => token.hint)].sort((a, b) => a.start - b.start);
-  return [...resolveAll(tokens, hints, record), ...spans.flat()].sort((a, b) => a.start - b.start || a.end - b.end);
+  const hints = [...outerHints, ...spans.flatMap((span) => span.hints)].sort((a, b) => a.start - b.start);
+  const refs = [...resolveAll(tokens, hints, record), ...spans.flatMap((span) => span.refs)];
+  return refs.sort((a, b) => a.start - b.start || a.end - b.end);
 }
