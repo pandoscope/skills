@@ -20,6 +20,8 @@ setup() {
   git -C "$STORE" update-ref refs/remotes/origin/main HEAD
   export DECISION_MEMORY_URL="https://example.invalid/decision-memory.git"
   export DECISION_MEMORY_ROOT="$STORE"
+  # The session id comes from the test that needs one, never from the runner.
+  unset CLAUDE_SESSION_ID
 }
 
 teardown() { rm -rf "$TMP"; }
@@ -466,12 +468,20 @@ own_records_pushed() {
 
 # A plain `mode` finds the session's own branch itself (the principal's
 # ruling on the review of sk!427): the branch the store clone is on, when
-# `record.py open` made it, as its state file in the clone says.
-own_session_open() {
+# `record.py open` made it for this session, as its state file in the
+# clone says. The recorder stores the session as CLAUDE_SESSION_ID names
+# it; the session that runs `mode` is named by that variable too.
+THIS_SESSION="session_this"
+
+# $1: the session the state file names, "null" for none.
+session_open_by() {
   own_records_pushed
   git -C "$STORE" checkout -q "$SESSION_BRANCH"
-  printf '{\n  "branch": "%s",\n  "session": null\n}\n' "$SESSION_BRANCH" > "$STORE/.recorder-session.json"
+  printf '{\n  "branch": "%s",\n  "session": %s\n}\n' "$SESSION_BRANCH" "$1" > "$STORE/.recorder-session.json"
+  export CLAUDE_SESSION_ID="$THIS_SESSION"
 }
+
+own_session_open() { session_open_by "\"$THIS_SESSION\""; }
 
 @test "plain mode leaves out the records of the branch record.py open made, while the clone is on it" {
   own_session_open
@@ -497,6 +507,37 @@ own_session_open() {
   run "$RESOLVE" mode
   [ "$status" -eq 3 ]
   [[ "$output" == *"decisions/20261217T000000Z-own.json"* ]]
+}
+
+# The principal's ruling on the second review of sk!427 (finding 0): a
+# store branch an earlier session opened is backlog, named and blocking,
+# though the clone is still on it.
+@test "plain mode counts the records of a branch an earlier session opened, while the clone is on it" {
+  session_open_by '"session_earlier"'
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"recording blocked"* ]]
+  [[ "$output" == *"decisions/20261217T000000Z-own.json"* ]]
+  [[ "$output" == *"session_earlier"* ]]
+  [[ "$output" != *"this session's own"* ]]
+}
+
+@test "plain mode counts the records of a branch whose state file names no session" {
+  session_open_by null
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"decisions/20261217T000000Z-own.json"* ]]
+  [[ "$output" != *"this session's own"* ]]
+}
+
+@test "plain mode counts the records of the session branch when CLAUDE_SESSION_ID is unset" {
+  own_session_open
+  unset CLAUDE_SESSION_ID
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"decisions/20261217T000000Z-own.json"* ]]
+  [[ "$output" == *"CLAUDE_SESSION_ID"* ]]
+  [[ "$output" != *"this session's own"* ]]
 }
 
 @test "plain mode fails, naming the state file, when the file does not read" {

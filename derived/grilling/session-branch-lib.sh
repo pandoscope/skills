@@ -13,25 +13,46 @@
 session_branch=""
 
 # Sets $session_branch, when no run named it, to the branch the store
-# clone at $1 is on, if `record.py open` made that branch: its state file
-# in the clone names it. The clone on any other branch, or detached, or
-# with no state file: nothing is left out.
-# DECISION:IFACE — the branch the clone is on and the state file must
-# agree, so a branch checked out by hand, or the clone moved off the
-# session branch, leaves no record out. A reused clone still on an
-# earlier session's branch passes both, so the report names the branch
-# it leaves out (check_session_branch), for the principal to see.
+# clone at $1 is on, if `record.py open` made that branch for this
+# session: its state file in the clone names the branch and the session,
+# and the session is the one CLAUDE_SESSION_ID names, the variable the
+# recorder stores by default. The clone on any other branch, or detached,
+# or with no state file: nothing is left out. On the branch of another
+# session, or of none: nothing is left out, and the report says why.
+# DECISION:IFACE — the branch the clone is on, the state file and the
+# session must all agree, so a branch checked out by hand, the clone
+# moved off the session branch, or a reused clone still on an earlier
+# session's branch leaves no record out: that branch is backlog, named
+# and blocking (the principal's ruling on the second review of sk!427).
+# DECISION:FALLBACK — missing: CLAUDE_SESSION_ID, or the session in the
+# state file. In its place: no branch is left out, so every unmerged
+# record counts as backlog, as before pandoscope/skills#424. The session
+# is told: the report's line on the store branch names both sessions,
+# and "unset" or "none" for the missing one. Tests: "plain mode counts
+# the records of the session branch when CLAUDE_SESSION_ID is unset" and
+# "plain mode counts the records of a branch whose state file names no
+# session" (tests/derived/grilling/store-gates.bats).
 find_session_branch() {
-    local head state="$1/.recorder-session.json" made
+    local head state="$1/.recorder-session.json" made opener
     [ -z "$session_branch" ] || return 0
     head=$(git -C "$1" symbolic-ref --quiet --short HEAD) || return 0
     [ -f "$state" ] || return 0
     # shellcheck disable=SC2016 # JavaScript, not a shell expansion
-    made=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).branch' "$state") \
+    made=$(node -e '
+        const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+        if (typeof s.branch !== "string" || s.branch === "") process.exit(1);
+        console.log(s.branch + "\t" + (s.session ?? ""));
+    ' "$state") \
         || die "THE RECORDER'S STATE FILE DOES NOT READ" \
             "Got: $state, which 'record.py open' writes; it holds no JSON with a branch." \
             "Ask the user to check the store clone; it is not known which records are this session's own."
-    [ "$made" != "$head" ] || session_branch="$head"
+    IFS=$'\t' read -r made opener <<<"$made"
+    [ "$made" = "$head" ] || return 0
+    if [ -n "$opener" ] && [ "$opener" = "${CLAUDE_SESSION_ID:-}" ]; then
+        session_branch="$head"
+        return 0
+    fi
+    echo "store branch $head: its records count as backlog; 'record.py open' made it for the session ${opener:-none}, and this session is ${CLAUDE_SESSION_ID:-unset} (CLAUDE_SESSION_ID)."
 }
 
 # Fails unless the clone at $1 holds $session_branch, locally or pushed,
