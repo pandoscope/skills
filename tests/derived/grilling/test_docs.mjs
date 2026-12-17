@@ -325,5 +325,10 @@ test("recording.md names the gate that refuses a sub-agent's push and the store 
 test("promoting.md keeps the promotion session on the pull request of the session it follows", () => {
   const promoting = skillFile("promoting.md");
   assert.match(promoting, /records on the same pull request as the session it follows/, "pandoscope/skills#424");
-  assert.match(promoting, /`resolve-store\.sh mode --session-branch/, "the own records must be left out of the backlog");
+});
+
+test("promoting.md runs the plain mode report of SKILL.md step 1, with no flag", () => {
+  const promoting = skillFile("promoting.md");
+  assert.match(promoting, /plain `resolve-store\.sh mode` of SKILL\.md step 1/, "pandoscope/skills#424: mode finds the session's own branch itself");
+  assert.doesNotMatch(promoting, /--session-branch/, "no step of the promotion session passes a flag for its own records");
 });

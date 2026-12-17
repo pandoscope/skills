@@ -15,9 +15,9 @@ Everything in SKILL.md and [format.md](format.md) holds for it.
 The promotion session records on the same pull request as the session it follows:
 on that session's branch, with that session's records.
 That pull request is its own, and no backlog.
-So its mode report runs as `resolve-store.sh mode --session-branch <branch>`,
-with the branch that `record.py open` printed as the session branch.
-The report leaves out that branch's records and names any other session's records that are unmerged.
+Its mode report is the plain `resolve-store.sh mode` of SKILL.md step 1.
+The store clone is still on the branch that `record.py open` made,
+so the report leaves out that branch's records and names any other session's records that are unmerged.
 With only its own records unmerged, nothing blocks, and the principal rules on no backlog.
 
 ## What the session shows
