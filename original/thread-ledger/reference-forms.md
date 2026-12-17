@@ -25,6 +25,9 @@ Of several names near a number, the last one before it wins.
 
 An earlier reply named an item when it qualified the number with a repository,
 or when the store's reference cache holds the item as found.
+An item of a repository outside the shortcode map counts too,
+so items numbered alike in two repositories are two items;
+a number without a repository written resolves inside the map only.
 A miss in the cache never counts.
 
 A bare number that fits no form stands unlinked as `#n (no repository named)`,

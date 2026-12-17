@@ -110,6 +110,18 @@ const CASES = [
     refs: [{ text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none }],
   },
   {
+    name: "a bare number with no name near names nothing when earlier replies named one item numbered so outside the map (review finding 1 of sk413_4)",
+    text: "Then #50 is next.",
+    earlier: ["Merged foo/bar#50 and sk#50."],
+    refs: [{ text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none }],
+  },
+  {
+    name: "a bare number with no name near names nothing when the one item earlier replies named numbered so lies outside the map",
+    text: "Then #50 is next.",
+    earlier: ["Merged foo/bar#50."],
+    refs: [{ text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none }],
+  },
+  {
     name: "a bare number with no name and no earlier reply names nothing",
     text: "Then #50 is next.",
     refs: [{ text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none }],
@@ -255,8 +267,13 @@ describe("RecordOfEarlierReplies", () => {
     assert.ok(recordOf(["Placed implement_build_opus_sk411_1b."], testEnv(), cacheOf()).keys.has("pandoscope/skills#411"));
   });
 
-  it("holds nothing outside the shortcode map", () => {
+  it("holds an item outside the shortcode map that an earlier reply qualified (review finding 1 of sk413_4)", () => {
     const record = recordOf(["Merged other/thing#5 and https://github.com/x/y/issues/6."], testEnv(), cacheOf(["other/thing#5"]));
+    assert.deepEqual([...record.keys].sort(), ["other/thing#5", "x/y#6"]);
+  });
+
+  it("never counts a miss in the cache outside the shortcode map", () => {
+    const record = recordOf(["Merged other/thing#5."], testEnv(), cacheOf([], ["other/thing#5"]));
     assert.deepEqual([...record.keys], []);
   });
 });

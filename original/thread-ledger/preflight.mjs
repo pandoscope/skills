@@ -43,7 +43,7 @@ function resolveHash(clones, config, hash) {
  * replies of the session's earlier turns named. So the check reads the
  * draft as the list does.
  *
- * @returns {{env: object, record: {keys: Set<string>}}} the record is
+ * @returns {{env: object, record: {keys: Set<string>, repos: Set<string>}}} the record is
  *   empty before the first turn boundary
  */
 function listReading(ctx, config) {

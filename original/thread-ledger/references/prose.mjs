@@ -40,7 +40,7 @@ function blankCode(text) {
  *   out, and every position of a violation is one of `prose`
  * @param {object} config the waybill's shortcode map
  * @param {Set<string>} [prs] `owner/repo#n` keys the ledger knows as pull requests
- * @param {{keys: Set<string>}} [record] what earlier replies named
+ * @param {{keys: Set<string>, repos: Set<string>}} [record] what earlier replies named
  * @param {object} [env] what `envOf` returns, with the readers the
  *   reference list reads with, so a commit or an order counts in the
  *   check as it counts in the list; without it none counts

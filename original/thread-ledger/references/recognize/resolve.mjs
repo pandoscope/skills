@@ -44,8 +44,11 @@ function resolveAll(tokens, hints, record) {
       const name = nameNear(hints, token);
       if (token.kind === "bare") {
         if (name) return { ...token, repo: name, rule: RULES.nameNear };
+        // DECISION:SCOPE — the one item earlier replies named outside the
+        // map names no repository: a token without an explicit repository
+        // never resolves outside the map (skills#411).
         const items = numbered(record, token.n);
-        if (items.length === 1) return { ...token, repo: items[0], rule: RULES.earlierSingle };
+        if (items.length === 1 && record.repos.has(items[0])) return { ...token, repo: items[0], rule: RULES.earlierSingle };
         return { ...token, repo: null, rule: RULES.none };
       }
       if (name && token.noun) {
@@ -99,7 +102,8 @@ function codeSpan(span, outerHints, record) {
  * - `earlier-name`: a number without a noun takes the name near it when
  *   an earlier reply named that repository's item «n».
  * - `earlier-single`: a bare «#n» or «!n» with no name near it takes the
- *   one item numbered «n» that earlier replies named.
+ *   one item numbered «n» that earlier replies named, when that item's
+ *   repository is in the map.
  * - `none`: anything else names no repository.
  *
  * Inline code stands for the one reference it holds, and then serves as
@@ -107,7 +111,7 @@ function codeSpan(span, outerHints, record) {
  * holds; a span that holds more than one stands for nothing.
  *
  * @param {object[]} tokens the tokens of one segment, as `select` returns them
- * @param {{keys: Set<string>}} record what earlier replies named, as `recordOf` returns it
+ * @param {{keys: Set<string>, repos: Set<string>}} record what earlier replies named, as `recordOf` returns it
  * @returns {object[]} the reference tokens in order, each with `repo`
  *   (null under `none`) and `rule`; names and claimed text are left out
  */

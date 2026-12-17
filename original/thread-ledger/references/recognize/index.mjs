@@ -82,7 +82,7 @@ export function prepare(text) {
  *
  * @param {string} text the reply, as `prepare` returns it
  * @param {object} env what `envOf` returns
- * @param {{keys: Set<string>}} record what earlier replies named
+ * @param {{keys: Set<string>, repos: Set<string>}} record what earlier replies named
  * @returns {object[]} the reference tokens in the order of the text, as
  *   `resolveSegment` returns them
  */
@@ -102,8 +102,8 @@ export function readReferences(text, env, record) {
  * @param {string[]} texts the replies, oldest first, as written
  * @param {object} env what `envOf` returns
  * @param {{refs: object}} cache the session's reference cache
- * @param {{keys: Set<string>}} [record] what replies before them named
- * @returns {{keys: Set<string>}} a new record
+ * @param {{keys: Set<string>, repos: Set<string>}} [record] what replies before them named
+ * @returns {{keys: Set<string>, repos: Set<string>}} a new record
  */
 export function recordOf(texts, env, cache, record = emptyRecord()) {
   let current = record;

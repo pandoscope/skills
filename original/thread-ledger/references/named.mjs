@@ -250,7 +250,7 @@ function itemOf(reading, env, token) {
  * @param {string} window.transcriptText the transcript JSONL
  * @param {object} window.env what `envOf` of `recognize/` returns, with the
  *   session's commit reader and the waybill clone's orders
- * @param {{keys: Set<string>}} window.record what the replies of the
+ * @param {{keys: Set<string>, repos: Set<string>}} window.record what the replies of the
  *   session's earlier windows named
  * @returns {object[]} the items in the order named, each with `thread`
  *   (a slug or null): `ref` items for tickets and pull requests, `order`

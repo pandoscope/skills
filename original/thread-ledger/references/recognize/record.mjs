@@ -2,21 +2,27 @@
 //
 // A reply of the session's earlier turns has named an item when it
 // qualifies the item's number with a repository, or when the session's
-// reference cache holds the item as found. A miss in the cache never
+// reference cache holds the item as found. An item of a repository
+// outside the shortcode map counts too. A miss in the cache never
 // counts. Built once per reply check. Header contract: `../../ledger.mjs`.
 
 /** The kinds that qualify a number with a repository. */
 const QUALIFYING = new Set(["ticket", "comment", "full", "shortcode", "repo-name", "branch"]);
 
-/** A record that holds nothing. */
+/**
+ * A record that holds nothing.
+ *
+ * `keys` holds each item named, as `owner/repo#n`; `repos` holds the
+ * map's repositories, so the resolver can tell an item outside the map.
+ */
 export function emptyRecord() {
-  return { keys: new Set() };
+  return { keys: new Set(), repos: new Set() };
 }
 
 /**
- * The repositories of the record's items numbered `n`.
+ * The repositories of the record's items numbered `n`, outside the map too.
  *
- * @param {{keys: Set<string>}} record
+ * @param {{keys: Set<string>, repos: Set<string>}} record
  * @param {number} n
  * @returns {string[]}
  */
@@ -28,15 +34,16 @@ export function numbered(record, n) {
 /**
  * The record with what one more earlier reply named.
  *
- * DECISION:SCOPE — the record holds items of the map's repositories
- * only: a token without an explicit repository resolves through the
- * record, and must never resolve outside the map.
+ * The record holds items outside the map as well (skills#411): for a
+ * bare «#n», items numbered «n» in two repositories are two items, even
+ * when one of them lies outside the map. Which of them a token may
+ * resolve to, the resolver decides.
  *
- * @param {{keys: Set<string>}} record what the replies before it named
+ * @param {{keys: Set<string>, repos: Set<string>}} record what the replies before it named
  * @param {object[]} resolved the reply's tokens, as `resolveSegment` returns them
  * @param {{refs: object}} cache the session's reference cache
  * @param {Set<string>} repos the map's repositories
- * @returns {{keys: Set<string>}} a new record; `record` is unchanged
+ * @returns {{keys: Set<string>, repos: Set<string>}} a new record; `record` is unchanged
  */
 export function withReply(record, resolved, cache, repos) {
   const keys = new Set(record.keys);
@@ -50,10 +57,10 @@ export function withReply(record, resolved, cache, repos) {
       key = `${token.repo}#${token.n}`;
       qualified = token.rule === "explicit" && QUALIFYING.has(token.kind);
     }
-    if (!key || !repos.has(key.replace(/#\d+$/, ""))) continue;
+    if (!key) continue;
     const entry = cache.refs[key];
     if (entry?.missing) continue;
     if (qualified || entry) keys.add(key);
   }
-  return { keys };
+  return { keys, repos: new Set(repos) };
 }
