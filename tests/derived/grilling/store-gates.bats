@@ -331,3 +331,94 @@ record_on_main() {
   [[ "$output" == *"not finished until the records merge"* ]]
   [[ "$output" == *"the principal decides"* ]]
 }
+
+# The principal's override of "one session at a time" (pandoscope/skills#366):
+# the sentence from chat, passed as an explicit argument and printed back.
+OVERRIDE="Okay, let's grill now and use it as the trial"
+
+# One session's records on a branch of their own, not yet merged.
+unmerged_record() {
+  git -C "$STORE" checkout -q -b "$1"
+  mkdir -p "$STORE/decisions"
+  echo '{}' > "$STORE/decisions/$2"
+  git -C "$STORE" add -A
+  git -C "$STORE" commit -qm "decision(x): x"
+  git -C "$STORE" checkout -q main
+}
+
+@test "mode --override: an open session no longer blocks, and the override is printed" {
+  unmerged_record session/1 20260815T000000Z-x.json
+  run "$RESOLVE" mode --override "$OVERRIDE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"one session at a time: overridden by the principal"* ]]
+  [[ "$output" == *"$OVERRIDE"* ]]
+  [[ "$output" == *"own branch from main"* ]]
+  [[ "$output" == *"decisions/20260815T000000Z-x.json"* ]]
+  [[ "$output" != *"recording blocked"* ]]
+}
+
+@test "mode --override on a settled store still prints the override" {
+  run "$RESOLVE" mode --override "$OVERRIDE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"one session at a time: overridden by the principal"* ]]
+  [[ "$output" == *"$OVERRIDE"* ]]
+}
+
+@test "mode --override without a sentence is refused" {
+  run "$RESOLVE" mode --override
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"sentence"* ]]
+  run "$RESOLVE" mode --override ""
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"sentence"* ]]
+}
+
+@test "check.sh --override passes for a session whose own pull request is open" {
+  mksession machine-over-model concrete-case
+  unmerged_record session/1 20260815T000000Z-x.json
+  unmerged_record session/2 20261211T000000Z-y.json
+  run "$SKILL/check.sh" "$TMP/s.json" --override "$OVERRIDE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"one session at a time: overridden by the principal"* ]]
+  [[ "$output" == *"$OVERRIDE"* ]]
+  [[ "$output" == *"decisions/20261211T000000Z-y.json"* ]]
+  [[ "$output" != *"NOT MERGED"* ]]
+}
+
+@test "check.sh --override without a sentence is refused" {
+  mksession machine-over-model concrete-case
+  run "$SKILL/check.sh" "$TMP/s.json" --override
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"sentence"* ]]
+}
+
+# The principal's ruling of 2026-12-16 on pandoscope/skills#366:
+# resolve-store.sh keeps to the repo's bash code-line limit by sourcing
+# its functions from a library, not through an allowlist entry. The
+# limit and its measure stay with the file-length hook, so this test
+# runs that hook, with the token cap its configuration names and with
+# no allowlist.
+@test "resolve-store.sh and its library stay under the repo's bash code-line limit" {
+  [ -f "$SKILL/store-lib.sh" ]
+  cap=$(sed -n 's/.*check_file_length\.py --max-tokens \([0-9][0-9]*\).*/\1/p' "$REPO_ROOT/.pre-commit-config.yaml")
+  [ -n "$cap" ]
+  cd "$REPO_ROOT"
+  run python3 scripts/check_file_length.py --max-tokens "$cap" --allowlist /dev/null \
+    derived/grilling/resolve-store.sh derived/grilling/store-lib.sh
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+}
+
+@test "resolve-store.sh sources its functions and defines none of its own" {
+  grep -qE '^\. "\$HERE/store-lib\.sh"$' "$RESOLVE"
+  run grep -nE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*\(\)[[:space:]]*\{' "$RESOLVE"
+  [ "$status" -eq 1 ] || { echo "functions defined in resolve-store.sh: $output"; false; }
+}
+
+@test "the store library runs nothing when sourced, and its functions work alone" {
+  run bash -c '. "$1"' _ "$SKILL/store-lib.sh"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run bash -c '. "$1"; declare -F die store_path default_ref unmerged_records preferences_json store_mode >/dev/null && store_path' _ "$SKILL/store-lib.sh"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$STORE" ]
+}

@@ -3,7 +3,7 @@
 // what a pasted answer means and how it is recorded.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -173,4 +173,121 @@ test("SKILL.md and format.md say the rule text is required", () => {
   for (const name of ["SKILL.md", "format.md"]) {
     assert.match(skillFile(name), /text is required/, `${name} must say each preference's text is required`);
   }
+});
+
+// The end of a session (pandoscope/skills#366): five steps, in order,
+// stated in SKILL.md and in recording.md.
+const FIVE_STEPS = [
+  [/records? [^.]*on (a|its own) branch from `main`[^.]*opens? the session's pull request/, "1: record on a branch from main and open the PR"],
+  [/one sub-agent[^.]*extraction skill/, "2: one sub-agent runs the extraction"],
+  [/sees the records, (not|never) the conversation/, "2: the sub-agent sees records, not the conversation"],
+  [/candidates[^.]*ordinary grilling questions[^.]*session of their own/, "3: candidates as ordinary questions, in a session of their own"],
+  [/one `pref-promote:` commit per promoted rule/, "4: one pref-promote commit per promoted rule"],
+  [/approving review/, "5: wait for the principal's approving review"],
+  [/[Nn]ever merges?/, "5: the agent does not merge"],
+];
+
+for (const name of ["SKILL.md", "recording.md"]) {
+  test(`${name} states the five end-of-session steps`, () => {
+    const text = skillFile(name);
+    for (const [pattern, step] of FIVE_STEPS) {
+      assert.match(text, pattern, `${name} must state step ${step}`);
+    }
+  });
+
+  test(`${name} states the principal's override of one session at a time`, () => {
+    const text = skillFile(name);
+    assert.match(text, /--override/, `${name} must name the override argument`);
+    assert.match(text, /principal's sentence/, `${name} must say the override is the principal's sentence`);
+    assert.match(text, /at once[^.]*own branch from `main`/, `${name} must say an overridden session records at once`);
+  });
+}
+
+test("recording.md says what the session's pull request carries under an override", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /quotes the (override )?sentence/);
+  assert.match(recording, /lists the sessions that were open/);
+});
+
+test("recording.md keeps the backlog wait for a principal who goes on without the override", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /without the override[^.]*wait until the backlog merges/);
+  assert.doesNotMatch(recording, /promotion into the active set is human-only/, "an agent writes the promotion commit now");
+});
+
+/**
+ * Every Markdown file of the skill, each folded onto one line, joined.
+ *
+ * @returns {string} The skill's whole text.
+ */
+function skillText() {
+  return readdirSync(SKILL_DIR)
+    .filter((name) => name.endsWith(".md"))
+    .map(skillFile)
+    .join(" ");
+}
+
+test("the skill names the seven verdicts on a candidate", () => {
+  const text = skillText();
+  const verdicts = [
+    "promote as recommended",
+    "promote reworded",
+    "split",
+    "fold",
+    "replace an active rule",
+    "leave as proposal",
+    "decline",
+  ];
+  for (const verdict of verdicts) {
+    assert.match(text, new RegExp(`\\*\\*${verdict}\\*\\*`, "i"), `the skill must name the verdict "${verdict}"`);
+  }
+});
+
+test("the skill says how a candidate becomes a grilling question", () => {
+  const text = skillText();
+  assert.match(text, /Each candidate is one question/);
+  for (const part of ["original wording", "shortened recommendation", "count of sessions", "neighbouring rule", "counters"]) {
+    assert.match(text, new RegExp(part), `a candidate's context must hold its ${part}`);
+  }
+  assert.match(text, /free-text slot/, "every other verdict and the principal's own wording go through free text");
+  assert.match(text, /proposes? (an|its|the rule's) id in the option's text/, "a promoted rule's id is proposed in the option");
+  assert.match(text, /not asked again/, "a candidate with a verdict is not asked again");
+  assert.match(text, /word for word in chat before the commit/, "a free-text wording is confirmed before its commit");
+  assert.match(text, /untouched pending proposals in one line/, "the untouched pending proposals are counted");
+});
+
+// The two layers (pandoscope/skills#366, the principal's ruling of
+// 2026-12-16): a candidate's question lists two verdicts and "another
+// verdict"; that option opens one follow-up about the same candidate.
+test("the skill puts a candidate's verdicts in two layers", () => {
+  const text = skillText();
+  assert.match(text, /first two options are the two verdicts[^.]*most plausible/, "layer 1 lists the two most plausible verdicts");
+  assert.match(text, /third option is \*\*another verdict\*\*/, "layer 1's third option is another verdict");
+  assert.doesNotMatch(text, /three verdicts[^.]*most plausible/, "layer 1 no longer lists three verdicts");
+  assert.match(text, /cap of three listed options per question stays/, "the option cap stays");
+  assert.match(text, /[Nn]o question type is added to the session contract/, "no question type is added");
+});
+
+test("the skill says how another verdict opens the follow-up question", () => {
+  const text = skillText();
+  assert.match(text, /\*\*another verdict\*\* opens one follow-up question about the same candidate/);
+  assert.match(text, /verdicts that the first layer did not list, at most three at a time, most plausible first/, "the follow-up lists the rest, three at a time");
+  assert.match(text, /verdict left over[^.]*free-text slot/, "a verdict left over goes through free text");
+  assert.match(text, /own wording[^.]*free-text slot, in either layer/, "the principal's wording goes through free text in either layer");
+});
+
+test("the skill records the follow-up with a link to the candidate's first question", () => {
+  const text = skillText();
+  assert.match(text, /follow-up's context names the candidate's first question by its id/, "the session JSON links the follow-up in its context");
+  assert.match(text, /`drill_down_of`[^.]*candidate's first question/, "the record links the follow-up to the first question's record");
+});
+
+// Review finding 0 of review_spec-fidelity_sonnet_sk408_1c: the ticket
+// counts one `pref-promote:` commit per promoted rule, so a verdict that
+// promotes more than one rule, such as a split, gets one commit per rule.
+test("promoting.md writes one pref-promote commit per promoted rule, not per verdict", () => {
+  const promoting = skillFile("promoting.md");
+  assert.doesNotMatch(promoting, /verdict that promotes becomes one `pref-promote:` commit/, "the count is per rule, not per verdict");
+  assert.match(promoting, /one `pref-promote:` commit per promoted rule/);
+  assert.match(promoting, /verdict that promotes more than one rule[^.]*\*\*split\*\*[^.]*one commit for each rule/, "a split gets one commit for each rule");
 });
