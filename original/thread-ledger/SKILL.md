@@ -390,7 +390,9 @@ The command reads a reference with `gh api` when it first appears,
 and once per turn refreshes what the cache holds as open, with one list request per repository.
 That list reaches back to when a ticket that no list has covered yet was opened,
 and brings each open pull request whose body closes or advances a cached ticket, of any repository.
-It finds a pull request only in a repository it lists, one where the list holds something open.
+Each refresh also lists open pull requests of the clones under `--repos` the shortcode map knows: one list request per clone, one more per further hundred
+([skills#402](https://github.com/pandoscope/skills/issues/402)).
+A pull request stays unlisted in a repository not cloned with nothing open in the list.
 A cache of an earlier layout is dropped once, and its references are read again.
 A reference the forge cannot find is left out, and the cache keeps the miss, so later runs do not ask.
 A build order's work branch comes from one `pulls/<n>` read per candidate pull request, cached for good.
