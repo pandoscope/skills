@@ -422,3 +422,73 @@ unmerged_record() {
   [ "$status" -eq 0 ]
   [ "$output" = "$STORE" ]
 }
+
+# pandoscope/skills#424: a promotion session follows its own Record step,
+# so its own records are unmerged on its own pull request. That pull
+# request is no backlog: `mode --session-branch` leaves its records out,
+# on the local branch and on the pushed one alike.
+SESSION_BRANCH="session/20261217T000000Z"
+
+own_records_pushed() {
+  unmerged_record "$SESSION_BRANCH" 20261217T000000Z-own.json
+  git -C "$STORE" update-ref "refs/remotes/origin/$SESSION_BRANCH" "refs/heads/$SESSION_BRANCH"
+}
+
+@test "mode --session-branch: only the session's own records unmerged, nothing blocks" {
+  own_records_pushed
+  run "$RESOLVE" mode --session-branch "$SESSION_BRANCH"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing blocks recording"* ]]
+  [[ "$output" == *"$SESSION_BRANCH"* ]]
+  [[ "$output" != *"20261217T000000Z-own.json"* ]]
+  [[ "$output" != *"recording blocked"* ]]
+}
+
+@test "mode --session-branch: other sessions' records are named, the session's own are left out" {
+  own_records_pushed
+  unmerged_record session/1 20261216T000000Z-other.json
+  run "$RESOLVE" mode --session-branch "$SESSION_BRANCH"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"recording blocked"* ]]
+  [[ "$output" == *"decisions/20261216T000000Z-other.json"* ]]
+  [[ "$output" != *"20261217T000000Z-own.json"* ]]
+}
+
+@test "mode --session-branch with --override lists only the other sessions' records" {
+  own_records_pushed
+  unmerged_record session/1 20261216T000000Z-other.json
+  run "$RESOLVE" mode --session-branch "$SESSION_BRANCH" --override "$OVERRIDE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$OVERRIDE"* ]]
+  [[ "$output" == *"decisions/20261216T000000Z-other.json"* ]]
+  [[ "$output" != *"20261217T000000Z-own.json"* ]]
+}
+
+@test "mode without --session-branch still counts the session's own records as backlog" {
+  own_records_pushed
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"decisions/20261217T000000Z-own.json"* ]]
+}
+
+@test "mode --session-branch naming a branch the clone lacks fails, naming it" {
+  run "$RESOLVE" mode --session-branch session/ghost
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"session/ghost"* ]]
+  [[ "$output" != *"nothing blocks recording"* ]]
+}
+
+@test "mode --session-branch naming the store's default branch is refused" {
+  run "$RESOLVE" mode --session-branch main
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"default branch"* ]]
+}
+
+@test "--session-branch belongs to mode and needs a branch" {
+  run "$RESOLVE" unmerged --session-branch "$SESSION_BRANCH"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"BELONGS TO MODE"* ]]
+  run "$RESOLVE" mode --session-branch
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"record.py open"* ]]
+}

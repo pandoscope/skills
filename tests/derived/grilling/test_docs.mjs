@@ -321,3 +321,9 @@ test("recording.md names the gate that refuses a sub-agent's push and the store 
   assert.match(recording, /tells? the sub-agent[^.]*commits only/, "the session must tell the sub-agent so while the store's skill still says otherwise");
   assert.match(recording, /without asking the principal/, "pushing the sub-agent's commits is the session's own step, not a question");
 });
+
+test("promoting.md keeps the promotion session on the pull request of the session it follows", () => {
+  const promoting = skillFile("promoting.md");
+  assert.match(promoting, /records on the same pull request as the session it follows/, "pandoscope/skills#424");
+  assert.match(promoting, /`resolve-store\.sh mode --session-branch/, "the own records must be left out of the backlog");
+});
