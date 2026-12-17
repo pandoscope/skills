@@ -370,7 +370,9 @@ A thread opened this turn reads `new thread: <slug>`.
 A turn that named nothing gets the line "Nothing named this turn."
 
 The command also keeps the label `awaits-principal` on the open file's pull requests that stand under a ticket of a thread
-([skills#435](https://github.com/pandoscope/skills/issues/435)).
+([skills#435](https://github.com/pandoscope/skills/issues/435)),
+the waybill's own included, but never on an order pull request, whose head branch starts with `order/`
+([skills#449](https://github.com/pandoscope/skills/issues/449)).
 It adds the label to such a pull request when all of these hold:
 
 1. The pull request is open and not a draft.
@@ -380,7 +382,11 @@ It adds the label to such a pull request when all of these hold:
 3. Its `mergeable_state` is not `dirty`, so GitHub reports no conflict.
 4. No open order of the waybill names it as its subject.
 5. A spec-fidelity review has run on it,
-   and the disposition file of the latest such review, `dispositions/<order>.yml` on the waybill's `origin/main`, has no entry with `status: open`.
+   and the disposition file of the latest such review, `dispositions/<order>.yml` on the waybill's `origin/main`,
+   says `review: complete` and has no entry with `status: open`.
+   The latest review counts whatever its result says.
+   A missing file, a file without the `review` field, or `review: failed` fails the condition,
+   so a failed review keeps the label off until a later review completes.
 
 It removes the label from such a pull request that carries it and fails a condition.
 It leaves every other pull request alone, and a merged or closed one too.

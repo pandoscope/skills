@@ -256,22 +256,35 @@ export function openEntries(text) {
 }
 
 /**
- * The open entries of reviews' disposition files `dispositions/<name>.yml`
- * on the waybill's `origin/main` (skills#435).
+ * How a review ended, as its disposition file's top-level `review` field
+ * says (skills#449): `complete`, `failed`, or null without the field.
+ *
+ * @param {string} text the disposition file
+ * @returns {string|null}
+ */
+export function reviewOutcome(text) {
+  const match = /^review:[ \t]*["']?([^"'\s#]+)/m.exec(String(text));
+  return match ? match[1] : null;
+}
+
+/**
+ * How reviews ended and their open entries, from their disposition files
+ * `dispositions/<name>.yml` on the waybill's `origin/main` (skills#435,
+ * skills#449).
  *
  * @param {string} waybill the waybill clone
  * @param {string[]} names the reviews' order names
- * @returns {Map<string, number[]>|null} each name's open entries, as
- *   `openEntries` gives them, for a name with a disposition file only;
- *   null when the clone has no `origin/main`
+ * @returns {Map<string, {review: string|null, open: number[]}>|null} each
+ *   name's `reviewOutcome` and `openEntries`, for a name with a
+ *   disposition file only; null when the clone has no `origin/main`
  */
-export function readOpenEntries(waybill, names) {
+export function readDispositionFiles(waybill, names) {
   if (!names.length) return new Map();
   if (gitOrNull(waybill, "rev-parse", "--verify", "-q", DISPOSITIONS_REF) === null) return null;
   const contents = batch(waybill, names.map((name) => `${DISPOSITIONS_REF}:dispositions/${name}.yml`));
-  const open = new Map();
+  const files = new Map();
   names.forEach((name, at) => {
-    if (contents[at] !== null) open.set(name, openEntries(contents[at]));
+    if (contents[at] !== null) files.set(name, { review: reviewOutcome(contents[at]), open: openEntries(contents[at]) });
   });
-  return open;
+  return files;
 }

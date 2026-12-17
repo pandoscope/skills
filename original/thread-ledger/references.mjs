@@ -232,7 +232,7 @@ export function referenceList(turn) {
       const inMap = new Set(Object.values(reading.repos));
       const reconciled = reconcileLabels({
         nodes, open, groups: openGroups, cache, reader: sections.reader, read, write: turn.write,
-        owned: (repo) => inMap.has(repo) && repo !== waybill, waybillRoot: turn.waybillRoot, now, turnStart,
+        owned: (repo) => inMap.has(repo), waybillRoot: turn.waybillRoot, waybill, now, turnStart,
       });
       labels = reconciled.changes;
       labelNote = reconciled.note;
