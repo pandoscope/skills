@@ -183,6 +183,22 @@ describe("SKILL.md on the open file's form (skills#419)", () => {
     assert.match(section, /skills#419/);
   });
 
+  it("names the file's sections in their order (skills#392)", () => {
+    const names = [
+      "ready for your approval",
+      "waiting for your answer",
+      "returned, waiting for the session",
+      "running",
+      "blocked",
+      "everything else open",
+      "pull requests that only advance",
+    ];
+    const sentence = sentences.find((one) => names.every((name) => one.toLowerCase().includes(name)));
+    assert.ok(sentence, `no sentence names every section:\n${section}`);
+    const at = names.map((name) => sentence.toLowerCase().indexOf(name));
+    assert.deepEqual(at, [...at].sort((a, b) => a - b), `the sections stand out of order: ${sentence}`);
+  });
+
   it("stays under the repository's token cap", () => {
     assert.ok(Math.ceil(Buffer.byteLength(text) / 4) <= 10000, `SKILL.md holds about ${Math.ceil(Buffer.byteLength(text) / 4)} tokens`);
   });
