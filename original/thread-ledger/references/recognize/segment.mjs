@@ -7,6 +7,15 @@
 /** A line that opens a list item, a heading or a table row. */
 const OPENS = /^[ \t]*(?:[-*+][ \t]|\d+[.)][ \t]|#{1,6}[ \t]|\|)/;
 
+/**
+ * An abbreviation whose dot ends no sentence.
+ *
+ * DECISION:SCOPE — only the abbreviations that stand inside a sentence:
+ * "e.g.", "i.e.", "cf.", "vs." and "viz.". "etc." often ends a sentence,
+ * so its dot still ends one.
+ */
+const ABBREVIATION = /(?<![\w.])(?:e\.g|i\.e|cf|vs|viz)\.$/i;
+
 /** A line that opens a list item. */
 const ITEM = /^[ \t]*(?:[-*+][ \t]|\d+[.)][ \t])/;
 
@@ -16,7 +25,8 @@ const ITEM = /^[ \t]*(?:[-*+][ \t]|\d+[.)][ \t])/;
  * A segment ends at a blank line and before a line that opens a list
  * item, a heading or a table row. Outside a list item it also ends at a
  * sentence's end — ".", "?" or "!" before whitespace or the end of the
- * text, outside every token. A list item is one segment, however many
+ * text, outside every token, and not the dot of an abbreviation such as
+ * "e.g.". A list item is one segment, however many
  * sentences it holds. A line break alone ends nothing, so a sentence or
  * a list item may wrap.
  *
@@ -46,7 +56,8 @@ export function segmentsOf(text, tokens) {
   const inToken = (pos) => tokens.some((token) => token.start <= pos && pos < token.end);
   for (const match of text.matchAll(/[.?!](?=\s|$)/g)) {
     const pos = match.index ?? 0;
-    if (!inToken(pos) && !inItem(pos)) cuts.add(pos + 1);
+    if (inToken(pos) || inItem(pos) || ABBREVIATION.test(text.slice(Math.max(0, pos - 4), pos + 1))) continue;
+    cuts.add(pos + 1);
   }
   const sorted = [...cuts].filter((cut) => cut <= text.length).sort((a, b) => a - b);
   return sorted.slice(0, -1).map((start, i) => ({ start, end: sorted[i + 1] }));

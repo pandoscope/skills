@@ -134,6 +134,15 @@ const CASES = [
     ],
   },
   {
+    name: "the dot of an abbreviation ends no sentence (review finding 5 of sk413)",
+    text: "Several em PRs, e.g. #12 and #13, are open. #14 is not.",
+    refs: [
+      { text: "#12", repo: EM, n: 12, sigil: "#", rule: RULES.nameNear },
+      { text: "#13", repo: EM, n: 13, sigil: "#", rule: RULES.nameNear },
+      { text: "#14", repo: null, n: 14, sigil: "#", rule: RULES.none },
+    ],
+  },
+  {
     name: "of several names near a number, the last one before it wins",
     text: "sk#12 waits on dm, and #5 too",
     refs: [
