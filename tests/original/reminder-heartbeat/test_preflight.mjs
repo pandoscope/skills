@@ -151,8 +151,9 @@ describe("preflight", () => {
   });
 
   it("--fix reads a commit in inline code as the reference list does (skills#411, review finding 0 of sk413)", () => {
-    // With the commit counted, the span holds two references and serves
-    // as no name, so #13 names no repository and stays as it is.
+    // A commit ID in inline code counts toward no ticket or pull request
+    // reference, so the span holds one, skills!12, and serves as its name:
+    // #13 links to skills#13.
     const dir = stage();
     const full = spawnSync("git", ["-C", path.join(dir, "repos", "skills"), "rev-parse", "HEAD"], {
       encoding: "utf8",
@@ -161,7 +162,10 @@ describe("preflight", () => {
     const draft = `Rebased \`skills!12 onto ${full}\` and #13.\n`;
     const result = preflight(dir, draft, ["--fix"]);
     assert.equal(result.status, 0, `expected clean after fix:\n${result.stdout}${result.stderr}`);
-    assert.doesNotMatch(fs.readFileSync(result.draft, "utf8"), /skills#13/);
+    assert.equal(
+      fs.readFileSync(result.draft, "utf8"),
+      `Rebased \`skills!12 onto ${full}\` and [skills#13](https://github.com/pandoscope/skills/issues/13).\n`,
+    );
   });
 
   it("--fix beside a second shortcode map stops, names the file and leaves the draft", () => {
