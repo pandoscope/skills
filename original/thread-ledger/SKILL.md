@@ -50,6 +50,9 @@ measured insufficient here.
 | Abandoned | `dropped` with why |
 | Finished thing needs more work | `reopened` |
 
+`blocked` and `unblocked` take `--subject`: a ticket, a pull request `o/r!n` or an order id
+([skills#392](https://github.com/pandoscope/skills/issues/392)), as in `--subject o/r#2 --on o/r#1 --what "needs #1"`.
+
 `sealed` is the one kind you never write: `heartbeat.mjs` appends it
 when a turn's checks are green. It describes the log rather than any
 thread, so it carries no thread at all.

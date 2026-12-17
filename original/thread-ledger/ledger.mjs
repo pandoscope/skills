@@ -257,7 +257,7 @@ function references(root, transcript, opts) {
   for (const notice of [buildLookup.notice, namesNotFound.notice]) {
     if (notice) process.stderr.write(`ledger: ${notice}\n`);
   }
-  const { open, tickets, turn, note, missed, lookup } = referenceList({
+  const { open, tickets, turn, note, missed, lookup, failed } = referenceList({
     events: readAll(root),
     session,
     sessionUrl,
@@ -287,6 +287,7 @@ function references(root, transcript, opts) {
       `ledger: cannot read the head branch of ${key}, so its build order stays RUNNING until a later run reads it: ${message}${silenced}\n`,
     );
   }
+  for (const failure of failed) process.stderr.write(`ledger: ${failure}\n`);
   if (lookup.limited) {
     process.stderr.write("ledger: the forge's rate limit is reached, so this run read no further head branch; LEDGER_BUILD_LOOKUP=off turns these reads off\n");
   }

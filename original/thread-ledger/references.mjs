@@ -15,6 +15,7 @@ import { refreshOpen } from "./references/cache.mjs";
 import { TURN_HEADING } from "./references/headings.mjs";
 import { activeIn, namedIn, openedIn, recordedIn, sessionOf, turnWindows } from "./references/named.mjs";
 import { readOrders } from "./references/orders.mjs";
+import { openSections } from "./references/sections.mjs";
 import { buildTree, headLookup, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
 
 export { commitOf } from "./references/named.mjs";
@@ -134,20 +135,25 @@ function rootThreads(nodes, shown) {
  * DECISION:SCOPE — a reference the forge cannot find stands nowhere,
  * and the list goes on without it (skills#391).
  *
- * @returns {{open: string, tickets: number, turn: string, owed: boolean, note: string|null, missed: string[], lookup: ReturnType<typeof headLookup>}}
- *   the first part's tree in markdown without its heading and without a
- *   trailing newline, "Nothing open in the session." when it is empty;
+ * DECISION:SCOPE — the first part is the open file's sections, by who
+ * has to act, with the tree among them (skills#392): `openSections`.
+ *
+ * @returns {{open: string, tickets: number, turn: string, owed: boolean, note: string|null, missed: string[], lookup: ReturnType<typeof headLookup>, failed: string[]}}
+ *   the first part's sections in markdown without the file's heading and
+ *   without a trailing newline, "Nothing open in the session." when the
+ *   tree is empty;
  *   how many tickets it holds; the second part in markdown with its
  *   heading and without a trailing newline, empty for a session with
  *   nothing to list; whether the turn owes the second part, because it
  *   wrote to a thread or named a reference; why no order was read, when
  *   none could be; the references the forge answered this run it
- *   cannot find; and how the run's build-state lookup went
+ *   cannot find; how the run's build-state lookup went; and a line for
+ *   each forge read of the sections that failed
  */
 export function referenceList(turn) {
   const { events, session, turnStart, transcriptText, clones, config, cache, read } = turn;
   const lookup = headLookup(turn.buildLookup !== false);
-  if (!turnStart) return { open: NOTHING_OPEN, tickets: 0, turn: "", owed: false, note: null, missed: [], lookup };
+  if (!turnStart) return { open: NOTHING_OPEN, tickets: 0, turn: "", owed: false, note: null, missed: [], lookup, failed: [] };
   const now = turn.now ?? new Date().toISOString();
   const reading = sessionOf({ events, session, config });
   const { orders, note } = readOrders(turn.waybillRoot);
@@ -197,11 +203,23 @@ export function referenceList(turn) {
     if (node.type === "issue") tickets.add(node.id);
     return line(node, level);
   };
-  const openText = openGroups.length ? renderTree(nodes, open, openGroups, openLine).join("\n") : NOTHING_OPEN;
-  if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note, missed, lookup };
+  let openText = NOTHING_OPEN;
+  let failed = [];
+  let notes = note;
+  if (openGroups.length) {
+    cache.pulls ??= {};
+    const tree = renderTree(nodes, open, openGroups, openLine).join("\n");
+    const sections = openSections({
+      nodes, open, groups: openGroups, tree, line, reading, events, cache, read, waybill, waybillRoot: turn.waybillRoot, now,
+    });
+    openText = sections.text;
+    failed = sections.failed;
+    notes = [note, sections.note].filter(Boolean).join("; ") || null;
+  }
+  if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note: notes, missed, lookup, failed };
   const lines = [TURN_HEADING, ""];
   lines.push(...(turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."]));
-  return { open: openText, tickets: tickets.size, turn: lines.join("\n"), owed, note, missed, lookup };
+  return { open: openText, tickets: tickets.size, turn: lines.join("\n"), owed, note: notes, missed, lookup, failed };
 }
 
 /**

@@ -16,6 +16,7 @@ import { SKILL } from "./helpers.mjs";
 import {
   URL,
   ghCalls,
+  isSectionRead,
   issue,
   opened,
   orderPull,
@@ -167,8 +168,12 @@ describe("ReferenceTree, the state of an order (skills#391)", () => {
     const s = stateSession(REVIEWS, REVIEW_PULLS);
     oneTurn(s, "Looked at sk#12.");
     const paths = ghCalls(s).map((args) => args[args.length - 1]);
+    // The open file's section reads ask for branches and checks, never an order's state (skills#392).
     const strays = paths.filter(
-      (apiPath) => !/^repos\/pandoscope\/skills\/issues\/\d+$/.test(apiPath) && !/^repos\/pandoscope\/waybill\/pulls\?state=all&head=/.test(apiPath),
+      (apiPath) =>
+        !/^repos\/pandoscope\/skills\/issues\/\d+$/.test(apiPath) &&
+        !/^repos\/pandoscope\/waybill\/pulls\?state=all&head=/.test(apiPath) &&
+        !isSectionRead(apiPath),
     );
     assert.deepEqual(strays, []);
   });

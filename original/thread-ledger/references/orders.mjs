@@ -140,3 +140,62 @@ export function readOrders(waybill) {
   });
   return { orders, note: null };
 }
+
+/** Where the waybill keeps its disposition files: the branch every session pushes them to. */
+const DISPOSITIONS_REF = "refs/remotes/origin/main";
+
+/**
+ * The findings a disposition file answers (skills#392).
+ *
+ * DECISION:SCOPE — a line reader, as for the order file: the waybill's
+ * `dispositions/README.md` holds each entry to `- finding: <n>` with
+ * its `status:` below it, and a status other than `open` answers the
+ * finding: `fixed <commit>` or `no-commit: <why>`.
+ *
+ * @param {string} text the disposition file
+ * @returns {Set<number>} the indexes of the findings whose status is not `open`
+ */
+export function answeredFindings(text) {
+  const answered = new Set();
+  let finding = null;
+  for (const line of String(text).split("\n")) {
+    const entry = /^\s*-\s*finding:\s*(\d+)\s*$/.exec(line);
+    if (entry) {
+      finding = Number(entry[1]);
+      continue;
+    }
+    const status = /^\s+status:\s*["']?(.*?)["']?\s*$/.exec(line);
+    if (status && finding !== null && status[1] && !/^open\b/.test(status[1])) answered.add(finding);
+  }
+  return answered;
+}
+
+/**
+ * The answered findings of reviews, from their disposition files
+ * `dispositions/<name>.yml` on the waybill's `origin/main` (skills#392).
+ *
+ * @param {string} waybill the waybill clone
+ * @param {string[]} names the reviews' order names
+ * @returns {{answered: Map<string, Set<number>>, note: string|null}} each
+ *   name's answered findings, an empty set where it has no file; and why
+ *   none was read, when the clone has no `origin/main`
+ */
+export function readDispositions(waybill, names) {
+  if (!names.length) return { answered: new Map(), note: null };
+  if (gitOrNull(waybill, "rev-parse", "--verify", "-q", DISPOSITIONS_REF) === null) {
+    // DECISION:FALLBACK: the waybill clone has no `origin/main`.
+    // Missing: the disposition files that answer a review's findings.
+    // In their place: no finding counts as answered, so no pull request whose review found something is ready for approval.
+    // Told: `note`, which `ledger references` prints to stderr and the response check puts in its detail.
+    // Test: "counts no review as answered when the waybill clone has no origin/main, and says so on stderr"
+    // in test_reference_sections.mjs.
+    return {
+      answered: new Map(),
+      note: `the waybill clone ${waybill} has no origin/main, so no review's findings count as answered`,
+    };
+  }
+  const contents = batch(waybill, names.map((name) => `${DISPOSITIONS_REF}:dispositions/${name}.yml`));
+  const answered = new Map();
+  names.forEach((name, at) => answered.set(name, contents[at] === null ? new Set() : answeredFindings(contents[at])));
+  return { answered, note: null };
+}
