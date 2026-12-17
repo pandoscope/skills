@@ -13,6 +13,13 @@
 //                  exit 1 + stdout        a step failed; the session goes on,
 //                                         and stdout names the failure
 //
+// On `Stop` of a session that a waybill order with `role: implementer` fired,
+// the driver runs `pandoscope result end`, which pushes the end of the result on the order's branch,
+// and reports its outcome in one line: `order/end.mjs` (skills#409).
+// It runs at every Stop and never blocks one.
+//
+//     Stop         exit 0 + stderr        the end, a failed end, or why nothing is pushed
+//
 // When the waybill order that fired the session names `role: reviewer` with its pass and model tier,
 // the session is a review session.
 // Otherwise every event exits 0 untouched, and the ledger heartbeat keeps the session.
@@ -58,7 +65,9 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { endResult } from "./order/end.mjs";
 import { git } from "./order/git.mjs";
+import { orderOf } from "./order/order.mjs";
 import { committedStart, completeResult, sessionIdentity, startRecord, startSession } from "./order/start.mjs";
 import { findingsProblems, orderRun, orderTickets, ticketsRead, toolVerdict } from "./review/policy.mjs";
 
@@ -351,6 +360,49 @@ function publish(run) {
   };
 }
 
+// ---------------------------------------------------------------- end
+
+/**
+ * Ends the result of the implementer order that fired the session (skills#409).
+ * Reports the outcome in one line on stderr and in the driver's log, and never blocks the stop.
+ * @param {HookInput} input
+ * @returns {0}
+ */
+function endImplementer(input) {
+  const logFile = localFile("review-driver.jsonl");
+  const session = input.session_id ?? "unknown";
+  let order;
+  try {
+    order = orderOf(process.env);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`The driver could not end the result, nothing is pushed: ${why}. The stop goes on.\n`);
+    logEnd(logFile, { event: "end", session, outcome: "not ended", why });
+    return 0;
+  }
+  if (!order || order.role !== "implementer") return 0;
+  const ended = endResult(order, process.env);
+  process.stderr.write(`${ended.line}\n`);
+  logEnd(logFile, { event: "end", session, order: order.orderId, outcome: ended.outcome, exit: ended.exit, line: ended.line });
+  return 0;
+}
+
+/**
+ * Logs an end, and never lets a failed write block the stop.
+ * DECISION:FALLBACK: missing is a writable driver's log (CLAUDE_CONFIG_DIR a file, or unwritable).
+ * In its place nothing runs: only the log line is lost.
+ * The session is told by the outcome line, which already went to stderr; the stop goes on with exit 0.
+ * Covered by the tests "… when the driver's log cannot be written" in tests/original/review-driver/test_end.mjs.
+ * @param {string} file @param {Record<string, unknown>} record
+ */
+function logEnd(file, record) {
+  try {
+    appendLog(file, record);
+  } catch {
+    // The log line is lost; the outcome line is not.
+  }
+}
+
 // ---------------------------------------------------------------- run
 
 /**
@@ -391,7 +443,7 @@ export function run(input) {
     return started.code;
   }
   const { text, orderFile, review } = session(input);
-  if (!review) return 0;
+  if (!review) return input.hook_event_name === "Stop" ? endImplementer(input) : 0;
   const ctx = {
     orderFile,
     env: process.env,

@@ -605,6 +605,11 @@ A session that no order fired pushes nothing and posts nothing.
 The harness names the session in `CLAUDE_CODE_REMOTE_SESSION_ID`, and the order's pull request
 in `CCR_TRIGGER_REPO` and `CCR_TRIGGER_PR_NUMBER`.
 
+On `Stop` of a session that an order with `role: implementer` fired,
+the driver runs `pandoscope result end`, which pushes the end of the result on the order's branch (skills#409).
+It reports the outcome in one line, never blocks the stop, and runs at every `Stop`;
+`order/end.mjs` names each outcome.
+
 ## Review sessions
 
 The waybill is the repository of orders, one YAML file per order.
