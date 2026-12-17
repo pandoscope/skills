@@ -120,7 +120,9 @@ export function readReferences(text, env, record) {
   const prepared = prepare(text);
   const tokens = select(prepared, env);
   const labels = labelsOf(text, env);
-  const replyNames = tokens.filter((token) => token.hint);
+  // A link's repository is no name in plain text: only the guess's
+  // second candidate takes it, in its own sentence (skills#411).
+  const replyNames = tokens.filter((token) => token.hint && !token.url);
   const within = (segment) => (token) => token.start >= segment.start && token.start < segment.end;
   return segmentsOf(prepared, tokens).flatMap((segment) =>
     resolveSegment([...tokens, ...labels].filter(within(segment)), record, replyNames),

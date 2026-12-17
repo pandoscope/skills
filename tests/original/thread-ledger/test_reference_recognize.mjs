@@ -145,6 +145,20 @@ describe("ReferenceRecognize", () => {
     assert.ok(lines.includes("  - OPEN: [sk#77](https://github.com/pandoscope/skills/issues/77) - Guessed item"), lines.join("\n"));
   });
 
+  it("takes no link's repository for a number in another sentence (finding 4 of review_spec-fidelity_opus_sk413_8)", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
+    const transcript = transcriptOf(
+      s.base,
+      work("2026-12-10T10:01:00.000Z", "Read [the notes](https://github.com/pandoscope/evidence-memory/pull/48). Then #13 is next.", "t1"),
+    );
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(lines.includes("  - #13 (no repository named)"), lines.join("\n"));
+    const asked = ghCalls(s).map((args) => args[args.length - 1]);
+    assert.ok(!asked.some((apiPath) => /\/(?:issues|pulls)\/13$/.test(apiPath)), asked.join("\n"));
+  });
+
   it("lists a number after a noun without any candidate unlinked", () => {
     const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Open PRs are 77.", "t1"));

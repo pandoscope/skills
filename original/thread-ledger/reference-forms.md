@@ -38,7 +38,7 @@ A miss in the cache never counts, and neither does a guess.
 A bare `#n` or `!n`, or a number after one of the nouns, that fits no form gets a guess
 from the first of these candidates that exists:
 the shortcode or repository name in plain text last before it in the reply;
-a repository name inside inline code or a link label in the same sentence or list item;
+a repository name inside inline code or a link label, or a link's repository, in the same sentence or list item;
 the item that earlier replies named most recently with that number.
 The list links the guessed item with its title and state and ends its line with `(guess)`,
 even when earlier replies named it or a thread of the session tracks it,

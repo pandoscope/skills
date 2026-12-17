@@ -43,7 +43,7 @@ function nameNear(hints, token) {
 
 /**
  * The repository names inside inline code or a link label of a segment,
- * the second candidate of a guess.
+ * and the repository of each link of it: the second candidate of a guess.
  *
  * DECISION:SCOPE — the Spec's second candidate is "a repository name",
  * where its first is "the shortcode or repository name" (skills#411): a
@@ -55,11 +55,12 @@ function nameNear(hints, token) {
  * @returns {{start: number, end: number, hint: string}[]} in the order of the text
  */
 function quotedNames(tokens) {
-  return tokens
+  const quoted = tokens
     .filter((token) => token.kind === "code" || token.kind === "label")
     .flatMap((token) => token.inner)
-    .filter((token) => token.hint && (token.kind === "full" || token.kind === "repo-name" || (token.kind === "name" && !token.shortcode)))
-    .sort((a, b) => a.start - b.start);
+    .filter((token) => token.hint && (token.kind === "full" || token.kind === "repo-name" || (token.kind === "name" && !token.shortcode)));
+  const links = tokens.filter((token) => token.hint && token.url);
+  return [...quoted, ...links].sort((a, b) => a.start - b.start);
 }
 
 /**
@@ -68,7 +69,8 @@ function quotedNames(tokens) {
  *
  * @param {object} token a bare «#n» or «!n», or a number after a noun
  * @param {{start: number, end: number, hint: string}[]} replyNames the
- *   shortcodes and repository names in plain text of the whole reply
+ *   shortcodes and repository names in plain text of the whole reply,
+ *   no link among them
  * @param {{start: number, end: number, hint: string}[]} quoted the
  *   repository names inside inline code or a link label of the segment
  * @param {{keys: Set<string>}} record what earlier replies named
@@ -181,7 +183,8 @@ function codeSpan(span, outerHints, record) {
  *   none of the forms above takes the first candidate that exists:
  *   `guess-reply-name`, the shortcode or repository name in plain text
  *   last before it in the reply; `guess-quoted-name`, a repository name
- *   inside inline code or a link label of the segment, chosen as a name
+ *   inside inline code or a link label of the segment, or a link's
+ *   repository there, chosen as a name
  *   near it is; `guess-earlier`, the item that earlier replies named
  *   most recently with its number, outside the map too.
  * - `none`: anything else names no repository.
@@ -200,7 +203,8 @@ function codeSpan(span, outerHints, record) {
  *   them, with the reply's link labels as `label` tokens
  * @param {{keys: Set<string>, repos: Set<string>}} record what earlier replies named, as `recordOf` returns it
  * @param {{start: number, end: number, hint: string}[]} [replyNames] the
- *   tokens with a `hint` in plain text of the whole reply, in order
+ *   tokens with a `hint` in plain text of the whole reply, in order, no
+ *   link among them
  * @returns {object[]} the reference tokens in order, each with `repo`
  *   (null under `none`) and `rule`; names and claimed text are left out
  */
