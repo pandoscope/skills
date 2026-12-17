@@ -51,7 +51,9 @@ const ACTIVE = ["PLACED", "RUNNING"];
  * @param {string} input.now the time of a read
  * @returns {{text: string, failed: string[], note: string|null}} the
  *   sections in markdown without a trailing newline; a line for each
- *   forge read that failed; and why no disposition file was read
+ *   forge read that failed; and why a review's findings do not count as
+ *   answered: no disposition file was read, or a closed review's result
+ *   has no copy
  */
 export function openSections({ nodes, open, groups, tree, line, reading, events, cache, read, waybill, waybillRoot, now }) {
   const steps = treeWalk(nodes, open, groups);
@@ -80,38 +82,80 @@ export function openSections({ nodes, open, groups, tree, line, reading, events,
   };
   const stateOf = (node) => orderState(node, cache);
 
+  /**
+   * The pull requests the forge calls open (skills#421).
+   *
+   * DECISION:SCOPE — the tree shows a merged or closed pull request
+   * that has an open order under it; "Ready for your approval" and the
+   * pull requests that only advance read the pull request's own state.
+   * One whose state the cache lacks, as one outside the shortcode map,
+   * stands in neither: only the forge's `open` counts.
+   */
+  const openPulls = pulls.filter((pull) => cache.refs[pull.key]?.state === "open");
+
   // Ready for your approval.
   const reviewsOf = (pull) => pull.children.map((id) => nodes.get(id)).filter((node) => node?.type === "order" && node.review);
-  const owed = unique(pulls.flatMap(reviewsOf).filter((node) => stateOf(node) === "DONE" && (node.result?.findings ?? 0) > 0));
-  const { answered, note } = readDispositions(waybillRoot, owed.map((node) => node.name));
+  const reviews = unique(openPulls.flatMap(reviewsOf));
+  const closed = reviews.filter((node) => stateOf(node) === "CLOSED");
+  const owed = reviews.filter((node) => stateOf(node) === "DONE" && (node.result?.findings ?? 0) > 0);
+  const { answered, copied, note } = readDispositions(
+    waybillRoot,
+    [...owed, ...closed].map((node) => node.name),
+    closed.map((node) => node.name),
+  );
+  /**
+   * Whether a done or closed review has every finding answered.
+   *
+   * DECISION:SCOPE — a closed review counts as answered only through
+   * its disposition file, which must answer every finding of the result
+   * copied to the waybill's main (skills#421): the session closes a
+   * review's order once it has copied the result, often before the
+   * principal has ruled. Without a disposition file it is not answered,
+   * though the copy holds no finding.
+   */
   const answeredAll = (review) => {
-    const count = review.result?.findings;
+    const isClosed = stateOf(review) === "CLOSED";
+    if (isClosed && !answered.has(review.name)) return false;
+    const count = isClosed ? copied.get(review.name) : review.result?.findings;
     if (count === null || count === undefined) return false;
     const done = answered.get(review.name) ?? new Set();
     return Array.from({ length: count }, (_, at) => at).every((at) => done.has(at));
   };
-  const candidates = pulls.filter((pull) => {
+  const candidates = openPulls.filter((pull) => {
     const reviews = reviewsOf(pull);
     if (!reviews.length) return false;
-    if (!reviews.every((review) => stateOf(review) === "CLOSED" || (stateOf(review) === "DONE" && answeredAll(review)))) return false;
+    if (!reviews.every((review) => ["CLOSED", "DONE"].includes(stateOf(review)) && answeredAll(review))) return false;
     return !branchOrders(pull).some((order) => ACTIVE.includes(stateOf(order)));
   });
   if (reader) for (const pull of candidates) if (repos.includes(repoOfKey(pull.key))) reader.checks(repoOfKey(pull.key), pull.key);
   const ready = candidates.filter((pull) => cache.pulls[pull.key]?.checks === "pass");
 
   // The edges of what waits for what.
+  const folded = fold(events);
+  const byName = new Map(folded.map((thread) => [thread.thread, thread]));
   /** An order's name, linked to its waybill pull request where it has one. */
   const orderLink = (node) => {
     if (!node.pr) return node.name;
     const repo = repoOfKey(node.pr);
     return `[${node.name}](${reading.url("!", repo, Number(node.pr.slice(repo.length + 1)))})`;
   };
+  /**
+   * A thread's name, and the ticket it was opened with where it has one (skills#421).
+   *
+   * DECISION:SCOPE — a ticket that is no `owner/repo#n` stands as the
+   * text the thread holds: the line still names it, without a link.
+   */
+  const threadLink = (slug) => {
+    const ticket = byName.get(slug)?.ticket;
+    if (!ticket) return `${slug} (thread)`;
+    return `${slug} (thread), ${referenceKind(ticket) === "ticket" ? refLink(ticket) : ticket}`;
+  };
   const linkOf = (id) => {
     const node = nodes.get(id);
     if (node?.type === "order") return orderLink(node);
     if (node?.label) return `[${node.label}](${node.url})`;
     if (id.startsWith("order:")) return id.slice("order:".length);
-    if (id.startsWith("thread:")) return `${id.slice("thread:".length)} (thread)`;
+    if (id.startsWith("thread:")) return threadLink(id.slice("thread:".length));
     const repo = repoOfKey(id);
     return reading.ref(repo, "#", Number(id.slice(repo.length + 1))).line;
   };
@@ -129,8 +173,6 @@ export function openSections({ nodes, open, groups, tree, line, reading, events,
     return reading.ref(reading.repoOf(at[1]), at[2], Number(at[3])).line;
   };
 
-  const folded = fold(events);
-  const byName = new Map(folded.map((thread) => [thread.thread, thread]));
   const live = folded.filter((thread) => !TERMINAL.includes(thread.state));
   const liveNames = new Set(live.map((thread) => thread.thread));
   const ours = reading.threads.filter((slug) => liveNames.has(slug)).map((slug) => byName.get(slug));
@@ -220,7 +262,7 @@ export function openSections({ nodes, open, groups, tree, line, reading, events,
   const lines = (list, suffix) => ordered(list).map((item) => `- ${item.text}${suffix(item)}`);
   const plain = () => "";
 
-  const advance = pulls.filter((pull) => pull.short && open.has(pull.id));
+  const advance = openPulls.filter((pull) => pull.short && open.has(pull.id));
   const advanceLines = advance.flatMap((pull) => [
     `- ${nodeText(pull)}`,
     ...sortChildren(nodes, open, pull.children)
