@@ -10,6 +10,17 @@ its own session JSON, the same renderer and the same page,
 and no card type of its own.
 Everything in SKILL.md and [format.md](format.md) holds for it.
 
+## Where it records
+
+The promotion session records on the same pull request as the session it follows:
+on that session's branch, with that session's records.
+That pull request is its own, and no backlog.
+Its mode report is the plain `resolve-store.sh mode` of SKILL.md step 1.
+The store clone is still on the branch that `record.py open` made for this session,
+so the report leaves out that branch's records and names any other session's records that are unmerged.
+A branch an earlier session opened is backlog, though the clone is still on it.
+With only its own records unmerged, nothing blocks, and no backlog ruling is needed.
+
 ## What the session shows
 
 - each proposal that the extraction pass wrote;

@@ -321,3 +321,28 @@ test("recording.md names the gate that refuses a sub-agent's push and the store 
   assert.match(recording, /tells? the sub-agent[^.]*commits only/, "the session must tell the sub-agent so while the store's skill still says otherwise");
   assert.match(recording, /without asking the principal/, "pushing the sub-agent's commits is the session's own step, not a question");
 });
+
+test("promoting.md keeps the promotion session on the pull request of the session it follows", () => {
+  const promoting = skillFile("promoting.md");
+  assert.match(promoting, /records on the same pull request as the session it follows/, "pandoscope/skills#424");
+});
+
+test("promoting.md runs the plain mode report of SKILL.md step 1, with no flag", () => {
+  const promoting = skillFile("promoting.md");
+  assert.match(promoting, /plain `resolve-store\.sh mode` of SKILL\.md step 1/, "pandoscope/skills#424: mode finds the session's own branch itself");
+  assert.doesNotMatch(promoting, /--session-branch/, "no step of the promotion session passes a flag for its own records");
+});
+
+test("promoting.md says no backlog ruling is needed when only the session's own records are unmerged", () => {
+  const promoting = skillFile("promoting.md");
+  assert.match(promoting, /With only its own records unmerged, nothing blocks, and no backlog ruling is needed\./, "pandoscope/skills#424");
+  assert.doesNotMatch(promoting, /the principal rules on no backlog/, "read as asking for a ruling");
+});
+
+// The principal's ruling on the third review of sk!427 (finding 0): the
+// opener the session writes takes the session id from the one source
+// `mode` reads (pandoscope/meta#302), so `mode` finds the branch its own.
+test("recording.md opens the session's branch with the session id resolve-store.sh session names", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /`record\.py open --session "\$\(resolve-store\.sh session\)"`/, "pandoscope/skills#424");
+});

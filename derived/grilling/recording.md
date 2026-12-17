@@ -46,6 +46,9 @@ In mode repo, a session ends in five steps, in order:
 
 1. **Record.**
    The session records its rulings on a branch from `main` and opens the session's pull request.
+   It opens the branch with `record.py open --session "$(resolve-store.sh session)"`,
+   so the branch names the session as `resolve-store.sh mode` names it,
+   and the Ask step's mode report leaves the branch's records out.
    The pull request states the hit rates, as above.
 2. **Extract.**
    The session spawns one sub-agent that runs the store's extraction skill

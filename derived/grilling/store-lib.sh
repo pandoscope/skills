@@ -8,6 +8,10 @@
 # resolve-store.sh keeps to the repo's 150-line bash limit through this
 # library, not through an entry on .file-length-allowlist.
 
+# session_branch, find_session_branch and check_session_branch.
+# shellcheck source=derived/grilling/session-branch-lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/session-branch-lib.sh"
+
 # Loud failure, the house shape (writing-skills, "Loud failures").
 die() {
     local headline="$1"
@@ -65,7 +69,11 @@ unmerged_records() {
     base=$(default_ref "$dir")
     git -C "$dir" rev-parse --verify --quiet "$base" >/dev/null || return 0
     for ref in $(git -C "$dir" for-each-ref --format='%(refname)' refs/heads refs/remotes/origin); do
-        [ "$ref" = "refs/remotes/$base" ] && continue
+        # The session's own branch, local or pushed, carries no backlog;
+        # with none named, "refs/heads/" matches no ref.
+        case "$ref" in
+            "refs/remotes/$base" | "refs/heads/$session_branch" | "refs/remotes/origin/$session_branch") continue ;;
+        esac
         while IFS= read -r path; do
             [ -n "$path" ] || continue
             # Same blob id = same content; a path the base lacks has none.
@@ -154,6 +162,8 @@ store_mode() {
         echo "decide before the first question: fix the configuration, or go on in mode none."
         return "$NEEDS_DECISION"
     fi
+    find_session_branch "$dir"
+    [ -z "$session_branch" ] || check_session_branch "$dir"
     unmerged=$(unmerged_records)
     if [ -z "$unmerged" ]; then
         echo "store mode: repo"

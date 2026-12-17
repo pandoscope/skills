@@ -18,25 +18,40 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=derived/grilling/store-lib.sh
 . "$HERE/store-lib.sh"
 
+USAGE="usage: resolve-store.sh [mode [--override <sentence>] [--session-branch <branch>]|path|unmerged|preferences|session]"
 command="${1:-path}"
 [ "$#" -eq 0 ] || shift
-if [ "${1:-}" = "--override" ]; then
-    [ "$command" = mode ] || die "--override BELONGS TO MODE" \
-        "usage: resolve-store.sh mode --override <sentence>"
-    [ -n "${2:-}" ] || die "AN OVERRIDE NEEDS THE PRINCIPAL'S SENTENCE" \
-        "usage: resolve-store.sh mode --override <sentence>" \
-        "Pass the principal's sentence from chat, word for word: it is the override."
-    override="$2"
-    shift 2
-fi
-[ "$#" -eq 0 ] || die "UNEXPECTED ARGUMENT" \
-    "Got: $*" \
-    "usage: resolve-store.sh [mode [--override <sentence>]|path|unmerged|preferences]"
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --override)
+            [ "$command" = mode ] || die "--override BELONGS TO MODE" "$USAGE"
+            [ -z "$override" ] || die "--override GIVEN TWICE" "$USAGE" \
+                "Pass the principal's one sentence once."
+            [ -n "${2:-}" ] || die "AN OVERRIDE NEEDS THE PRINCIPAL'S SENTENCE" \
+                "$USAGE" \
+                "Pass the principal's sentence from chat, word for word: it is the override."
+            override="$2"
+            shift 2
+            ;;
+        --session-branch)
+            [ "$command" = mode ] || die "--session-branch BELONGS TO MODE" "$USAGE"
+            [ -z "$session_branch" ] || die "--session-branch GIVEN TWICE" "$USAGE" \
+                "A session records on one branch: pass it once."
+            [ -n "${2:-}" ] || die "--session-branch NEEDS THE BRANCH THIS SESSION RECORDS ON" \
+                "$USAGE" \
+                "Pass the branch 'record.py open' printed as the session branch."
+            session_branch="$2"
+            shift 2
+            ;;
+        *) die "UNEXPECTED ARGUMENT" "Got: $*" "$USAGE" ;;
+    esac
+done
 
 case "$command" in
     mode) store_mode ;;
     path) store_path ;;
     unmerged) unmerged_records ;;
     preferences) preferences_json ;;
-    *) die "UNKNOWN SUBCOMMAND" "usage: resolve-store.sh [mode [--override <sentence>]|path|unmerged|preferences]" ;;
+    session) print_this_session ;;
+    *) die "UNKNOWN SUBCOMMAND" "$USAGE" ;;
 esac
