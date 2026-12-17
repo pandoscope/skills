@@ -15,7 +15,7 @@ import { refreshOpen } from "./references/cache.mjs";
 import { TURN_HEADING } from "./references/headings.mjs";
 import { activeIn, namedIn, openedIn, recordedIn, sessionOf, turnWindows } from "./references/named.mjs";
 import { readOrders } from "./references/orders.mjs";
-import { openSections } from "./references/sections.mjs";
+import { SECTION_LEVEL, openSections } from "./references/sections.mjs";
 import { buildTree, headLookup, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
 
 export { commitOf } from "./references/named.mjs";
@@ -181,6 +181,10 @@ export function referenceList(turn) {
 
   const context = { cache, url: reading.url, sessionLink: sessionLinker(turn.root, turn.sessionUrl) };
   const line = (node, level) => lineOf(node, context, level);
+  // DECISION:SCOPE — every section of the open file takes the file's form,
+  // not the tree alone (skills#419): a ticket waiting for an answer or
+  // blocked stands open there too, so its line drops OPEN as well.
+  const fileLine = (node, level) => lineOf(node, { ...context, whole: true }, level);
 
   const states = currentStates(events);
   const open = openNodes(nodes, cache);
@@ -201,16 +205,16 @@ export function referenceList(turn) {
   const tickets = new Set();
   const openLine = (node, level) => {
     if (node.type === "issue") tickets.add(node.id);
-    return line(node, level);
+    return fileLine(node, level);
   };
   let openText = NOTHING_OPEN;
   let failed = [];
   let notes = note;
   if (openGroups.length) {
     cache.pulls ??= {};
-    const tree = renderTree(nodes, open, openGroups, openLine).join("\n");
+    const tree = renderTree(nodes, open, openGroups, openLine, SECTION_LEVEL + 1).join("\n");
     const sections = openSections({
-      nodes, open, groups: openGroups, tree, line, reading, events, cache, read, waybill, waybillRoot: turn.waybillRoot, now, turnStart,
+      nodes, open, groups: openGroups, tree, line: fileLine, reading, events, cache, read, waybill, waybillRoot: turn.waybillRoot, now, turnStart,
     });
     openText = sections.text;
     failed = sections.failed;

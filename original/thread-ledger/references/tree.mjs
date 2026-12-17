@@ -466,19 +466,25 @@ export function cutTitle(title, room) {
 /**
  * A node's line, without its indent.
  *
- * A title is cut to the line's budget of visible characters, its text
- * without the link's URL: 72 at the ticket's level and 4 fewer at each
- * level below (skills#391). An order's line and the short form carry no
- * title and are never cut.
+ * In the turn's list, a title is cut to the line's budget of visible
+ * characters, its text without the link's URL: 72 at the ticket's level
+ * and 4 fewer at each level below (skills#391). An order's line and the
+ * short form carry no title and are never cut.
+ *
+ * In the open file (`context.whole`), a title stands whole, and an open
+ * ticket's line carries no state: every ticket there is open, unless a
+ * closed one stands for an open order, which keeps `CLOSED` (skills#419).
  *
  * @param {object} node the node
  * @param {object} context
  * @param {{refs: object}} context.cache titles and states
  * @param {(sigil: string, repo: string, n: number) => string} context.url the link builder
  * @param {(id: string) => string} context.sessionLink the link to a session
+ * @param {boolean} [context.whole] true for the open file's form, false or unset for the turn's list
  * @param {number} [level] the node's level, 0 for the tree's top
  * @returns {string} `STATE: [label](url) - title` for a ticket or pull
- *   request, `[label](url) (advances)` for a pull request in the short
+ *   request, without `OPEN: ` for an open ticket in the open file;
+ *   `[label](url) (advances)` for a pull request in the short
  *   form, `STATE: [name](url) -> [session](link)` for an order, which a
  *   finished review ends with ` - <finding count>`, `CLOSED: [name](url)`
  *   for a closed order, `STATE: name - no pull request` for an order
@@ -487,7 +493,7 @@ export function cutTitle(title, room) {
  *   cached state has no state
  * @throws {LedgerError} when an order's result file names no state
  */
-export function lineOf(node, { cache, url, sessionLink }, level = 0) {
+export function lineOf(node, { cache, url, sessionLink, whole = false }, level = 0) {
   if (node.type === "leaf") return node.line;
   if (node.type === "advance" || node.short) return `[${node.label}](${node.url}) (advances)`;
   if (node.type === "order") {
@@ -502,11 +508,14 @@ export function lineOf(node, { cache, url, sessionLink }, level = 0) {
     return `${state}: ${named}${session}${count}`;
   }
   const entry = cache.refs[node.key];
-  const stated = (text) => (entry ? `${STATE[entry.state]}: ${text}` : text);
+  const unstated = !entry || (whole && node.type === "issue" && entry.state === "open");
+  const stated = (text) => (unstated ? text : `${STATE[entry.state]}: ${text}`);
+  const linked = stated(`[${node.label}](${node.url})`);
+  if (!entry?.title) return linked;
+  if (whole) return `${linked} - ${entry.title}`;
   // The visible text before the title: the state, the label and ` - `.
   const room = BUDGET - STEP * level - stated(node.label).length - 3;
-  const title = entry?.title ? ` - ${cutTitle(entry.title, room)}` : "";
-  return `${stated(`[${node.label}](${node.url})`)}${title}`;
+  return `${linked} - ${cutTitle(entry.title, room)}`;
 }
 
 /**
@@ -573,14 +582,29 @@ export function treeWalk(nodes, shown, threads) {
 /**
  * The lines of a tree cut to `shown`, grouped by thread, as `treeWalk` orders them.
  *
+ * In the turn's list a thread is a list item and its roots stand one
+ * level below it. In the open file a thread is a heading, `heading` hashes
+ * deep, and its roots are first-level list items (skills#419); one blank
+ * line stands after each heading and before each heading but the first.
+ *
  * @param {Map<string, object>} nodes the tree
  * @param {Set<string>} shown the ids to print
  * @param {{slug: string|null, label: string}[]} threads the thread lines, in order; a null slug is the group of untied references
  * @param {(node: object, level: number) => string} line a node's line at its level, 0 for the tree's top
- * @returns {string[]}
+ * @param {number|null} [heading] the level of a thread's heading, or null for a thread as a list item
+ * @returns {string[]} the lines, without a trailing blank line
  */
-export function renderTree(nodes, shown, threads, line) {
-  return treeWalk(nodes, shown, threads).map(({ node, label, depth }) =>
-    node ? `${"  ".repeat(depth)}- ${line(node, depth - 1)}` : `- ${label}`,
-  );
+export function renderTree(nodes, shown, threads, line, heading = null) {
+  const lines = [];
+  const indent = heading === null ? 0 : 1;
+  for (const { node, label, depth } of treeWalk(nodes, shown, threads)) {
+    if (node) lines.push(`${"  ".repeat(depth - indent)}- ${line(node, depth - 1)}`);
+    else if (heading === null) lines.push(`- ${label}`);
+    else {
+      if (lines.length && lines[lines.length - 1] !== "") lines.push("");
+      lines.push(`${"#".repeat(heading)} ${label}`, "");
+    }
+  }
+  while (lines[lines.length - 1] === "") lines.pop();
+  return lines;
 }
