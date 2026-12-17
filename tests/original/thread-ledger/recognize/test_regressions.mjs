@@ -74,6 +74,11 @@ const CASES = [
     refs: [{ text: "12", repo: DM, n: 12, sigil: "!", rule: RULES.nounNameNear }],
   },
   {
+    name: "a colon with no space may stand between noun and number (review finding 0 of sk413_4)",
+    text: "The decision-memory PR:12 is open.",
+    refs: [{ text: "12", repo: DM, n: 12, sigil: "!", rule: RULES.nounNameNear }],
+  },
+  {
     name: "a ticket noun keeps the ticket sigil",
     text: "The em tickets are 7 and 8.",
     refs: [
@@ -293,6 +298,11 @@ describe("ProseCheck", () => {
       { token: "evidence-memory#48", canonical: `[em#48](${BASE}/${EM}/issues/48)`, at: text.indexOf("evidence-memory#48") },
       { token: "#50", canonical: `[em#50](${BASE}/${EM}/issues/50)`, at: text.indexOf("#50") },
     ]);
+  });
+
+  it("proposes the pull request form for a number after a noun and a colon with no space (review finding 0 of sk413_4)", () => {
+    const found = refViolations("The decision-memory PR:12 is open.", MAP).map((violation) => violation.canonical);
+    assert.deepEqual(found, [`[dm!12](${BASE}/${DM}/pull/12)`]);
   });
 
   it("passes a bare number that names no repository", () => {

@@ -167,6 +167,13 @@ function bare(text) {
 /** A number on its own: not part of a word, a date, a time, a version, a path or a percentage. */
 const NUMBER = String.raw`(?<![\w.,:\/#!@$%-])\d+(?![\w\/%:-]|[.,]\d)`;
 
+/**
+ * The first number after a noun: as `NUMBER`, but a colon may stand
+ * right before it, as in "PR:12" (skills#411). The noun before the
+ * colon tells it from a time such as "12:30".
+ */
+const NUMBER_AFTER_NOUN = String.raw`(?<![\w.,\/#!@$%-])\d+(?![\w\/%:-]|[.,]\d)`;
+
 /** Between two numbers of a run: a comma, "and", "or" or "&". */
 const JOIN = String.raw`(?:\s*,\s*(?:and\s+|or\s+)?|\s+and\s+|\s+or\s+|\s*&\s*)`;
 
@@ -182,7 +189,7 @@ const JOIN = String.raw`(?:\s*,\s*(?:and\s+|or\s+)?|\s+and\s+|\s+or\s+|\s*&\s*)`
  */
 function nounNumber(text) {
   const run = new RegExp(
-    String.raw`\b(pull requests?|PRs?|tickets?|issues?)(?:\s*:|\s+(?:is|are|was|were|number|numbered)\b)*\s*(${NUMBER}(?:${JOIN}${NUMBER})*)`,
+    String.raw`\b(pull requests?|PRs?|tickets?|issues?)(?:\s*:|\s+(?:is|are|was|were|number|numbered)\b)*\s*(${NUMBER_AFTER_NOUN}(?:${JOIN}${NUMBER})*)`,
     "gi",
   );
   const tokens = [];

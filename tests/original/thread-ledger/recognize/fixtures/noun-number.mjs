@@ -32,6 +32,14 @@ export const CASES = [
       { text: "13", kind: "number", n: 13, noun: "pull" },
     ],
   },
+  { text: "The dm PR:12 is open.", tokens: [{ text: "12", kind: "number", n: 12, noun: "pull" }] },
+  {
+    text: "tickets:7 and 8",
+    tokens: [
+      { text: "7", kind: "number", n: 7, noun: "ticket" },
+      { text: "8", kind: "number", n: 8, noun: "ticket" },
+    ],
+  },
   { text: "PR sk!12 changes 40 lines", tokens: [] },
   { text: "The em PR has 12 commits.", tokens: [] },
   { text: "2 tickets remain", tokens: [] },
