@@ -20,8 +20,11 @@ setup() {
   git -C "$STORE" update-ref refs/remotes/origin/main HEAD
   export DECISION_MEMORY_URL="https://example.invalid/decision-memory.git"
   export DECISION_MEMORY_ROOT="$STORE"
-  # The session id comes from the test that needs one, never from the runner.
-  unset CLAUDE_SESSION_ID
+  # The session id comes from the test that needs one, never from the
+  # runner: no session.env of the runner's, no variable of its own.
+  export HOME="$TMP/home"
+  mkdir -p "$HOME/.claude"
+  unset CLAUDE_SESSION_ID CLAUDE_CODE_REMOTE_SESSION_ID
 }
 
 teardown() { rm -rf "$TMP"; }
@@ -469,15 +472,21 @@ own_records_pushed() {
 # A plain `mode` finds the session's own branch itself (the principal's
 # ruling on the review of sk!427): the branch the store clone is on, when
 # `record.py open` made it for this session, as its state file in the
-# clone says. The recorder stores the session as CLAUDE_SESSION_ID names
-# it; the session that runs `mode` is named by that variable too.
+# clone says. The session that runs `mode` is named as pandoscope/meta#302
+# describes; these tests name it by CLAUDE_SESSION_ID, the source a local
+# session sets, unless they say otherwise.
 THIS_SESSION="session_this"
 
-# $1: the session the state file names, "null" for none.
-session_open_by() {
+# $1: the session the state file names, "null" for none. No source names
+# the session that runs `mode`.
+branch_opened_by() {
   own_records_pushed
   git -C "$STORE" checkout -q "$SESSION_BRANCH"
   printf '{\n  "branch": "%s",\n  "session": %s\n}\n' "$SESSION_BRANCH" "$1" > "$STORE/.recorder-session.json"
+}
+
+session_open_by() {
+  branch_opened_by "$1"
   export CLAUDE_SESSION_ID="$THIS_SESSION"
 }
 
@@ -530,12 +539,14 @@ own_session_open() { session_open_by "\"$THIS_SESSION\""; }
   [[ "$output" != *"this session's own"* ]]
 }
 
-@test "plain mode counts the records of the session branch when CLAUDE_SESSION_ID is unset" {
-  own_session_open
-  unset CLAUDE_SESSION_ID
+@test "plain mode counts the records of the session branch when nothing names this session" {
+  branch_opened_by "\"$THIS_SESSION\""
   run "$RESOLVE" mode
   [ "$status" -eq 3 ]
   [[ "$output" == *"decisions/20261217T000000Z-own.json"* ]]
+  [[ "$output" == *"this session is unset"* ]]
+  [[ "$output" == *"session.env"* ]]
+  [[ "$output" == *"CLAUDE_CODE_REMOTE_SESSION_ID"* ]]
   [[ "$output" == *"CLAUDE_SESSION_ID"* ]]
   [[ "$output" != *"this session's own"* ]]
 }
@@ -606,4 +617,95 @@ own_session_open() { session_open_by "\"$THIS_SESSION\""; }
   [ "$status" -eq 1 ]
   [[ "$output" == *"--session-branch GIVEN TWICE"* ]]
   [[ "$output" != *"nothing blocks recording"* ]]
+}
+
+# The principal's ruling on the third review of sk!427 (finding 0): `mode`
+# takes the session id from SESSION_ID, or from SESSION_URL, in
+# ~/.claude/session.env; where the file lacks both, from the harness's
+# CLAUDE_CODE_REMOTE_SESSION_ID=cse_<id>, which is the session
+# session_<id>; and CLAUDE_SESSION_ID last (pandoscope/meta#302). Each
+# test below names the session by one source alone.
+@test "plain mode leaves out the session's own records when only CLAUDE_CODE_REMOTE_SESSION_ID names it" {
+  branch_opened_by "\"$THIS_SESSION\""
+  export CLAUDE_CODE_REMOTE_SESSION_ID="cse_this"
+  run "$RESOLVE" mode
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing blocks recording"* ]]
+  [[ "$output" != *"20261217T000000Z-own.json"* ]]
+}
+
+@test "plain mode leaves out the session's own records when only SESSION_ID in session.env names it" {
+  branch_opened_by "\"$THIS_SESSION\""
+  echo "SESSION_ID=$THIS_SESSION" > "$HOME/.claude/session.env"
+  run "$RESOLVE" mode
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing blocks recording"* ]]
+  [[ "$output" != *"20261217T000000Z-own.json"* ]]
+}
+
+@test "plain mode leaves out the session's own records when only SESSION_URL in session.env names it" {
+  branch_opened_by "\"$THIS_SESSION\""
+  echo "SESSION_URL=https://claude.ai/code/$THIS_SESSION" > "$HOME/.claude/session.env"
+  run "$RESOLVE" mode
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing blocks recording"* ]]
+  [[ "$output" != *"20261217T000000Z-own.json"* ]]
+}
+
+@test "session.env names the session before the harness variable, and that before CLAUDE_SESSION_ID" {
+  branch_opened_by "\"$THIS_SESSION\""
+  printf 'SESSION_ROOT=/x\nSESSION_URL=https://claude.ai/code/%s\n' "$THIS_SESSION" > "$HOME/.claude/session.env"
+  export CLAUDE_CODE_REMOTE_SESSION_ID="cse_other" CLAUDE_SESSION_ID="session_local"
+  run "$RESOLVE" session
+  [ "$status" -eq 0 ]
+  [ "$output" = "$THIS_SESSION" ]
+  rm "$HOME/.claude/session.env"
+  run "$RESOLVE" session
+  [ "$status" -eq 0 ]
+  [ "$output" = "session_other" ]
+  unset CLAUDE_CODE_REMOTE_SESSION_ID
+  run "$RESOLVE" session
+  [ "$status" -eq 0 ]
+  [ "$output" = "session_local" ]
+}
+
+@test "session: SESSION_ID in session.env comes before SESSION_URL" {
+  printf 'SESSION_URL=https://claude.ai/code/session_url\nSESSION_ID=session_id\n' > "$HOME/.claude/session.env"
+  run "$RESOLVE" session
+  [ "$status" -eq 0 ]
+  [ "$output" = "session_id" ]
+}
+
+@test "session fails, naming every source, when nothing names this session" {
+  run "$RESOLVE" session
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"session.env"* ]]
+  [[ "$output" == *"CLAUDE_CODE_REMOTE_SESSION_ID"* ]]
+  [[ "$output" == *"CLAUDE_SESSION_ID"* ]]
+}
+
+@test "a CLAUDE_CODE_REMOTE_SESSION_ID not of the form cse_<id> fails, naming it" {
+  export CLAUDE_CODE_REMOTE_SESSION_ID="nonsense"
+  run "$RESOLVE" session
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"CLAUDE_CODE_REMOTE_SESSION_ID"* ]]
+  [[ "$output" == *"nonsense"* ]]
+  branch_opened_by "\"$THIS_SESSION\""
+  run "$RESOLVE" mode
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"nonsense"* ]]
+}
+
+@test "a SESSION_URL in session.env that names no session_<id> fails, naming it" {
+  echo "SESSION_URL=https://claude.ai/code/" > "$HOME/.claude/session.env"
+  run "$RESOLVE" session
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"SESSION_URL"* ]]
+  [[ "$output" == *"session.env"* ]]
+}
+
+@test "session takes no option" {
+  run "$RESOLVE" session --override "$OVERRIDE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"--override BELONGS TO MODE"* ]]
 }

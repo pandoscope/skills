@@ -18,7 +18,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=derived/grilling/store-lib.sh
 . "$HERE/store-lib.sh"
 
-USAGE="usage: resolve-store.sh [mode [--override <sentence>] [--session-branch <branch>]|path|unmerged|preferences]"
+USAGE="usage: resolve-store.sh [mode [--override <sentence>] [--session-branch <branch>]|path|unmerged|preferences|session]"
 command="${1:-path}"
 [ "$#" -eq 0 ] || shift
 while [ "$#" -gt 0 ]; do
@@ -52,5 +52,6 @@ case "$command" in
     path) store_path ;;
     unmerged) unmerged_records ;;
     preferences) preferences_json ;;
+    session) print_this_session ;;
     *) die "UNKNOWN SUBCOMMAND" "$USAGE" ;;
 esac

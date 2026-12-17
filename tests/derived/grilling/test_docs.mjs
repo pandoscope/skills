@@ -338,3 +338,11 @@ test("promoting.md says no backlog ruling is needed when only the session's own 
   assert.match(promoting, /With only its own records unmerged, nothing blocks, and no backlog ruling is needed\./, "pandoscope/skills#424");
   assert.doesNotMatch(promoting, /the principal rules on no backlog/, "read as asking for a ruling");
 });
+
+// The principal's ruling on the third review of sk!427 (finding 0): the
+// opener the session writes takes the session id from the one source
+// `mode` reads (pandoscope/meta#302), so `mode` finds the branch its own.
+test("recording.md opens the session's branch with the session id resolve-store.sh session names", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /`record\.py open --session "\$\(resolve-store\.sh session\)"`/, "pandoscope/skills#424");
+});
