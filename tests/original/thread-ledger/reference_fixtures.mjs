@@ -38,7 +38,10 @@ export function git(cwd, ...args) {
 // with the table entry for the path, or for a key ending in `*` that
 // the path starts with, and fails as gh does for anything else. An
 // entry `{__fail: <message>}` fails with that message, as gh does when
-// the forge answers an error or cannot be reached.
+// the forge answers an error or cannot be reached. A repository's list
+// of open pull requests and a pull request's check runs that the table
+// does not name are empty (skills#392), as a forge answers for a
+// repository with no open pull request and a head no check ran on.
 const FAKE_GH = `#!/usr/bin/env node
 const fs = require("fs");
 const path = require("path");
@@ -49,6 +52,14 @@ const replies = JSON.parse(fs.readFileSync(path.join(__dirname, "replies.json"),
 const key = Object.prototype.hasOwnProperty.call(replies, target)
   ? target
   : Object.keys(replies).find((k) => k.endsWith("*") && target.startsWith(k.slice(0, -1)));
+if (key === undefined && /\\/pulls\\?state=open&/.test(target)) {
+  process.stdout.write("[]");
+  process.exit(0);
+}
+if (key === undefined && /\\/check-runs\\?/.test(target)) {
+  process.stdout.write(JSON.stringify({ total_count: 0, check_runs: [] }));
+  process.exit(0);
+}
 if (key === undefined) {
   process.stderr.write("gh: Not Found (HTTP 404) " + target + "\\n");
   process.exit(1);
