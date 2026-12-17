@@ -1,10 +1,11 @@
 // The record of what earlier replies named (skills#411).
 //
 // A reply of the session's earlier turns has named an item when it
-// qualifies the item's number with a repository, or when the session's
-// reference cache holds the item as found. An item of a repository
-// outside the shortcode map counts too. A miss in the cache never
-// counts. A guess never counts. Built once per reply check.
+// qualifies the item's number with a repository. An item also counts
+// when the session's reference cache holds it as found, unless only
+// guesses put it there, also when no reply wrote it. An item of a
+// repository outside the shortcode map counts too. A miss in the cache
+// never counts. A guess never counts. Built once per reply check.
 // Header contract: `../../ledger.mjs`.
 
 import { GUESSES } from "./resolve.mjs";
@@ -33,6 +34,30 @@ export function emptyRecord() {
 export function numbered(record, n) {
   const suffix = `#${n}`;
   return [...record.keys].filter((key) => key.endsWith(suffix)).map((key) => key.slice(0, -suffix.length));
+}
+
+/**
+ * The record with each item the session's reference cache holds as
+ * found, though no reply wrote it (skills#411): a ticket an earlier list
+ * read as the parent of a named pull request counts as named. A miss
+ * never counts, nor an entry the list marks `guessed`, which only
+ * guesses put there.
+ *
+ * DECISION:SCOPE — the cache keeps no time of a naming, so its items
+ * count as named before every reply's naming: of two items numbered
+ * «n», the one a reply named is the one named most recently, which a
+ * guess's third candidate takes.
+ *
+ * @param {{keys: Set<string>, repos: Set<string>}} record what the replies named
+ * @param {{refs: object}} cache the session's reference cache
+ * @param {Set<string>} repos the map's repositories
+ * @returns {{keys: Set<string>, repos: Set<string>}} a new record; `record` is unchanged
+ */
+export function withCache(record, cache, repos) {
+  const cached = Object.entries(cache.refs ?? {})
+    .filter(([key, entry]) => /#\d+$/.test(key) && entry && !entry.missing && !entry.guessed && !record.keys.has(key))
+    .map(([key]) => key);
+  return { keys: new Set([...cached, ...record.keys]), repos: new Set(repos) };
 }
 
 /**

@@ -7,7 +7,7 @@
 // reads the forge. Header contract: `../../ledger.mjs`.
 
 import { forgeOf } from "../../core/forge.mjs";
-import { emptyRecord, withReply } from "./record.mjs";
+import { emptyRecord, withCache, withReply } from "./record.mjs";
 import { select } from "./recognizers.mjs";
 import { resolveSegment } from "./resolve.mjs";
 import { segmentsOf } from "./segment.mjs";
@@ -15,7 +15,7 @@ import { vocabularyOf } from "./vocabulary.mjs";
 
 export { REFERENCE_KINDS, RECOGNIZERS, select } from "./recognizers.mjs";
 export { GUESSES, RULES, resolveSegment } from "./resolve.mjs";
-export { emptyRecord, numbered, withReply } from "./record.mjs";
+export { emptyRecord, numbered, withCache, withReply } from "./record.mjs";
 export { segmentsOf } from "./segment.mjs";
 export { vocabularyOf } from "./vocabulary.mjs";
 
@@ -154,7 +154,8 @@ export function readReferences(text, env, record, earlier = []) {
 }
 
 /**
- * The record of what `texts`, earlier replies in order, named.
+ * The record of what `texts`, earlier replies in order, named, and of
+ * what the session's reference cache holds as found, as `withCache` reads it.
  *
  * @param {string[]} texts the replies, oldest first, as written
  * @param {object} env what `envOf` returns
@@ -163,7 +164,7 @@ export function readReferences(text, env, record, earlier = []) {
  * @returns {{keys: Set<string>, repos: Set<string>}} a new record
  */
 export function recordOf(texts, env, cache, record = emptyRecord()) {
-  let current = record;
+  let current = withCache(record, cache, env.vocab.repos);
   for (const text of texts) {
     current = withReply(current, readReferences(text, env, current), cache, env.vocab.repos);
   }

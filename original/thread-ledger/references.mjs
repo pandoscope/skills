@@ -16,7 +16,7 @@ import { TURN_HEADING } from "./references/headings.mjs";
 import { activeIn, commitOf, namedIn, openedIn, recordedIn, repliesIn, sessionOf, turnWindows } from "./references/named.mjs";
 import { reconcileLabels } from "./references/labels.mjs";
 import { readOrders } from "./references/orders.mjs";
-import { emptyRecord, envOf, recordOf } from "./references/recognize/index.mjs";
+import { envOf, recordOf } from "./references/recognize/index.mjs";
 import { SECTION_LEVEL, openSections } from "./references/sections.mjs";
 import { buildTree, headLookup, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
 
@@ -160,6 +160,28 @@ export function readersOf(config, clones, orders, cache) {
 }
 
 /**
+ * Mark the cache entry of each item that only guesses put in the tree
+ * `guessed`, and clear the mark of each item another form reaches.
+ *
+ * An item the cache holds as found counts as named for later replies,
+ * unless only guesses put it there (skills#411): the record leaves a
+ * marked entry out, so one guess does not produce the next.
+ *
+ * @param {{refs: object}} cache updated in place
+ * @param {Map<string, object>} nodes the tree of every item, guesses too
+ * @param {Map<string, object>} kept the tree of what any form but a guess named
+ */
+function markGuessed(cache, nodes, kept) {
+  const plain = new Set([...kept.values()].map((node) => node.key).filter(Boolean));
+  for (const key of new Set([...nodes.values()].map((node) => node.key).filter(Boolean))) {
+    const entry = cache.refs[key];
+    if (!entry || entry.missing || Boolean(entry.guessed) === !plain.has(key)) continue;
+    const { guessed, ...rest } = entry;
+    cache.refs[key] = plain.has(key) ? rest : { ...rest, guessed: true };
+  }
+}
+
+/**
  * Build the reference list.
  *
  * DECISION:SCOPE — the first part holds every thread this session wrote
@@ -237,8 +259,10 @@ export function referenceList(turn) {
 
   const env = readersOf(config, clones, orders, cache);
   const windows = turnWindows(transcriptText, turnStart);
-  // Each window reads with the record of the replies of the windows before it (skills#411).
-  let record = emptyRecord();
+  // Each window reads with the record of the replies of the windows
+  // before it and of the cache (skills#411), the first one too, as the
+  // prose check reads.
+  let record = recordOf([], env, cache);
   const perWindow = windows.map((window) => {
     const items = namedIn(reading, { ...window, transcriptText, env, record });
     record = recordOf(repliesIn(transcriptText, window), env, cache, record);
@@ -274,6 +298,7 @@ export function referenceList(turn) {
   if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill, cloned)) ({ nodes, idOf, openTree, keptIdOf } = build());
   // An item only guesses named that heads an item another form named
   // stays in, as that item's ticket (finding 0 of review_spec-fidelity_opus_sk413_12).
+  markGuessed(cache, nodes, openTree);
   const heads = ancestorKeys(openTree, plainItems.map(keptIdOf));
   const leftOut = new Set([...onlyGuessed].filter((key) => !heads.has(key)));
   const missed = [...missedKeys];

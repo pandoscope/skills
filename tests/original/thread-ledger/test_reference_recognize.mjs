@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  appendRecords,
   ghCalls,
   issue,
   opened,
@@ -310,6 +311,39 @@ describe("ReferenceRecognize", () => {
       lines.includes("  - OPEN: [em!50](https://github.com/pandoscope/evidence-memory/pull/50) - Read evidence (guess)"),
       lines.join("\n"),
     );
+  });
+
+  it("names the ticket an earlier list read as a named pull request's parent, for a later bare number (finding 1 of review_spec-fidelity_opus_sk413_16)", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], {
+      codes: CODES,
+      replies: {
+        ...REPLIES,
+        "repos/pandoscope/skills/issues/19": issue(19, "Closed by twenty"),
+        "repos/pandoscope/skills/issues/20": pull(20, "Close nineteen", { body: "CLOSES #19" }),
+      },
+    });
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Opened sk!20.", "t1"));
+    const first = references(s, transcript);
+    assert.equal(first.status, 0, first.stderr);
+    appendRecords(transcript, [userTurn("2026-12-10T10:05:00.000Z", "Go on."), ...work("2026-12-10T10:06:00.000Z", "Then #19 is next.", "t2")]);
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const turn = turnPart(result.stdout);
+    assert.match(turn, /\[sk#19\]\(https:\/\/github\.com\/pandoscope\/skills\/issues\/19\) - Closed by twenty$/m, turn);
+    assert.doesNotMatch(turn, /\(guess\)|no repository named/, turn);
+  });
+
+  it("keeps an item a guess put in the cache from naming a later bare number", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Picked up sk#12. Then #77 is next.", "t1"));
+    const first = references(s, transcript);
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(turnPart(first.stdout), /\[sk#77\].* \(guess\)$/m, first.stdout);
+    appendRecords(transcript, [userTurn("2026-12-10T10:05:00.000Z", "Go on."), ...work("2026-12-10T10:06:00.000Z", "Then #77 is next.", "t2")]);
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(lines.includes("  - #77 (no repository named)"), lines.join("\n"));
   });
 
   it("lists a number after a noun without any candidate unlinked", () => {

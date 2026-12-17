@@ -53,10 +53,14 @@ export function project(text, token) {
   return out;
 }
 
-/** A cache that holds `found` as found and `missing` as a miss. */
-export function cacheOf(found = [], missing = []) {
+/**
+ * A cache that holds `found` as found, `missing` as a miss, and
+ * `guessed` as found where only guesses put it, as the list marks it.
+ */
+export function cacheOf(found = [], missing = [], guessed = []) {
   const refs = {};
   for (const key of found) refs[key] = { kind: "issue", title: "t", state: "open" };
+  for (const key of guessed) refs[key] = { kind: "issue", title: "t", state: "open", guessed: true };
   for (const key of missing) refs[key] = { missing: true, checked: "2026-12-01T00:00:00Z" };
   return { refs, orders: {} };
 }

@@ -42,15 +42,35 @@ describe("RecordOfEarlierReplies", () => {
     assert.deepEqual([...record.keys].sort(), ["other/thing#5", "x/y#6"]);
   });
 
-  it("never counts a guess, even when the cache holds the guessed item as found", () => {
-    const record = recordOf(["Picked up sk#12. Then #77 is next."], testEnv(), cacheOf([`${SK}#77`]));
+  it("never counts a guess, even when the cache holds the guessed item, which only guesses put there", () => {
+    const record = recordOf(["Picked up sk#12. Then #77 is next."], testEnv(), cacheOf([], [], [`${SK}#77`]));
     assert.deepEqual([...record.keys], [`${SK}#12`]);
   });
 
   it("so one guess does not produce the next", () => {
     const earlier = ["Picked up sk#12. Then #77 is next."];
-    assert.deepEqual(read("Then #77 is next.", earlier, cacheOf([`${SK}#77`])), [
+    assert.deepEqual(read("Then #77 is next.", earlier, cacheOf([], [], [`${SK}#77`])), [
       { text: "#77", repo: null, n: 77, sigil: "#", rule: RULES.none },
+    ]);
+  });
+
+  it("holds an item the cache holds as found, though no earlier reply wrote it (finding 1 of review_spec-fidelity_opus_sk413_16)", () => {
+    // The list placed sk#49 as the ticket that sk!50's body closes, and read it.
+    const cache = cacheOf([`${SK}#49`, `${SK}#50`]);
+    assert.deepEqual([...recordOf(["Opened sk!50."], testEnv(), cache).keys].sort(), [`${SK}#49`, `${SK}#50`]);
+    assert.deepEqual(read("Then #49 is next.", ["Opened sk!50."], cache), [
+      { text: "#49", repo: SK, n: 49, sigil: "#", rule: RULES.earlierSingle },
+    ]);
+  });
+
+  it("holds no item that only guesses put in the cache", () => {
+    assert.deepEqual([...recordOf([], testEnv(), cacheOf([], [], [`${SK}#77`])).keys], []);
+  });
+
+  it("holds an item a reply named as named more recently than one only the cache holds", () => {
+    const cache = cacheOf([`${SK}#49`, `${EM}#49`]);
+    assert.deepEqual(read("Then #49 is next.", ["Merged em#49."], cache), [
+      { text: "#49", repo: EM, n: 49, sigil: "#", rule: RULES.guessEarlier },
     ]);
   });
 

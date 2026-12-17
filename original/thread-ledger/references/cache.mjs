@@ -39,6 +39,7 @@ export function cacheFile(root) {
  *
  * @param {string} root the store
  * @returns {{refs: object, orders: object, pulls: object, lists: object}} `refs` by `owner/repo#n`,
+ *   an entry that only guesses put there marked `guessed` (skills#411),
  *   `orders` maps an order's name to its waybill pull request's key,
  *   `pulls` an open pull request's key to its branches and its checks
  *   for the open file's sections (skills#392),
