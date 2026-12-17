@@ -8,6 +8,10 @@
 # resolve-store.sh keeps to the repo's 150-line bash limit through this
 # library, not through an entry on .file-length-allowlist.
 
+# session_branch, find_session_branch and check_session_branch.
+# shellcheck source=derived/grilling/session-branch-lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/session-branch-lib.sh"
+
 # Loud failure, the house shape (writing-skills, "Loud failures").
 die() {
     local headline="$1"
@@ -135,27 +139,6 @@ NEEDS_DECISION=3
 # variable: a variable would hold for every session until removed.
 override=""
 
-# The branch this session records on, whose pull request is its own and
-# no backlog: a promotion session follows its own Record step
-# (promoting.md). Empty: every branch's records count.
-# DECISION:IFACE — named per run, never read from the clone's HEAD: a
-# reused clone parked on an earlier session's branch would hide that
-# session's backlog.
-session_branch=""
-
-# Fails unless the clone at $1 holds $session_branch, locally or pushed,
-# and it is not the store's default branch, whose records are merged;
-# then says in the report which records are left out.
-check_session_branch() {
-    [ "$session_branch" != "$(default_ref "$1" | sed 's|^origin/||')" ] || die "THE SESSION BRANCH IS THE STORE'S DEFAULT BRANCH" \
-        "Got: --session-branch $session_branch, the default branch. Pass the branch 'record.py open' printed as the session branch."
-    git -C "$1" rev-parse --verify --quiet "refs/heads/$session_branch" >/dev/null \
-        || git -C "$1" rev-parse --verify --quiet "refs/remotes/origin/$session_branch" >/dev/null \
-        || die "THE SESSION BRANCH IS NOT IN THE STORE CLONE" \
-            "Got: --session-branch $session_branch; neither it nor origin/$session_branch is in $1."
-    echo "this session's own records: left out of the backlog, on its branch $session_branch, whose pull request is this session's own."
-}
-
 store_mode() {
     local dir unmerged record
     if [ -n "$override" ]; then
@@ -179,6 +162,7 @@ store_mode() {
         echo "decide before the first question: fix the configuration, or go on in mode none."
         return "$NEEDS_DECISION"
     fi
+    find_session_branch "$dir"
     [ -z "$session_branch" ] || check_session_branch "$dir"
     unmerged=$(unmerged_records)
     if [ -z "$unmerged" ]; then

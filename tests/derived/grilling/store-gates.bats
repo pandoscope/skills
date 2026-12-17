@@ -399,12 +399,12 @@ unmerged_record() {
 # runs that hook, with the token cap its configuration names and with
 # no allowlist.
 @test "resolve-store.sh and its library stay under the repo's bash code-line limit" {
-  [ -f "$SKILL/store-lib.sh" ]
+  [ -f "$SKILL/store-lib.sh" ] && [ -f "$SKILL/session-branch-lib.sh" ]
   cap=$(sed -n 's/.*check_file_length\.py --max-tokens \([0-9][0-9]*\).*/\1/p' "$REPO_ROOT/.pre-commit-config.yaml")
   [ -n "$cap" ]
   cd "$REPO_ROOT"
   run python3 scripts/check_file_length.py --max-tokens "$cap" --allowlist /dev/null \
-    derived/grilling/resolve-store.sh derived/grilling/store-lib.sh
+    derived/grilling/resolve-store.sh derived/grilling/store-lib.sh derived/grilling/session-branch-lib.sh
   [ "$status" -eq 0 ] || { echo "$output"; false; }
 }
 
@@ -464,8 +464,53 @@ own_records_pushed() {
   [[ "$output" != *"20261217T000000Z-own.json"* ]]
 }
 
-@test "mode without --session-branch still counts the session's own records as backlog" {
+# A plain `mode` finds the session's own branch itself (the principal's
+# ruling on the review of sk!427): the branch the store clone is on, when
+# `record.py open` made it, as its state file in the clone says.
+own_session_open() {
   own_records_pushed
+  git -C "$STORE" checkout -q "$SESSION_BRANCH"
+  printf '{\n  "branch": "%s",\n  "session": null\n}\n' "$SESSION_BRANCH" > "$STORE/.recorder-session.json"
+}
+
+@test "plain mode leaves out the records of the branch record.py open made, while the clone is on it" {
+  own_session_open
+  run "$RESOLVE" mode
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing blocks recording"* ]]
+  [[ "$output" == *"$SESSION_BRANCH"* ]]
+  [[ "$output" != *"20261217T000000Z-own.json"* ]]
+}
+
+@test "plain mode names other sessions' unmerged records and leaves out its own" {
+  unmerged_record session/1 20261216T000000Z-other.json
+  own_session_open
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"decisions/20261216T000000Z-other.json"* ]]
+  [[ "$output" != *"20261217T000000Z-own.json"* ]]
+}
+
+@test "plain mode counts the records of a branch the clone is on that record.py open did not make" {
+  own_records_pushed
+  git -C "$STORE" checkout -q "$SESSION_BRANCH"
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"decisions/20261217T000000Z-own.json"* ]]
+}
+
+@test "plain mode fails, naming the state file, when the file does not read" {
+  own_session_open
+  echo 'not json' > "$STORE/.recorder-session.json"
+  run "$RESOLVE" mode
+  [ "$status" -eq 1 ]
+  [[ "$output" == *".recorder-session.json"* ]]
+  [[ "$output" != *"nothing blocks recording"* ]]
+}
+
+@test "plain mode counts the records of the session branch once the clone has left it" {
+  own_session_open
+  git -C "$STORE" checkout -q main
   run "$RESOLVE" mode
   [ "$status" -eq 3 ]
   [[ "$output" == *"decisions/20261217T000000Z-own.json"* ]]
