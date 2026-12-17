@@ -18,7 +18,9 @@ Of several names near a number, the last one before it wins.
   "Open decision-memory PRs are 12, 34, 56." and "The decision-memory PR number 12 is open."
 - A number with a name near it, when an earlier reply of the session named that repository's item.
 - A bare `#n` or `!n` with no name near it, when earlier replies named exactly one item numbered so.
-- Inline code that holds exactly one reference of these forms.
+- Inline code that holds exactly one ticket or pull request reference of these forms.
+  Each commit ID in inline code is a reference, however many the code holds,
+  and none counts toward that one ticket or pull request reference.
 - A branch `claude/<code><n>-<desc>`: each `<code><n>` token names a ticket,
   and a token without a code names no repository.
 - An order's name, which names its order pull request and its subject.

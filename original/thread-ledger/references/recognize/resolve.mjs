@@ -65,8 +65,13 @@ function countOf(tokens) {
 }
 
 /**
- * What an inline code span stands for: the one reference it holds, the
- * names it holds when it holds no reference, or nothing.
+ * What an inline code span stands for: each commit ID it holds, the one
+ * ticket or pull request reference it holds, the names it holds when it
+ * holds no reference, or nothing.
+ *
+ * Each commit ID is a reference however many the span holds, and none
+ * counts toward the one ticket or pull request reference (skills#411):
+ * `sk!12 onto abc1234` stands for sk!12 and for the commit.
  *
  * Its tokens resolve with the names of the segment outside every span
  * and the names inside it. A number that resolves to no repository
@@ -76,18 +81,21 @@ function countOf(tokens) {
  * repository name and no reference, as `decision-memory` does, is that
  * name to the numbers near it.
  *
- * @returns {{refs: object[], hints: object[]}} the span's references,
- *   each spanning the span, empty when it holds none or more than one;
- *   and the names it gives the numbers near it
+ * @returns {{refs: object[], hints: object[]}} the span's references:
+ *   its commits where they stand, and its ticket or pull request
+ *   reference spanning the span, left out when it holds none or more
+ *   than one; and the names it gives the numbers near it
  */
 function codeSpan(span, outerHints, record) {
   const hints = [...outerHints, ...span.inner.filter((token) => token.hint)].sort((a, b) => a.start - b.start);
   const resolved = resolveAll(span.inner, hints, record);
   if (resolved.length === 0) return { refs: [], hints: span.inner.filter((token) => token.kind === "name") };
-  const named = resolved.filter((token) => token.rule !== RULES.none);
-  const held = countOf(named) === 1 ? named : named.length === 0 && countOf(resolved) === 1 ? resolved : [];
+  const commits = resolved.filter((token) => token.kind === "commit");
+  const items = resolved.filter((token) => token.kind !== "commit");
+  const named = items.filter((token) => token.rule !== RULES.none);
+  const held = countOf(named) === 1 ? named : named.length === 0 && countOf(items) === 1 ? items : [];
   const refs = held.map((token) => ({ ...token, start: span.start, end: span.end }));
-  return { refs, hints: refs.filter((token) => token.hint) };
+  return { refs: [...refs, ...commits], hints: refs.filter((token) => token.hint) };
 }
 
 /**
@@ -106,9 +114,11 @@ function codeSpan(span, outerHints, record) {
  *   repository is in the map.
  * - `none`: anything else names no repository.
  *
- * Inline code stands for the one reference it holds, and then serves as
- * its name; a span that holds no reference serves as the names it
- * holds; a span that holds more than one stands for nothing.
+ * Inline code stands for each commit ID it holds, and for the one ticket
+ * or pull request reference it holds, and then serves as its name; a
+ * span that holds no reference serves as the names it holds; a span
+ * that holds more than one ticket or pull request reference stands for
+ * none of them.
  *
  * @param {object[]} tokens the tokens of one segment, as `select` returns them
  * @param {{keys: Set<string>, repos: Set<string>}} record what earlier replies named, as `recordOf` returns it

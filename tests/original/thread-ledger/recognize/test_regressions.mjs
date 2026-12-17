@@ -202,6 +202,23 @@ const CASES = [
     refs: [],
   },
   {
+    name: "each commit ID in inline code is a reference, however many the code holds (review finding 5 of sk413_4)",
+    text: "Compare `git diff abc1234 abc1234f` first.",
+    refs: [
+      { text: "abc1234", repo: SK, n: undefined, sigil: undefined, rule: RULES.explicit },
+      { text: "abc1234f", repo: SK, n: undefined, sigil: undefined, rule: RULES.explicit },
+    ],
+  },
+  {
+    name: "a commit ID in inline code does not count toward its one ticket or pull request reference",
+    text: "Rebased `sk!12 onto abc1234` and #13.",
+    refs: [
+      { text: "`sk!12 onto abc1234`", repo: SK, n: 12, sigil: "!", rule: RULES.explicit },
+      { text: "abc1234", repo: SK, n: undefined, sigil: undefined, rule: RULES.explicit },
+      { text: "#13", repo: SK, n: 13, sigil: "#", rule: RULES.nameNear },
+    ],
+  },
+  {
     name: "inline code that holds only a reference naming no repository lists it unresolved",
     text: "Then `#50` is next.",
     refs: [{ text: "`#50`", repo: null, n: 50, sigil: "#", rule: RULES.none }],
@@ -343,15 +360,20 @@ describe("ProseCheck", () => {
     assert.equal(violation.canonical, `[em#50](${BASE}/${EM}/issues/50)`);
   });
 
-  it("reads a commit in inline code as the list does (review finding 0 of sk413)", () => {
-    // The span holds two references once the commit counts, so it names
-    // neither and serves as no name; #13 then names no repository.
+  it("reads a commit in inline code as the list does (review finding 0 of sk413, finding 5 of sk413_4)", () => {
+    // The commit counts not toward the span's one pull request
+    // reference, so the span names sk!12 and serves as the name of #13.
     const text = "Rebased `sk!12 onto abc1234` and #13.";
     assert.deepEqual(
       read(text).map(({ text: written, rule }) => ({ written, rule })),
-      [{ written: "#13", rule: RULES.none }],
+      [
+        { written: "`sk!12 onto abc1234`", rule: RULES.explicit },
+        { written: "abc1234", rule: RULES.explicit },
+        { written: "#13", rule: RULES.nameNear },
+      ],
     );
-    assert.deepEqual(refViolations(text, MAP, new Set(), emptyRecord(), testEnv()), []);
+    const found = refViolations(text, MAP, new Set(), emptyRecord(), testEnv()).map(({ token, canonical }) => ({ token, canonical }));
+    assert.deepEqual(found, [{ token: "#13", canonical: `[sk#13](${BASE}/${SK}/issues/13)` }]);
   });
 
   it("agrees with the list on the repository of every number that has none written", () => {
