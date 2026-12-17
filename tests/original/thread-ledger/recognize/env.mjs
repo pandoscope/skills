@@ -39,8 +39,8 @@ export function testEnv() {
 const FIELDS = ["kind", "n", "sigil", "repo", "noun", "name", "subject", "hash", "rule"];
 
 /**
- * A token as a table writes it: its kind, the text it covers, and each
- * field of `FIELDS` the token carries.
+ * A token as a table writes it: its kind, the text it covers, each
+ * field of `FIELDS` the token carries, and the tokens a code span holds.
  *
  * @param {string} text the text the token was found in
  * @param {object} token the token
@@ -49,5 +49,6 @@ const FIELDS = ["kind", "n", "sigil", "repo", "noun", "name", "subject", "hash",
 export function project(text, token) {
   const out = { text: text.slice(token.start, token.end) };
   for (const field of FIELDS) if (token[field] !== undefined) out[field] = token[field];
+  if (token.inner) out.inner = token.inner.map((one) => project(text, one));
   return out;
 }

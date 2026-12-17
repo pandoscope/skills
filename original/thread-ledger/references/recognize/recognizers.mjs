@@ -40,17 +40,19 @@ function canonical(env, repo) {
   return env.vocab.byFull.get(repo.toLowerCase()) ?? repo;
 }
 
-/** Inline code: the one reference it holds, or the span claimed when it holds another count. */
+/**
+ * Inline code, claimed whole, with the tokens it holds as `inner`.
+ *
+ * Whether the span holds exactly one reference depends on what its
+ * numbers resolve to, so the resolver counts them, not this recognizer.
+ */
 function code(text, env) {
   const rest = RECOGNIZERS.filter((recognizer) => recognizer.name !== "code");
   const tokens = [];
   for (const [match, start] of matches(text, /`([^`\n]+)`/g)) {
     const end = start + match[0].length;
-    const inner = select(match[1], env, rest).filter((token) => REFERENCE_KINDS.has(token.kind));
-    // A branch name counts once, however many tickets its tokens name.
-    const units = new Set(inner.map((token) => token.branch ?? token.start));
-    if (units.size === 1) tokens.push(...inner.map((token) => ({ ...token, start, end })));
-    else tokens.push({ start, end, kind: "code" });
+    const inner = select(match[1], env, rest).map((token) => ({ ...token, start: token.start + start + 1, end: token.end + start + 1 }));
+    tokens.push({ start, end, kind: "code", inner });
   }
   return tokens;
 }

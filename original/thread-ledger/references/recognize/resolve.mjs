@@ -34,28 +34,8 @@ function nameNear(hints, token) {
   return hints.find((hint) => hint.start >= token.end)?.hint ?? null;
 }
 
-/**
- * Decide the repository of each reference token of one segment.
- *
- * - `explicit`: the token carries its repository (a link, `owner/repo#n`,
- *   a shortcode or repository name with a sigil, a commit, a branch
- *   token with a code), or is an order.
- * - `name-near`: a bare «#n» or «!n» takes the name near it.
- * - `noun-name-near`: a number after a noun takes the name near it; a
- *   pull request noun gives it the sigil «!».
- * - `earlier-name`: a number without a noun takes the name near it when
- *   an earlier reply named that repository's item «n».
- * - `earlier-single`: a bare «#n» or «!n» with no name near it takes the
- *   one item numbered «n» that earlier replies named.
- * - `none`: anything else names no repository.
- *
- * @param {object[]} tokens the tokens of one segment, as `select` returns them
- * @param {{keys: Set<string>}} record what earlier replies named, as `recordOf` returns it
- * @returns {object[]} the reference tokens in order, each with `repo`
- *   (null under `none`) and `rule`; names and claimed text are left out
- */
-export function resolveSegment(tokens, record) {
-  const hints = tokens.filter((token) => token.hint);
+/** Each reference token of `tokens` with its repository, as `resolveSegment` documents. */
+function resolveAll(tokens, hints, record) {
   return tokens
     .filter((token) => REFERENCE_KINDS.has(token.kind))
     .map((token) => {
@@ -74,4 +54,59 @@ export function resolveSegment(tokens, record) {
       if (name && record.keys.has(`${name}#${token.n}`)) return { ...token, repo: name, sigil: "#", rule: RULES.earlierName };
       return { ...token, repo: null, rule: RULES.none };
     });
+}
+
+/** How many references `tokens` hold: a branch name counts once, however many tickets it names. */
+function countOf(tokens) {
+  return new Set(tokens.map((token) => token.branch ?? token.start)).size;
+}
+
+/**
+ * What an inline code span stands for: the one reference it holds, or nothing.
+ *
+ * Its tokens resolve with the names of the segment outside every span
+ * and the names inside it. A number that resolves to no repository
+ * fits none of the Spec's forms and is no reference, so `sk#411 step 2`
+ * holds one. A span whose only reference names no repository stands for
+ * it unresolved, as a bare `#50` does outside code.
+ *
+ * @returns {object[]} the span's references, each spanning the span; empty
+ *   when it holds none or more than one
+ */
+function codeSpan(span, outerHints, record) {
+  const hints = [...outerHints, ...span.inner.filter((token) => token.hint)].sort((a, b) => a.start - b.start);
+  const resolved = resolveAll(span.inner, hints, record);
+  const named = resolved.filter((token) => token.rule !== RULES.none);
+  const held = countOf(named) === 1 ? named : named.length === 0 && countOf(resolved) === 1 ? resolved : [];
+  return held.map((token) => ({ ...token, start: span.start, end: span.end }));
+}
+
+/**
+ * Decide the repository of each reference token of one segment.
+ *
+ * - `explicit`: the token carries its repository (a link, `owner/repo#n`,
+ *   a shortcode or repository name with a sigil, a commit, a branch
+ *   token with a code), or is an order.
+ * - `name-near`: a bare «#n» or «!n» takes the name near it.
+ * - `noun-name-near`: a number after a noun takes the name near it; a
+ *   pull request noun gives it the sigil «!».
+ * - `earlier-name`: a number without a noun takes the name near it when
+ *   an earlier reply named that repository's item «n».
+ * - `earlier-single`: a bare «#n» or «!n» with no name near it takes the
+ *   one item numbered «n» that earlier replies named.
+ * - `none`: anything else names no repository.
+ *
+ * Inline code stands for the one reference it holds, and then serves as
+ * its name; a span that holds another count stands for nothing.
+ *
+ * @param {object[]} tokens the tokens of one segment, as `select` returns them
+ * @param {{keys: Set<string>}} record what earlier replies named, as `recordOf` returns it
+ * @returns {object[]} the reference tokens in order, each with `repo`
+ *   (null under `none`) and `rule`; names and claimed text are left out
+ */
+export function resolveSegment(tokens, record) {
+  const outerHints = tokens.filter((token) => token.hint);
+  const spans = tokens.filter((token) => token.kind === "code").map((span) => codeSpan(span, outerHints, record));
+  const hints = [...outerHints, ...spans.flat().filter((token) => token.hint)].sort((a, b) => a.start - b.start);
+  return [...resolveAll(tokens, hints, record), ...spans.flat()].sort((a, b) => a.start - b.start || a.end - b.end);
 }

@@ -147,6 +147,22 @@ const CASES = [
     refs: [],
   },
   {
+    name: "inline code counts only the references that resolve (review finding 1 of sk413)",
+    text: "Merge `sk#411 step 2` first.",
+    refs: [{ text: "`sk#411 step 2`", repo: SK, n: 411, sigil: "#", rule: RULES.explicit }],
+  },
+  {
+    name: "inline code counts a number an earlier reply named as a reference",
+    text: "Merge `sk#411 step 2` first.",
+    earlier: ["Merged sk#2."],
+    refs: [],
+  },
+  {
+    name: "inline code that holds only a reference naming no repository lists it unresolved",
+    text: "Then `#50` is next.",
+    refs: [{ text: "`#50`", repo: null, n: 50, sigil: "#", rule: RULES.none }],
+  },
+  {
     name: "a branch names the ticket of each token with a code",
     text: "Pushed claude/sk12-dm34-fix and claude/42-fix.",
     refs: [
