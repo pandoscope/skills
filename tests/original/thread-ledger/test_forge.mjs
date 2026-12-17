@@ -8,11 +8,11 @@ import {
   grillingInvokedAt,
   knownPrs,
   lastAssistantText,
-  refViolations,
   reviewSignals,
   stripCode,
   ticketWrites,
 } from "../../../original/thread-ledger/core.mjs";
+import { refViolations } from "../../../original/thread-ledger/references/prose.mjs";
 import {
   blocklistTerms,
   scanText,
@@ -62,10 +62,8 @@ describe("ResponseHygiene", () => {
     assert.equal(linked.canonical, null);
   });
 
-  it("a bare repo-less number is a violation", () => {
-    const [v] = refViolations("fixed in #137", MAP);
-    assert.equal(v.token, "#137");
-    assert.equal(v.canonical, null);
+  it("a bare number that names no repository passes (skills#411)", () => {
+    assert.deepEqual(refViolations("fixed in #137", MAP), []);
   });
 
   it("code spans are quoted material, not prose", () => {

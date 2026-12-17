@@ -127,6 +127,29 @@ describe("preflight", () => {
     assert.doesNotMatch(fixed, /(?<!\[)skills#97(?!\])/);
   });
 
+  it("--fix links a bare number by the name near it, and leaves one with no name near it (skills#411)", () => {
+    const dir = stage();
+    const draft = "Merged skills#97 and #98.\n\nLater, #98 stays as it is.\n";
+    const result = preflight(dir, draft, ["--fix"]);
+    assert.equal(result.status, 0, `expected clean after fix:\n${result.stdout}${result.stderr}`);
+    assert.equal(
+      fs.readFileSync(result.draft, "utf8"),
+      "Merged [skills#97](https://github.com/pandoscope/skills/issues/97) and " +
+        "[skills#98](https://github.com/pandoscope/skills/issues/98).\n\nLater, #98 stays as it is.\n",
+    );
+  });
+
+  it("--fix leaves a reference in inline code as it is (skills#411)", () => {
+    const dir = stage();
+    const draft = "Ran `git log skills#97` and merged skills#98.\n";
+    const result = preflight(dir, draft, ["--fix"]);
+    assert.equal(result.status, 0, `expected clean after fix:\n${result.stdout}${result.stderr}`);
+    assert.equal(
+      fs.readFileSync(result.draft, "utf8"),
+      "Ran `git log skills#97` and merged [skills#98](https://github.com/pandoscope/skills/issues/98).\n",
+    );
+  });
+
   it("--fix beside a second shortcode map stops, names the file and leaves the draft", () => {
     // pandoscope/pandoscope#61: the guard reaches preflight, which used to
     // carry on without a map, repair nothing and name no file.

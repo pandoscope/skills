@@ -1,0 +1,86 @@
+// The failing example of skills#411, through `ledger references`.
+//
+// A reply asked to "review and merge evidence-memory#48 and #50". The
+// list skipped evidence-memory#48 and linked #50 to the repository of
+// the shortcode reference before it. The recognizers and the resolver
+// themselves: `recognize/`.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import {
+  ghCalls,
+  issue,
+  opened,
+  pull,
+  references,
+  sessionRoot,
+  transcriptOf,
+  turnPart,
+  userTurn,
+  work,
+} from "./reference_fixtures.mjs";
+
+const CODES = { sk: "pandoscope/skills", em: "pandoscope/evidence-memory", pando: "pandoscope/pandoscope" };
+
+const REPLIES = {
+  "repos/pandoscope/skills/issues/12": issue(12, "Fix it"),
+  "repos/pandoscope/pandoscope/issues/173": pull(173, "Order the reviews"),
+  "repos/pandoscope/pandoscope/issues/50": pull(50, "Unrelated, closed", { state: "closed" }),
+  "repos/pandoscope/pandoscope/issues/49": issue(49, "Unrelated ticket", "closed"),
+  "repos/pandoscope/evidence-memory/issues/48": pull(48, "Store evidence"),
+  "repos/pandoscope/evidence-memory/issues/50": pull(50, "Read evidence"),
+};
+
+const EM48 = "[em!48](https://github.com/pandoscope/evidence-memory/pull/48)";
+const EM50 = "[em!50](https://github.com/pandoscope/evidence-memory/pull/50)";
+
+describe("ReferenceRecognize", () => {
+  it("lists evidence-memory#48 and takes #50's repository from it, not from the shortcode before (skills#411)", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
+    const transcript = transcriptOf(
+      s.base,
+      work(
+        "2026-12-10T10:01:00.000Z",
+        "Placed pando!173. Asked the principal to review and merge evidence-memory#48 and #50.",
+        "t1",
+      ),
+    );
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const turn = turnPart(result.stdout);
+    assert.match(turn, new RegExp(EM48.replace(/[[\]().!/]/g, "\\$&")), turn);
+    assert.match(turn, new RegExp(EM50.replace(/[[\]().!/]/g, "\\$&")), turn);
+    assert.doesNotMatch(turn, /pandoscope\/pandoscope\/(?:pull|issues)\/(?:50|49)\b/, turn);
+    const asked = ghCalls(s).map((args) => args[args.length - 1]);
+    assert.ok(!asked.includes("repos/pandoscope/pandoscope/issues/50"), asked.join("\n"));
+  });
+
+  it("lists a bare number with no name near it unlinked, and asks the forge nothing for it", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
+    const transcript = transcriptOf(
+      s.base,
+      work("2026-12-10T10:01:00.000Z", "Picked up sk#12. Then #77 is next.", "t1"),
+    );
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(lines.includes("  - #77 (no repository named)"), lines.join("\n"));
+    const asked = ghCalls(s).map((args) => args[args.length - 1]);
+    assert.ok(!asked.some((apiPath) => /\/issues\/77$/.test(apiPath)), asked.join("\n"));
+  });
+
+  it("names the one item numbered so that an earlier reply named, for a bare number with no name near it", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
+    const transcript = transcriptOf(s.base, [
+      ...work("2026-12-10T10:01:00.000Z", "Read evidence-memory#50.", "t1"),
+      userTurn("2026-12-10T10:05:00.000Z", "Go on."),
+      ...work("2026-12-10T10:06:00.000Z", "Then #50 is next.", "t2"),
+    ]);
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const turn = turnPart(result.stdout);
+    assert.ok(turn.includes(EM50), turn);
+    assert.doesNotMatch(turn, /no repository named/, turn);
+  });
+});

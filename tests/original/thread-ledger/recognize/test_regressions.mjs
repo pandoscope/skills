@@ -1,0 +1,301 @@
+// Regressions: the failing example of skills#411 and the examples of its Spec.
+//
+// Each case reads one reply with `readReferences`, after earlier replies
+// built the record, and lists each reference as the resolver decided it.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { MAP, project, testEnv } from "./env.mjs";
+import {
+  RULES,
+  emptyRecord,
+  prepare,
+  readReferences,
+  recordOf,
+} from "../../../../original/thread-ledger/references/recognize/index.mjs";
+import { refViolations } from "../../../../original/thread-ledger/references/prose.mjs";
+
+const SK = "pandoscope/skills";
+const EM = "pandoscope/evidence-memory";
+const DM = "pandoscope/decision-memory";
+const PANDO = "pandoscope/pandoscope";
+
+/** A cache that holds `found` as found and `missing` as a miss. */
+function cacheOf(found = [], missing = []) {
+  const refs = {};
+  for (const key of found) refs[key] = { kind: "issue", title: "t", state: "open" };
+  for (const key of missing) refs[key] = { missing: true, checked: "2026-12-01T00:00:00Z" };
+  return { refs, orders: {} };
+}
+
+/** The references of `text` after the earlier replies `earlier`, each as a table row. */
+function read(text, earlier = [], cache = cacheOf()) {
+  const env = testEnv();
+  const record = recordOf(earlier, env, cache);
+  const prepared = prepare(text);
+  return readReferences(prepared, env, record).map((token) => {
+    const row = project(prepared, token);
+    return { text: row.text, repo: row.repo ?? null, n: row.n, sigil: row.sigil, rule: row.rule };
+  });
+}
+
+const CASES = [
+  {
+    name: "the failing example: the bare number takes the repository named near it, not the last shortcode before it",
+    text: "Ordered pando!173. Please review and merge evidence-memory#48 and #50.",
+    refs: [
+      { text: "pando!173", repo: PANDO, n: 173, sigil: "!", rule: RULES.explicit },
+      { text: "evidence-memory#48", repo: EM, n: 48, sigil: "#", rule: RULES.explicit },
+      { text: "#50", repo: EM, n: 50, sigil: "#", rule: RULES.nameNear },
+    ],
+  },
+  {
+    name: "one name serves several numbers",
+    text: "decision-memory pull requests #12, #34 and #56",
+    refs: [
+      { text: "#12", repo: DM, n: 12, sigil: "#", rule: RULES.nameNear },
+      { text: "#34", repo: DM, n: 34, sigil: "#", rule: RULES.nameNear },
+      { text: "#56", repo: DM, n: 56, sigil: "#", rule: RULES.nameNear },
+    ],
+  },
+  {
+    name: "numbers without a sigil after a noun take the name near them",
+    text: "Open decision-memory PRs are 12, 34, 56.",
+    refs: [
+      { text: "12", repo: DM, n: 12, sigil: "!", rule: RULES.nounNameNear },
+      { text: "34", repo: DM, n: 34, sigil: "!", rule: RULES.nounNameNear },
+      { text: "56", repo: DM, n: 56, sigil: "!", rule: RULES.nounNameNear },
+    ],
+  },
+  {
+    name: "a ticket noun keeps the ticket sigil",
+    text: "The em tickets are 7 and 8.",
+    refs: [
+      { text: "7", repo: EM, n: 7, sigil: "#", rule: RULES.nounNameNear },
+      { text: "8", repo: EM, n: 8, sigil: "#", rule: RULES.nounNameNear },
+    ],
+  },
+  {
+    name: "a number without a noun names an item an earlier reply named",
+    text: "em 50 is next.",
+    earlier: ["Merged evidence-memory#50."],
+    refs: [{ text: "50", repo: EM, n: 50, sigil: "#", rule: RULES.earlierName }],
+  },
+  {
+    name: "a number without a noun names nothing that no earlier reply named",
+    text: "em 50 is next.",
+    refs: [{ text: "50", repo: null, n: 50, sigil: undefined, rule: RULES.none }],
+  },
+  {
+    name: "a bare number with no name near names the one item numbered so that earlier replies named",
+    text: "Then #50 is next.",
+    earlier: ["Merged evidence-memory#50."],
+    refs: [{ text: "#50", repo: EM, n: 50, sigil: "#", rule: RULES.earlierSingle }],
+  },
+  {
+    name: "a bare number with no name near names nothing when earlier replies named two items numbered so",
+    text: "Then #50 is next.",
+    earlier: ["Merged evidence-memory#50 and sk#50."],
+    refs: [{ text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none }],
+  },
+  {
+    name: "a bare number with no name and no earlier reply names nothing",
+    text: "Then #50 is next.",
+    refs: [{ text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none }],
+  },
+  {
+    name: "a name near the number serves only its own sentence",
+    text: "See evidence-memory#48. #50 is unrelated.",
+    refs: [
+      { text: "evidence-memory#48", repo: EM, n: 48, sigil: "#", rule: RULES.explicit },
+      { text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none },
+    ],
+  },
+  {
+    name: "a name near the number serves only its own list item",
+    text: "- evidence-memory#48\n- #50",
+    refs: [
+      { text: "evidence-memory#48", repo: EM, n: 48, sigil: "#", rule: RULES.explicit },
+      { text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none },
+    ],
+  },
+  {
+    name: "of several names near a number, the last one before it wins",
+    text: "sk#12 waits on dm, and #5 too",
+    refs: [
+      { text: "sk#12", repo: SK, n: 12, sigil: "#", rule: RULES.explicit },
+      { text: "#5", repo: DM, n: 5, sigil: "#", rule: RULES.nameNear },
+    ],
+  },
+  {
+    name: "a name after the number serves when none stands before it",
+    text: "#50 of evidence-memory is open",
+    refs: [{ text: "#50", repo: EM, n: 50, sigil: "#", rule: RULES.nameNear }],
+  },
+  {
+    name: "inline code that holds one reference names it, and serves as a name",
+    text: "merge `evidence-memory#48` and #50",
+    refs: [
+      { text: "`evidence-memory#48`", repo: EM, n: 48, sigil: "#", rule: RULES.explicit },
+      { text: "#50", repo: EM, n: 50, sigil: "#", rule: RULES.nameNear },
+    ],
+  },
+  {
+    name: "inline code that holds two references names neither",
+    text: "ran `git log sk#12 sk#13` today",
+    refs: [],
+  },
+  {
+    name: "a branch names the ticket of each token with a code",
+    text: "Pushed claude/sk12-dm34-fix and claude/42-fix.",
+    refs: [
+      { text: "sk12", repo: SK, n: 12, sigil: "#", rule: RULES.explicit },
+      { text: "dm34", repo: DM, n: 34, sigil: "#", rule: RULES.explicit },
+      { text: "42", repo: null, n: 42, sigil: "#", rule: RULES.none },
+    ],
+  },
+  {
+    name: "a link, a full reference and a shortcode reference stay as they are",
+    text: "See https://github.com/pandoscope/skills/pull/40, pandoscope/skills#41 and sk#42.",
+    refs: [
+      { text: "https://github.com/pandoscope/skills/pull/40", repo: SK, n: 40, sigil: "!", rule: RULES.explicit },
+      { text: "pandoscope/skills#41", repo: SK, n: 41, sigil: "#", rule: RULES.explicit },
+      { text: "sk#42", repo: SK, n: 42, sigil: "#", rule: RULES.explicit },
+    ],
+  },
+];
+
+describe("Regressions", () => {
+  for (const { name, text, earlier, refs } of CASES) {
+    it(name, () => {
+      assert.deepEqual(read(text, earlier), refs);
+    });
+  }
+
+  it("names an order and its subject", () => {
+    const env = testEnv();
+    const prepared = prepare("Placed implement_build_opus_sk411_1b.");
+    const [order] = readReferences(prepared, env, emptyRecord());
+    assert.equal(order.kind, "order");
+    assert.equal(order.name, "implement_build_opus_sk411_1b");
+    assert.equal(order.subject, "pandoscope/skills#411");
+  });
+});
+
+describe("RecordOfEarlierReplies", () => {
+  it("holds an item an earlier reply qualified with a repository", () => {
+    assert.ok(recordOf(["Merged evidence-memory#48."], testEnv(), cacheOf()).keys.has(`${EM}#48`));
+  });
+
+  it("holds an item an earlier reply named by a name near it, when the cache holds it as found", () => {
+    const record = recordOf(["Then #50 in em."], testEnv(), cacheOf([`${EM}#50`]));
+    assert.ok(record.keys.has(`${EM}#50`));
+  });
+
+  it("does not hold such an item that the cache lacks", () => {
+    assert.ok(!recordOf(["Then #50 in em."], testEnv(), cacheOf()).keys.has(`${EM}#50`));
+  });
+
+  it("never counts a miss in the cache, however the reply named the item", () => {
+    const cache = cacheOf([], [`${EM}#48`, `${EM}#50`]);
+    const record = recordOf(["Merged evidence-memory#48; #50 in em."], testEnv(), cache);
+    assert.deepEqual([...record.keys], []);
+  });
+
+  it("holds an order's subject", () => {
+    assert.ok(recordOf(["Placed implement_build_opus_sk411_1b."], testEnv(), cacheOf()).keys.has("pandoscope/skills#411"));
+  });
+
+  it("holds nothing outside the shortcode map", () => {
+    const record = recordOf(["Merged other/thing#5 and https://github.com/x/y/issues/6."], testEnv(), cacheOf(["other/thing#5"]));
+    assert.deepEqual([...record.keys], []);
+  });
+});
+
+describe("ShortcodeMapBound", () => {
+  // Texts whose explicit references reach outside the map; earlier
+  // replies that do too. A token without an explicit repository must
+  // still resolve inside the map, or to none.
+  const TEXTS = [
+    "Merged other/thing#5 and #6.",
+    "See https://github.com/x/y/issues/3, then #3 and #4.",
+    "x/y#9 has PRs 10, 11.",
+    "unknown-repo#5 and #5 and 5.",
+    "Then #5 and 6 and em 6.",
+  ];
+  const EARLIER = ["Merged other/thing#5, x/y#6 and https://github.com/x/y/issues/4.", "evidence-memory#6 too."];
+
+  it("resolves no token without an explicit repository outside the shortcode map", () => {
+    const inMap = new Set(Object.values(MAP.repos));
+    const env = testEnv();
+    const cache = cacheOf(["other/thing#5", "x/y#6", "x/y#4", `${EM}#6`]);
+    const record = recordOf(EARLIER, env, cache);
+    for (const text of TEXTS) {
+      for (const token of readReferences(prepare(text), env, record)) {
+        if (token.rule === RULES.explicit || token.repo === null) continue;
+        assert.ok(inMap.has(token.repo), `${JSON.stringify(text)}: ${token.kind} ${token.n} resolved to ${token.repo} by ${token.rule}`);
+      }
+    }
+  });
+});
+
+describe("ProseCheck", () => {
+  const BASE = "https://github.com";
+
+  it("proposes the linked shortcode form for a bare number with a name near it", () => {
+    const text = "Please review and merge evidence-memory#48 and #50.";
+    const found = refViolations(text, MAP).map(({ token, canonical, at }) => ({ token, canonical, at }));
+    assert.deepEqual(found, [
+      { token: "evidence-memory#48", canonical: `[em#48](${BASE}/${EM}/issues/48)`, at: text.indexOf("evidence-memory#48") },
+      { token: "#50", canonical: `[em#50](${BASE}/${EM}/issues/50)`, at: text.indexOf("#50") },
+    ]);
+  });
+
+  it("passes a bare number that names no repository", () => {
+    assert.deepEqual(refViolations("fixed in #137", MAP), []);
+  });
+
+  it("proposes the pull request form for numbers after a pull request noun", () => {
+    const found = refViolations("Open decision-memory PRs are 12, 34.", MAP).map((violation) => violation.canonical);
+    assert.deepEqual(found, [`[dm!12](${BASE}/${DM}/pull/12)`, `[dm!34](${BASE}/${DM}/pull/34)`]);
+  });
+
+  it("reads the record of earlier replies", () => {
+    const record = recordOf(["Merged evidence-memory#50."], testEnv(), cacheOf());
+    const [violation] = refViolations("Then #50 is next.", MAP, new Set(), record);
+    assert.equal(violation.canonical, `[em#50](${BASE}/${EM}/issues/50)`);
+  });
+
+  it("takes a link as the name near a bare number, as the list does", () => {
+    const [violation] = refViolations(`Merged [em#48](${BASE}/${EM}/issues/48) and #50.`, MAP);
+    assert.equal(violation.token, "#50");
+    assert.equal(violation.canonical, `[em#50](${BASE}/${EM}/issues/50)`);
+  });
+
+  it("agrees with the list on the repository of every number that has none written", () => {
+    const env = testEnv();
+    const texts = [
+      "Ordered pando!173. Please review and merge evidence-memory#48 and #50.",
+      "decision-memory pull requests #12, #34 and #56",
+      "Open decision-memory PRs are 12, 34, 56.",
+      "See evidence-memory#48. #50 is unrelated.",
+      "Then #7 in sk, and #8.",
+    ];
+    for (const text of texts) {
+      const prepared = prepare(text);
+      const listed = readReferences(prepared, env, emptyRecord()).filter(
+        (token) => token.rule !== RULES.explicit && ["bare", "number"].includes(token.kind),
+      );
+      const checked = new Map(refViolations(text, MAP).map((violation) => [violation.at, violation]));
+      for (const token of listed) {
+        const violation = checked.get(token.start);
+        if (token.repo === null) {
+          assert.equal(violation, undefined, `${JSON.stringify(text)}: the check flags ${token.n}, which names no repository`);
+        } else {
+          assert.ok(violation?.canonical?.includes(`/${token.repo}/`), `${JSON.stringify(text)}: ${token.n} is ${token.repo} in the list, ${violation?.canonical} in the check`);
+        }
+      }
+    }
+  });
+});
