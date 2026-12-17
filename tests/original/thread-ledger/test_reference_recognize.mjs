@@ -101,6 +101,50 @@ describe("ReferenceRecognize", () => {
     assert.ok(lines.includes("  - OPEN: [sk#12](https://github.com/pandoscope/skills/issues/12) - Fix it"), lines.join("\n"));
   });
 
+  it("marks this turn's guess though an earlier reply named the item explicitly (finding 0 of review_spec-fidelity_opus_sk413_8)", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], {
+      codes: CODES,
+      replies: { ...REPLIES, "repos/pandoscope/evidence-memory/issues/77": issue(77, "Other item") },
+    });
+    const transcript = transcriptOf(s.base, [
+      ...work("2026-12-10T10:01:00.000Z", "Read sk#77 and em#77.", "t1"),
+      userTurn("2026-12-10T10:05:00.000Z", "Go on."),
+      ...work("2026-12-10T10:06:00.000Z", "Picked up sk#12. Then #77 is next.", "t2"),
+    ]);
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(
+      lines.includes("  - OPEN: [sk#77](https://github.com/pandoscope/skills/issues/77) - Guessed item (guess)"),
+      lines.join("\n"),
+    );
+  });
+
+  it("marks this turn's guess of an item a thread of the session owns, and leaves the open file's line unmarked", () => {
+    const s = sessionRoot([opened("2026-12-09T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Read em!48 and sk#77. Then #12 is next.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(
+      lines.some((line) => line.endsWith("[sk#12](https://github.com/pandoscope/skills/issues/12) - Fix it (guess)")),
+      lines.join("\n"),
+    );
+    assert.doesNotMatch(result.openText ?? "", /\(guess\)/, result.openText ?? "");
+  });
+
+  it("leaves no mark on an item the turn guessed and also named explicitly", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
+    const transcript = transcriptOf(
+      s.base,
+      work("2026-12-10T10:01:00.000Z", "Picked up sk#12. Then #77 is next. Read sk#77 too.", "t1"),
+    );
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(lines.includes("  - OPEN: [sk#77](https://github.com/pandoscope/skills/issues/77) - Guessed item"), lines.join("\n"));
+  });
+
   it("lists a number after a noun without any candidate unlinked", () => {
     const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Open PRs are 77.", "t1"));

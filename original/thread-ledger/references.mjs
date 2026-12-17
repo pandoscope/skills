@@ -206,10 +206,14 @@ export function referenceList(turn) {
   const active = activeIn(reading, current);
   const owned = reading.threads.flatMap((slug) => reading.owned.get(slug).map((item) => ({ ...item, thread: slug })));
   const items = [...owned, ...perWindow.flat()];
+  // The turn's guess keeps its mark, however earlier replies or a thread
+  // named the item; the turn's own naming in another form clears it (skills#411).
+  const plain = new Set(turnItems.filter((item) => item.type === "ref" && !item.guess).map((item) => item.key));
+  const guessed = new Set(turnItems.filter((item) => item.guess && !plain.has(item.key)).map((item) => item.key));
 
   const missed = [];
   const build = () => {
-    const tree = buildTree({ reading, items, cache, read, orders, waybill, now, lookup });
+    const tree = buildTree({ reading, items, guessed, cache, read, orders, waybill, now, lookup });
     missed.push(...tree.missed);
     return tree;
   };

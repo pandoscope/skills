@@ -124,6 +124,8 @@ function orderRank(order) {
  * @param {object} input
  * @param {object} input.reading what `sessionOf` returned
  * @param {object[]} input.items every item the session named or owns, in order, each with `thread`
+ * @param {Set<string>} [input.guessed] the keys of the items the turn
+ *   guessed and named in no other form, whose nodes carry `guess`
  * @param {{refs: object, orders: object}} input.cache titles and states, updated in place when `read` is given
  * @param {((apiPath: string) => any) | null} input.read the forge reader, or null to read nothing
  * @param {Map<string, object>} input.orders the waybill clone's orders by name
@@ -139,7 +141,7 @@ function orderRank(order) {
  *   `advance` of its own; a pull request that closes no ticket carries
  *   `short`, and its `parent` names the first ticket it advances
  */
-export function buildTree({ reading, items, cache, read, orders, waybill, now, lookup }) {
+export function buildTree({ reading, items, guessed = new Set(), cache, read, orders, waybill, now, lookup }) {
   const { repos, ref, repoOf } = reading;
   const inMap = new Set(Object.values(repos));
   const nodes = new Map();
@@ -294,19 +296,14 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now, l
     }
   };
 
-  // A node is a guess while every item that named it guessed it (skills#411).
-  const named = new Map();
   for (const item of items) {
-    if (item.type === "ref") {
-      refNode(item.key, item.sigil, item.thread);
-      named.set(item.key, (named.get(item.key) ?? true) && item.guess === true);
-    }
+    if (item.type === "ref") refNode(item.key, item.sigil, item.thread);
     else if (item.type === "order") orderNode(item.name, item.thread);
     else add(item.url, () => ({ type: "leaf", line: item.line })).thread ??= item.thread;
   }
-  for (const [key, guess] of named) {
+  for (const key of guessed) {
     const node = nodes.get(key);
-    if (guess && node) node.guess = true;
+    if (node) node.guess = true;
   }
   // Placing a node can add its parent, and a new ticket or pull request
   // can have orders of its own: repeat until nothing new appears.
@@ -522,9 +519,10 @@ export function lineOf(node, { cache, url, sessionLink, whole = false }, level =
   const unstated = !entry || (whole && node.type === "issue" && entry.state === "open");
   const stated = (text) => (unstated ? text : `${STATE[entry.state]}: ${text}`);
   const linked = stated(`[${node.label}](${node.url})`);
-  const mark = node.guess ? " (guess)" : "";
+  // The open file's line has no mark: only the turn's list marks a guess (skills#411).
+  const mark = node.guess && !whole ? " (guess)" : "";
   if (!entry?.title) return `${linked}${mark}`;
-  if (whole) return `${linked} - ${entry.title}${mark}`;
+  if (whole) return `${linked} - ${entry.title}`;
   // The visible text before the title: the state, the label and ` - `.
   const room = BUDGET - STEP * level - stated(node.label).length - 3 - mark.length;
   return `${linked} - ${cutTitle(entry.title, room)}${mark}`;

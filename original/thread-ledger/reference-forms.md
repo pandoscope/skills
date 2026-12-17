@@ -38,7 +38,10 @@ the shortcode or repository name in plain text last before it in the reply;
 a repository name inside inline code or a link label in the same sentence or list item;
 the item that earlier replies named most recently with that number.
 The list links the guessed item with its title and state and ends its line with `(guess)`,
+even when earlier replies named it or a thread of the session tracks it,
 and the prose check passes it.
+When the turn also names the item in another form, its line has no mark;
+the open file never marks one.
 A number without any candidate stands unlinked as `#n (no repository named)`,
 and the forge is not asked about it.
 
