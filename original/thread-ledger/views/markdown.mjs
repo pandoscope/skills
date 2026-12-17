@@ -3,7 +3,7 @@
 // The one view with no scripting behind it, so everything a reader
 // needs is in the text itself. Header contract: `../views.mjs`.
 
-import { TICKET_RE, orderClosed, orderOpen } from "../core.mjs";
+import { TICKET_RE, blockKind, orderClosed, orderOpen } from "../core.mjs";
 import { counts, ticketUrlOf } from "./html.mjs";
 import { summary } from "./summary.mjs";
 
@@ -58,7 +58,7 @@ function mdState(thread, turl) {
       principal: "**blocked · you**",
       internal: "blocked",
       external: "external",
-    }[thread.blocked.on];
+    }[blockKind(thread.blocked.on)];
     return `${label} — ${mdLinks(thread.blocked.what, turl)}`;
   }
   if (thread.parked) return `parked — trigger: ${mdLinks(thread.parked, turl)}`;

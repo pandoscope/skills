@@ -18,7 +18,9 @@ import {
  *
  * Each record carries the thread's opening fields, its latest progress,
  * its blocking state, and `order` — the index of its first opening
- * event, which is the ordering tiebreak.
+ * event, which is the ordering tiebreak. `subjects` maps each subject
+ * whose `blocked` event no `unblocked` has ended to its `{on, what}`
+ * (skills#392); an opening event empties it, as it clears `blocked`.
  */
 export function fold(events) {
   const threads = new Map();
@@ -34,6 +36,7 @@ export function fold(events) {
         events: [],
         sessions: [],
         blocked: null,
+        subjects: {},
         parked: null,
         stale: null,
         note: "",
@@ -46,7 +49,10 @@ export function fold(events) {
     // the log recording anything new.
     const from = event.anchor?.session;
     if (from && !thread.sessions.includes(from)) thread.sessions.push(from);
-    if (!METADATA_EVENTS.includes(kind)) thread.state = kind;
+    // A subject's `blocked` and `unblocked` (skills#392) say what waits
+    // inside the thread, not where the thread's own work stands.
+    const subject = event.subject;
+    if (!METADATA_EVENTS.includes(kind) && subject === undefined) thread.state = kind;
     thread.anchor = event.anchor ?? null;
     thread.at = event.at ?? null;
     // The conversation a thread was last touched in, carried on the
@@ -70,7 +76,11 @@ export function fold(events) {
       thread.urgency = event.urgency ?? "normal";
       thread.importance = event.importance ?? "normal";
       thread.blocked = null;
+      thread.subjects = {};
       thread.parked = null;
+    } else if (subject !== undefined) {
+      if (kind === "blocked") thread.subjects[subject] = { on: event.on, what: event.what };
+      else delete thread.subjects[subject];
     } else if (kind === "progress") {
       thread.pct = event.pct;
       thread.note = event.note ?? "";
