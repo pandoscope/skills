@@ -1,0 +1,14 @@
+{
+  "status": "active",
+  "stop_hook_active": false,
+  "summary_written_at": "2026-08-03T15:19:25.000Z",
+  "exit": 0,
+  "check": null,
+  "sealed": true,
+  "reason": [
+    "The forge did not answer, so these declared tickets are unverified: o/r#61 (error connecting to api.github.com)."
+  ],
+  "verdict_of": {
+    "tickets-updated": "pass"
+  }
+}

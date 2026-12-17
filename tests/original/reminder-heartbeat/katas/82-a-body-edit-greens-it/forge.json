@@ -1,0 +1,45 @@
+{
+  "user": {
+    "login": "kata-agent"
+  },
+  "repos/o/r/issues/61": {
+    "number": 61,
+    "created_at": "2026-07-20T08:00:00Z",
+    "updated_at": "2026-08-03T15:12:04Z",
+    "user": {
+      "login": "kata-agent"
+    }
+  },
+  "repos/o/r/issues/61/timeline?per_page=100&page=1": [
+    {
+      "event": "commented",
+      "created_at": "2026-08-01T11:00:00Z",
+      "actor": {
+        "login": "the-principal"
+      },
+      "user": {
+        "login": "the-principal"
+      }
+    }
+  ],
+  "repos/o/r/issues/62": {
+    "number": 62,
+    "created_at": "2026-07-20T08:00:00Z",
+    "updated_at": "2026-08-03T15:12:05Z",
+    "user": {
+      "login": "the-principal"
+    }
+  },
+  "repos/o/r/issues/62/timeline?per_page=100&page=1": [
+    {
+      "event": "unlabeled",
+      "created_at": "2026-08-03T15:12:05Z",
+      "actor": {
+        "login": "kata-agent"
+      },
+      "label": {
+        "name": "stale"
+      }
+    }
+  ]
+}

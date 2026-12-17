@@ -1,0 +1,29 @@
+#!/usr/bin/env node
+// The forge as a kata sees it: a stand-in for `gh` (skills#377).
+//
+// The ticket-write check asks GitHub through `gh api <endpoint>`. The
+// runner puts this directory first on the hook's PATH, so no kata
+// reaches the network, and names the kata's `forge.json` in
+// FORGE_STUB. That file maps each endpoint to the JSON the forge
+// answers with. An endpoint it does not hold is a 404; a kata without
+// the file is a forge that does not answer.
+"use strict";
+
+const fs = require("node:fs");
+
+const [command, endpoint, ...rest] = process.argv.slice(2);
+if (command !== "api" || !endpoint || rest.length) {
+  process.stderr.write(`stub gh: only \`gh api <endpoint>\` is served, got: ${process.argv.slice(2).join(" ")}\n`);
+  process.exit(1);
+}
+const file = process.env.FORGE_STUB;
+if (!file || !fs.existsSync(file)) {
+  process.stderr.write("error connecting to api.github.com\n");
+  process.exit(1);
+}
+const answers = JSON.parse(fs.readFileSync(file, "utf8"));
+if (!Object.hasOwn(answers, endpoint)) {
+  process.stderr.write(`gh: Not Found (HTTP 404)\n`);
+  process.exit(1);
+}
+process.stdout.write(`${JSON.stringify(answers[endpoint])}\n`);

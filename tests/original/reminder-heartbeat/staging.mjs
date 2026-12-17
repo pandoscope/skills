@@ -93,6 +93,22 @@ export function evidenceUrl(dir, spec) {
 
 // -------------------------------------------------------------- running
 
+/** The directory whose `gh` serves a kata's `forge.json` (skills#377). */
+export const FORGE_STUB_BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), "forge-stub");
+
+/**
+ * PATH and FORGE_STUB for a hook run in `dir`.
+ *
+ * The stub comes first on PATH for every kata, so a kata never asks the
+ * real forge. A kata without `forge.json` is a forge that does not answer.
+ */
+export function forgeEnv(dir) {
+  return {
+    PATH: `${FORGE_STUB_BIN}${path.delimiter}${process.env.PATH}`,
+    FORGE_STUB: path.join(dir, "forge.json"),
+  };
+}
+
 /**
  * Run the hook against a staged kata exactly as the platform would.
  *
@@ -118,7 +134,7 @@ export function fire(dir, spec, script = HEARTBEAT, env = {}) {
     input: stdin,
     encoding: "utf8",
     env: {
-      PATH: process.env.PATH,
+      ...forgeEnv(dir),
       HOME: path.join(dir, "home"),
       SESSION_MEMORY_ROOT: storeOf(dir, spec),
       // Always kata-local, never the host's real /workspace: store
