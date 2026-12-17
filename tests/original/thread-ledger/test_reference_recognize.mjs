@@ -228,6 +228,57 @@ describe("ReferenceRecognize", () => {
     assert.ok(lines.includes("  - OPEN: [sk#77](https://github.com/pandoscope/skills/issues/77) - Guessed item"), lines.join("\n"));
   });
 
+  it("keeps an item only guesses named out of the open file (finding 0 of review_spec-fidelity_opus_sk413_10)", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
+    const transcript = transcriptOf(s.base, [
+      ...work("2026-12-10T10:01:00.000Z", "Picked up sk#12. Then #77 is next.", "t1"),
+      userTurn("2026-12-10T10:05:00.000Z", "Go on."),
+      ...work("2026-12-10T10:06:00.000Z", "Still on sk#12. Then #77 is next.", "t2"),
+    ]);
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(turnPart(result.stdout), /\[sk#77\].* \(guess\)$/m, result.stdout);
+    assert.ok(result.openText.includes("[sk#12](https://github.com/pandoscope/skills/issues/12)"), result.openText);
+    assert.doesNotMatch(result.openText, /skills\/issues\/77/, result.openText);
+  });
+
+  it("keeps a guessed pull request and the ticket it closes out of the open file (finding 0 of review_spec-fidelity_opus_sk413_10)", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], {
+      codes: CODES,
+      replies: {
+        ...REPLIES,
+        "repos/pandoscope/skills/issues/5": issue(5, "Only its pull request was guessed"),
+        "repos/pandoscope/skills/issues/20": pull(20, "Prepare it", { body: "ADVANCES #12" }),
+        "repos/pandoscope/skills/issues/21": pull(21, "Close five", { body: "CLOSES #5" }),
+      },
+    });
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Picked up sk#12. Then !20 and !21 are next.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const turn = turnPart(result.stdout);
+    assert.match(turn, /\[sk!20\].* \(guess\)$/m, turn);
+    assert.match(turn, /\[sk!21\].* \(guess\)$/m, turn);
+    assert.ok(result.openText.includes("[sk#12](https://github.com/pandoscope/skills/issues/12)"), result.openText);
+    assert.doesNotMatch(result.openText, /skills\/(?:pull|issues)\/(?:20|21|5)\b/, result.openText);
+  });
+
+  it("lists an item a guess and another form named in the open file, without a mark", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], {
+      codes: CODES,
+      replies: { ...REPLIES, "repos/pandoscope/evidence-memory/issues/77": issue(77, "Other item") },
+    });
+    const transcript = transcriptOf(s.base, [
+      ...work("2026-12-10T10:01:00.000Z", "Read sk#77 and em#77.", "t1"),
+      userTurn("2026-12-10T10:05:00.000Z", "Go on."),
+      ...work("2026-12-10T10:06:00.000Z", "Picked up sk#12. Then #77 is next.", "t2"),
+    ]);
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(turnPart(result.stdout), /\[sk#77\].* \(guess\)$/m, result.stdout);
+    assert.ok(result.openText.includes("[sk#77](https://github.com/pandoscope/skills/issues/77) - Guessed item"), result.openText);
+    assert.doesNotMatch(result.openText, /\(guess\)/, result.openText);
+  });
+
   it("guesses from a name in an earlier text block of the same reply (finding 5 of review_spec-fidelity_opus_sk413_8)", () => {
     const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
     const transcript = transcriptOf(s.base, [

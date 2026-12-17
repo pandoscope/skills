@@ -62,10 +62,18 @@ function withFamily(nodes, ids) {
   return shown;
 }
 
-/** Every node that is open or has an open descendant. */
-function openNodes(nodes, cache) {
+/**
+ * Every node that is open or has an open descendant.
+ *
+ * @param {Map<string, object>} nodes the tree
+ * @param {{refs: object}} cache the reference cache
+ * @param {Set<string>} [skip] the keys of the items that stay out, with everything beneath them
+ * @returns {Set<string>} the ids of the nodes
+ */
+function openNodes(nodes, cache, skip = new Set()) {
   const shown = new Set();
   const visit = (node) => {
+    if (skip.has(node.key)) return false;
     let open = isOpen(node, cache);
     for (const child of node.children) if (visit(nodes.get(child))) open = true;
     if (open) shown.add(node.id);
@@ -141,7 +149,8 @@ export function readersOf(config, clones, orders, cache) {
  * open: a ticket or pull request whose state is open or not yet known,
  * an order whose waybill pull request is, and anything with an open
  * reference beneath it. Commits and comments are not open things, so
- * they appear in the second part only.
+ * they appear in the second part only, and so does an item that only
+ * guesses named (skills#411).
  *
  * DECISION:SCOPE — the second part shows what the turn named whatever
  * its state: a named reference with everything beneath it, under the
@@ -228,15 +237,24 @@ export function referenceList(turn) {
   const plain = new Set(turnItems.filter((item) => !item.guess).map((item) => namedKey(item, orders, reading.repoOf)));
   const guessed = new Set(turnItems.filter((item) => item.guess && !plain.has(item.key)).map((item) => item.key));
 
-  const missed = [];
+  // A guess never enters the open list (skills#411): the open part is the
+  // tree of what any form but a guess named, and an item only guesses
+  // named stays out of it, also where the cache puts it under a ticket.
+  const plainItems = items.filter((item) => !item.guess);
+  const anyNamed = new Set(plainItems.map((item) => namedKey(item, orders, reading.repoOf)));
+  const onlyGuessed = new Set(items.filter((item) => item.guess && !anyNamed.has(item.key)).map((item) => item.key));
+
+  const missedKeys = new Set();
   const build = () => {
     const tree = buildTree({ reading, items, guessed, cache, read, orders, waybill, now, lookup });
-    missed.push(...tree.missed);
-    return tree;
+    const kept = onlyGuessed.size ? buildTree({ reading, items: plainItems, cache, read, orders, waybill, now, lookup }) : tree;
+    for (const key of [...tree.missed, ...kept.missed]) missedKeys.add(key);
+    return { nodes: tree.nodes, idOf: tree.idOf, openTree: kept.nodes };
   };
-  let { nodes, idOf } = build();
+  let { nodes, idOf, openTree } = build();
   const cloned = clonedRepos(clones, reading.repos);
-  if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill, cloned)) ({ nodes, idOf } = build());
+  if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill, cloned)) ({ nodes, idOf, openTree } = build());
+  const missed = [...missedKeys];
 
   const context = { cache, url: reading.url, sessionLink: sessionLinker(turn.root, turn.sessionUrl) };
   const line = (node, level) => lineOf(node, context, level);
@@ -246,10 +264,10 @@ export function referenceList(turn) {
   const fileLine = (node, level) => lineOf(node, { ...context, whole: true }, level);
 
   const states = currentStates(events);
-  const open = openNodes(nodes, cache);
+  const open = openNodes(openTree, cache, onlyGuessed);
   const openThreads = reading.threads.filter((slug) => !TERMINAL.includes(states[slug]));
   const openGroups = openThreads.map((slug) => ({ slug, label: slug }));
-  if (rootThreads(nodes, open).has(null)) openGroups.push({ slug: null, label: UNTIED });
+  if (rootThreads(openTree, open).has(null)) openGroups.push({ slug: null, label: UNTIED });
 
   const named = [...turnItems, ...recordedIn(reading, current)].map(idOf);
   const focus = withFamily(nodes, named);
@@ -272,9 +290,9 @@ export function referenceList(turn) {
   let labels = [];
   if (openGroups.length) {
     cache.pulls ??= {};
-    const tree = renderTree(nodes, open, openGroups, openLine, SECTION_LEVEL + 1).join("\n");
+    const tree = renderTree(openTree, open, openGroups, openLine, SECTION_LEVEL + 1).join("\n");
     const sections = openSections({
-      nodes, open, groups: openGroups, tree, line: fileLine, reading, events, cache, read, waybill, waybillRoot: turn.waybillRoot, now, turnStart,
+      nodes: openTree, open, groups: openGroups, tree, line: fileLine, reading, events, cache, read, waybill, waybillRoot: turn.waybillRoot, now, turnStart,
     });
     openText = sections.text;
     let labelNote = null;
