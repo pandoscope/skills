@@ -65,7 +65,11 @@ unmerged_records() {
     base=$(default_ref "$dir")
     git -C "$dir" rev-parse --verify --quiet "$base" >/dev/null || return 0
     for ref in $(git -C "$dir" for-each-ref --format='%(refname)' refs/heads refs/remotes/origin); do
-        [ "$ref" = "refs/remotes/$base" ] && continue
+        # The session's own branch, local or pushed, carries no backlog;
+        # with none named, "refs/heads/" matches no ref.
+        case "$ref" in
+            "refs/remotes/$base" | "refs/heads/$session_branch" | "refs/remotes/origin/$session_branch") continue ;;
+        esac
         while IFS= read -r path; do
             [ -n "$path" ] || continue
             # Same blob id = same content; a path the base lacks has none.
@@ -139,6 +143,19 @@ override=""
 # session's backlog.
 session_branch=""
 
+# Fails unless the clone at $1 holds $session_branch, locally or pushed,
+# and it is not the store's default branch, whose records are merged;
+# then says in the report which records are left out.
+check_session_branch() {
+    [ "$session_branch" != "$(default_ref "$1" | sed 's|^origin/||')" ] || die "THE SESSION BRANCH IS THE STORE'S DEFAULT BRANCH" \
+        "Got: --session-branch $session_branch, the default branch. Pass the branch 'record.py open' printed as the session branch."
+    git -C "$1" rev-parse --verify --quiet "refs/heads/$session_branch" >/dev/null \
+        || git -C "$1" rev-parse --verify --quiet "refs/remotes/origin/$session_branch" >/dev/null \
+        || die "THE SESSION BRANCH IS NOT IN THE STORE CLONE" \
+            "Got: --session-branch $session_branch; neither it nor origin/$session_branch is in $1."
+    echo "this session's own records: left out of the backlog, on its branch $session_branch, whose pull request is this session's own."
+}
+
 store_mode() {
     local dir unmerged record
     if [ -n "$override" ]; then
@@ -162,6 +179,7 @@ store_mode() {
         echo "decide before the first question: fix the configuration, or go on in mode none."
         return "$NEEDS_DECISION"
     fi
+    [ -z "$session_branch" ] || check_session_branch "$dir"
     unmerged=$(unmerged_records)
     if [ -z "$unmerged" ]; then
         echo "store mode: repo"
