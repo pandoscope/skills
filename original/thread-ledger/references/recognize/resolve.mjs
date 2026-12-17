@@ -141,18 +141,20 @@ function countOf(tokens) {
  * fits none of the Spec's forms and is no reference, so `sk#411 step 2`
  * holds one. A span whose only reference names no repository stands for
  * it unresolved, as a bare `#50` does outside code. A span that holds a
- * repository name and no reference, as `decision-memory` does, is that
- * name to the numbers near it.
+ * repository name and no reference, as `decision-memory` does, gives no
+ * name to the numbers near it; a guess may take the name.
  *
  * @returns {{refs: object[], hints: object[]}} the span's references:
  *   its commits where they stand, and its ticket or pull request
  *   reference spanning the span, left out when it holds none or more
- *   than one; and the names it gives the numbers near it
+ *   than one; and the name its one reference gives the numbers near it
  */
 function codeSpan(span, outerHints, record) {
   const hints = [...outerHints, ...span.inner.filter((token) => token.hint)].sort((a, b) => a.start - b.start);
   const resolved = resolveAll(span.inner, hints, record);
-  if (resolved.length === 0) return { refs: [], hints: span.inner.filter((token) => token.kind === "name") };
+  // A repository name alone in inline code is no name near a number,
+  // only a guess's candidate (skills#411): `quotedNames` reads it.
+  if (resolved.length === 0) return { refs: [], hints: [] };
   const commits = resolved.filter((token) => token.kind === "commit");
   const items = resolved.filter((token) => token.kind !== "commit");
   const named = items.filter((token) => token.rule !== RULES.none);
@@ -190,9 +192,9 @@ function codeSpan(span, outerHints, record) {
  *
  * Inline code stands for each commit ID it holds, and for the one ticket
  * or pull request reference it holds, and then serves as its name; a
- * span that holds no reference serves as the names it holds; a span
- * that holds more than one ticket or pull request reference stands for
- * none of them.
+ * span that holds no reference serves as no name, and its repository
+ * names stay a guess's candidates; a span that holds more than one
+ * ticket or pull request reference stands for none of them.
  *
  * @param {object[]} tokens the tokens of one segment, as `select` returns
  *   them, with the reply's link labels as `label` tokens

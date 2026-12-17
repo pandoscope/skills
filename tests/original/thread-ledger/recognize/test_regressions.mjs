@@ -187,9 +187,9 @@ const CASES = [
     ],
   },
   {
-    name: "inline code that holds only a repository name serves as that name (review finding 4 of sk413)",
+    name: "a repository name alone in inline code is no name near, only a guess's candidate (finding 1 of sk413_8)",
     text: "In `decision-memory`, #12 is open.",
-    refs: [{ text: "#12", repo: DM, n: 12, sigil: "#", rule: RULES.nameNear }],
+    refs: [{ text: "#12", repo: DM, n: 12, sigil: "#", rule: RULES.guessQuoted }],
   },
   {
     name: "inline code that holds two references names neither",
@@ -458,6 +458,7 @@ describe("ProseCheck", () => {
     const texts = [
       "See evidence-memory#48. #50 is unrelated.",
       "Ran `pandoscope/decision-memory 12` and #13.",
+      "In `decision-memory`, #12 is open.",
       "See [the decision-memory notes](https://example.com/notes) and #13.",
       "Then #50 is next.",
       "Read the dm notes. Open PRs are 12 and 13.",

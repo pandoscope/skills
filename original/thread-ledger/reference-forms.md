@@ -7,6 +7,7 @@ so the check links a number the list links, and passes one that names no reposit
 
 "Near" means in the same sentence or list item.
 Of several names near a number, the last one before it wins.
+A repository name inside a link label or alone in inline code is no name near a number; only a guess takes it.
 
 - A link to a ticket, pull request, comment or commit; `owner/repo#n`; a shortcode reference;
   a commit ID found in the session's clones.
