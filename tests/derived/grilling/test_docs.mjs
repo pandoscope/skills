@@ -291,3 +291,33 @@ test("promoting.md writes one pref-promote commit per promoted rule, not per ver
   assert.match(promoting, /one `pref-promote:` commit per promoted rule/);
   assert.match(promoting, /verdict that promotes more than one rule[^.]*\*\*split\*\*[^.]*one commit for each rule/, "a split gets one commit for each rule");
 });
+
+// The Extract step's writes (pandoscope/skills#423): the PreToolUse gate of
+// pandoscope/meta#251 keeps pushes and forge writes with the session, so the
+// sub-agent commits only and the session pushes and writes the description.
+for (const name of ["SKILL.md", "recording.md"]) {
+  test(`${name} has the session push the extraction sub-agent's commits`, () => {
+    const text = skillFile(name);
+    assert.match(text, /sub-agent commits only/, `${name} must say the sub-agent only commits`);
+    assert.match(text, /pushes nothing and writes no (pull request )?description/, `${name} must say the sub-agent pushes nothing and writes no description`);
+    assert.match(text, /session pushes the sub-agent's commits/, `${name} must say the session pushes the sub-agent's commits`);
+    assert.match(
+      text,
+      /session pushes the sub-agent's commits,? without asking the principal,?\s+and writes the/,
+      `${name} must say the session pushes and writes the description without asking the principal (skills#423, review_spec-fidelity_sonnet_sk426_1 finding 0)`,
+    );
+    assert.match(
+      text,
+      /writes the (session's )?pull request(['’]s)? description from the `pref-extract:?` commit(['’]s)? body/,
+      `${name} must say the session writes the description from the pref-extract commit body`,
+    );
+  });
+}
+
+test("recording.md names the gate that refuses a sub-agent's push and the store ticket for its skill", () => {
+  const recording = skillFile("recording.md");
+  assert.match(recording, /meta#251/, "must name the gate that keeps pushes and forge writes with the session");
+  assert.match(recording, /agentic-engineering-template#422/, "must name the store's ticket for the extraction skill's own push and description");
+  assert.match(recording, /tells? the sub-agent[^.]*commits only/, "the session must tell the sub-agent so while the store's skill still says otherwise");
+  assert.match(recording, /without asking the principal/, "pushing the sub-agent's commits is the session's own step, not a question");
+});
