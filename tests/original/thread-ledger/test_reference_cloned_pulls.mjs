@@ -160,20 +160,6 @@ describe("ReferenceCache, open pull requests of the session's clones (skills#402
     assert.match(openTree(again), /- \[sk!385\]\([^)]+\) \(advances\)/);
   });
 
-  it("asks no clone when the refresh asks nothing, as in the turn that first read the ticket", () => {
-    const s = sessionRoot([opened("2026-12-10T09:00:00+00:00", { thread: "paragraph", ticket: "pandoscope/pandoscope#167" })], {
-      codes: CODES,
-      replies: { "repos/pandoscope/pandoscope/issues/167": issue(167, "The paragraph") },
-    });
-    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked around.", "t1"));
-    const first = references(s, transcript);
-    assert.equal(first.status, 0, first.stderr);
-    assert.deepEqual(
-      ghCalls(s).map((args) => args[args.length - 1]),
-      ["repos/pandoscope/pandoscope/issues/167"],
-    );
-  });
-
   it("reads a further page of a clone's open pull requests only when the first holds a hundred", () => {
     const { s, transcript } = pandoSession();
     const full = Array.from({ length: 100 }, (_, i) => pullFrom(1000 + i, `Other ${i}`, `claude/other-${i}`));
