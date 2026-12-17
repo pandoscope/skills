@@ -4,9 +4,11 @@
 // reference first appears, and once per turn refreshes what the cache
 // holds as open, with one list request per repository. That list also
 // brings every open pull request whose body closes a cached ticket
-// (skills#384) or advances one (skills#387). Each refresh also lists the
-// open pull requests of every repository the session has cloned, with
-// one list request per clone (skills#402). A reference the cache holds as closed or merged is
+// (skills#384) or advances one (skills#387). Once per turn, when the
+// refresh asked a repository or the list shows an open entry, it also
+// lists the open pull requests of every repository the session has
+// cloned, with one list request per clone (skills#402, skills#429,
+// skills#432). A reference the cache holds as closed or merged is
 // never asked for again, nor one the forge answered it cannot find
 // (skills#391). The Stop hook reads the cache and asks the forge nothing.
 // Header contract: `../ledger.mjs`.
@@ -238,8 +240,13 @@ function listStart(entry) {
  * advances one (skills#387), of any repository.
  * Every open entry of the repository then counts as read and listed now.
  *
- * A refresh that asks any repository also lists the open pull requests
- * of each repository in `cloned` (skills#402), as `listClonedPulls` says.
+ * When the refresh asked a repository, or one of `keys` is open in the
+ * cache, it also lists the open pull requests of each repository in
+ * `cloned` (skills#402), as `listClonedPulls` says, unless that
+ * repository was listed since the turn began. So a pull request opened
+ * during the turn shows in the same turn, even when every open entry was
+ * first read in it (skills#429) or the issue list found every shown
+ * entry closed (skills#432), and no clone is listed twice in a turn.
  *
  * DECISION:SCOPE — the list adds no pull request of the waybill: an
  * order's waybill pull request stands as its order, and only the pulls
@@ -258,8 +265,9 @@ function listStart(entry) {
  * @throws {LedgerError} when the forge's answer is not a list, or an item carries no `created_at`
  */
 export function refreshOpen(cache, keys, read, turnStart, repoOf, now, waybill, cloned = []) {
+  const shown = [...keys];
   const stale = new Set();
-  for (const key of keys) {
+  for (const key of shown) {
     const entry = cache.refs[key];
     if (entry?.state === "open" && new Date(entry.checked) < turnStart) stale.add(key.replace(/#\d+$/, ""));
   }
@@ -285,10 +293,10 @@ export function refreshOpen(cache, keys, read, turnStart, repoOf, now, waybill, 
     }
     for (const [key] of open) cache.refs[key] = { ...cache.refs[key], checked: now, listed: true };
   }
-  if (stale.size === 0) return 0;
+  if (stale.size === 0 && !shown.some((key) => cache.refs[key]?.state === "open")) return 0;
   const asked = new Set(stale);
   for (const repo of new Set(cloned)) {
-    if (repo === waybill) continue;
+    if (repo === waybill || listedSince(cache, repo, turnStart)) continue;
     listClonedPulls(cache, repo, read, repoOf, now);
     asked.add(repo);
   }
@@ -331,6 +339,20 @@ function listClonedPulls(cache, repo, read, repoOf, now) {
     if (items.length < 100) break;
   }
   recordPullList(cache, repo, all, now);
+}
+
+/**
+ * Whether a repository's open pull requests were listed since `turnStart`,
+ * by the refresh (skills#402) or by the open file's sections (skills#392).
+ *
+ * @param {{lists?: object}} cache the cache
+ * @param {string} repo the repository, `owner/repo`
+ * @param {Date} turnStart where the turn began
+ * @returns {boolean}
+ */
+export function listedSince(cache, repo, turnStart) {
+  const listed = cache.lists?.[repo];
+  return Boolean(listed) && new Date(listed) >= turnStart;
 }
 
 /**

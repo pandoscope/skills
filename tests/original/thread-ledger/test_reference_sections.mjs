@@ -25,6 +25,7 @@ import {
   opened,
   orderPull,
   pull,
+  pullFrom,
   recordsPr,
   references,
   sessionRoot,
@@ -78,9 +79,13 @@ const PASSING = checkRuns([
   ["ci-ok", "failure"],
 ]);
 
-/** A pull request of the open list, from branch `head` into `base`. */
-function listed(n, head, base = "main") {
-  return { number: n, head: { ref: head }, base: { ref: base } };
+/**
+ * A pull request of the open list as the pulls endpoint returns it, from
+ * branch `head` into `base`, closing sk#12 as `pullSession`'s do. The
+ * refresh reads the same list for the clone (skills#429).
+ */
+function listed(n, title, head, base = "main") {
+  return { ...pullFrom(n, title, head, { body: "CLOSES #12" }), base: { ref: base } };
 }
 
 /** The forge's answers for orders' waybill pull requests, `[name, n, state]` each. */
@@ -363,7 +368,10 @@ describe("The open file, waiting for your answer and blocked (skills#392, points
       titles: { 40: "First part", 42: "Second part" },
       replies: {
         ...orderReplies([[name, 1]]),
-        [PULLS(SKILLS)]: [listed(42, "claude/sk12-part-two", "claude/sk12-implement-1"), listed(40, "claude/sk12-implement-1")],
+        [PULLS(SKILLS)]: [
+          listed(42, "Second part", "claude/sk12-part-two", "claude/sk12-implement-1"),
+          listed(40, "First part", "claude/sk12-implement-1"),
+        ],
       },
     });
     waybillOrders(s, [{ name, subject: `${SKILLS}#40`, tickets: [`${SKILLS}#12`] }]);

@@ -398,8 +398,8 @@ The command reads a reference with `gh api` when it first appears,
 and once per turn refreshes what the cache holds as open, with one list request per repository.
 That list reaches back to the opening of a ticket no list has covered yet,
 and brings each open pull request whose body closes or advances a cached ticket, of any repository.
-Each refresh also lists open pull requests of the clones under `--repos` the shortcode map knows: one list request per clone, one more per further hundred
-([skills#402](https://github.com/pandoscope/skills/issues/402)).
+When that refresh asked a repository or the list shows something open, the command also lists once per turn the open pull requests of the clones under `--repos` the shortcode map knows: one list request per clone, one more per further hundred
+([skills#402](https://github.com/pandoscope/skills/issues/402), [skills#429](https://github.com/pandoscope/skills/issues/429), [skills#432](https://github.com/pandoscope/skills/issues/432)).
 The waybill's clone is not asked: its many open pull requests are orders, listed by their own means.
 A pull request stays unlisted in a repository not cloned with nothing open in the list.
 A cache of an earlier layout is dropped once; its references are read again.
