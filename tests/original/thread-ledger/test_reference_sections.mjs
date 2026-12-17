@@ -209,7 +209,7 @@ describe("The open file, pull requests that only advance (skills#392, point 1)",
     const sections = sectionsOf(result);
     assert.deepEqual(sections[ADVANCE], [`- OPEN: ${PR(50)} - Part of both`, `  - PLACED: [${name}](${WB(9)})`]);
     // The short lines under the tickets stay.
-    assert.ok(sections[TREE].includes(`    - ${PR(50)} (advances)`), sections[TREE].join("\n"));
+    assert.ok(sections[TREE].includes(`  - ${PR(50)} (advances)`), sections[TREE].join("\n"));
   });
 });
 
@@ -336,12 +336,12 @@ describe("The open file, waiting for your answer and blocked (skills#392, points
 
   it("lists every open blocked event on the principal, a thread's and a subject's, the more urgent thread first", () => {
     const { result } = oneTurn(blockSession(), "Looked at sk#34 and sk#56.");
-    assert.deepEqual(sectionsOf(result)[WAITING], [`- other (thread), ${SK78} - your call`, `- OPEN: ${SK34} - Blocker - which shape?`]);
+    assert.deepEqual(sectionsOf(result)[WAITING], [`- other (thread), ${SK78} - your call`, `- ${SK34} - Blocker - which shape?`]);
   });
 
   it("lists a subject blocked on a reference in Blocked with what it waits for, and not one blocked on the principal", () => {
     const { result } = oneTurn(blockSession(), "Looked at sk#34 and sk#56.");
-    assert.deepEqual(sectionsOf(result)[BLOCKED], [`- OPEN: ${SK56} - Later - waits for ${SK12}: builds on #12's code`]);
+    assert.deepEqual(sectionsOf(result)[BLOCKED], [`- ${SK56} - Later - waits for ${SK12}: builds on #12's code`]);
   });
 
   it("drops a subject from both sections once it is unblocked", () => {
@@ -412,7 +412,7 @@ describe("The open file, everything else open (skills#392, point 2)", () => {
   it("holds the tree as before: an open ticket, and not a closed one", () => {
     const s = pullSession([], { replies: { "repos/pandoscope/skills/issues/34": issue(34, "Done", "closed") } });
     const { result } = oneTurn(s, "Looked at sk#34.");
-    assert.deepEqual(sectionsOf(result), { [TREE]: ["- fix-it", `  - OPEN: ${SK12} - Fix it`] });
+    assert.deepEqual(sectionsOf(result), { [TREE]: ["### fix-it", `- ${SK12} - Fix it`] });
   });
 });
 
@@ -453,7 +453,7 @@ describe("The open file, a waiting thread's ticket, open pull requests only, and
     waybillOrders(s, [{ name, subject: `${SKILLS}#50`, tickets: [`${SKILLS}#12`] }]);
     const { result } = oneTurn(s);
     const sections = sectionsOf(result);
-    assert.ok(sections[TREE].includes(`    - ${PR(50)} (advances)`), sections[TREE].join("\n"));
+    assert.ok(sections[TREE].includes(`  - ${PR(50)} (advances)`), sections[TREE].join("\n"));
     assert.equal(sections[ADVANCE], undefined);
   });
 

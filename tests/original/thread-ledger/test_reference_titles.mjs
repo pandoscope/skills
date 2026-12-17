@@ -1,10 +1,11 @@
-// A title in the reference list does not wrap (skills#391, point 4 of skills#387).
+// A title in the turn's reference list does not wrap (skills#391, point 4 of skills#387).
 //
 // A line's visible text, its state, label and title without the link's
 // URL, has a budget of 72 characters at the ticket's level and 4 fewer
 // at each level below. A title over the budget is cut at a word
 // boundary and ends in "…", which counts toward the budget; a title
-// within it is printed whole.
+// within it is printed whole. The open file shows every title whole
+// (skills#419): `test_reference_open_file_form.mjs`.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -12,7 +13,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 import { SKILL } from "./helpers.mjs";
-import { issue, openTree, opened, pull, recordsPr, references, sessionRoot, transcriptOf, work } from "./reference_fixtures.mjs";
+import { issue, opened, pull, recordsPr, references, sessionRoot, transcriptOf, turnPart, work } from "./reference_fixtures.mjs";
 
 const SK12 = "[sk#12](https://github.com/pandoscope/skills/issues/12)";
 const SK34 = "[sk#34](https://github.com/pandoscope/skills/issues/34)";
@@ -31,8 +32,8 @@ function budget(line) {
   return 72 - 4 * (indent / 2 - 1);
 }
 
-/** The first part of one turn's output for a session whose ticket and pull request carry `ticketTitle` and `pullTitle`. */
-function openPart(ticketTitle, pullTitle) {
+/** The turn's list, for a turn that named both tickets of a session whose ticket and pull request carry `ticketTitle` and `pullTitle`. */
+function turnList(ticketTitle, pullTitle) {
   const s = sessionRoot([opened("2026-12-10T09:00:00+00:00"), recordsPr("2026-12-10T09:00:30+00:00", "pandoscope/skills#40")], {
     replies: {
       "repos/pandoscope/skills/issues/12": issue(12, ticketTitle),
@@ -40,17 +41,19 @@ function openPart(ticketTitle, pullTitle) {
       "repos/pandoscope/skills/issues/40": pull(40, pullTitle, { body: "CLOSES #12\nADVANCES #34" }),
     },
   });
-  const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Picked up sk#34.", "t1"));
+  const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Picked up sk#12 and sk#34.", "t1"));
   const result = references(s, transcript);
   assert.equal(result.status, 0, result.stderr);
-  return openTree(result);
+  return turnPart(result.stdout);
 }
 
 describe("ReferenceTree, a title over its line's budget (skills#391)", () => {
   it("cuts a long title at a word boundary with `…` at the ticket's level and at the pull request's level", () => {
     assert.equal(
-      openPart(LONG, LONG),
+      turnList(LONG, LONG),
       [
+        "**This turn**",
+        "",
         "- fix-it",
         `  - OPEN: ${SK12} - thread-ledger: the reference tree lists every open pull…`,
         `    - OPEN: ${PR40} - thread-ledger: the reference tree lists every open…`,
@@ -63,7 +66,7 @@ describe("ReferenceTree, a title over its line's budget (skills#391)", () => {
   });
 
   it("keeps every line's visible text within its budget at every depth", () => {
-    const lines = openPart(LONG, LONG).split("\n").filter((line) => /^\s+- (?:[A-Z]+: )?\[[^\]]+\]\([^)]+\) - /.test(line));
+    const lines = turnList(LONG, LONG).split("\n").filter((line) => /^\s+- (?:[A-Z]+: )?\[[^\]]+\]\([^)]+\) - /.test(line));
     assert.ok(lines.length >= 2, "no titled line to check");
     for (const line of lines) {
       assert.ok(visible(line).length <= budget(line), `${visible(line).length} > ${budget(line)}: ${line}`);
@@ -76,12 +79,12 @@ describe("ReferenceTree, a title within its line's budget (skills#391)", () => {
     // `OPEN: sk#12 - ` is 14 characters, so 58 fill the ticket's budget of 72.
     const exact = "The reply ends with the list of tickets, pull requests too";
     assert.equal(`OPEN: sk#12 - ${exact}`.length, 72);
-    const lines = openPart(exact, "Fix it").split("\n");
+    const lines = turnList(exact, "Fix it").split("\n");
     assert.ok(lines.includes(`  - OPEN: ${SK12} - ${exact}`), lines.join("\n"));
   });
 
   it("prints a short title whole at the pull request's level", () => {
-    const lines = openPart("Fix it", "Fix it, part one").split("\n");
+    const lines = turnList("Fix it", "Fix it, part one").split("\n");
     assert.ok(lines.includes(`    - OPEN: ${PR40} - Fix it, part one`), lines.join("\n"));
   });
 });

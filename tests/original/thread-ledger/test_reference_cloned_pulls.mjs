@@ -92,7 +92,7 @@ describe("ReferenceCache, open pull requests of the session's clones (skills#402
     const { result } = nextTurn(s, transcript, "t2");
     assert.equal(
       openTree(result),
-      ["- paragraph", `  - OPEN: ${PANDO167} - The paragraph`, `    - ${PR385} (advances)`, ""].join("\n"),
+      ["### paragraph", "", `- ${PANDO167} - The paragraph`, `  - ${PR385} (advances)`, ""].join("\n"),
     );
   });
 
@@ -105,7 +105,7 @@ describe("ReferenceCache, open pull requests of the session's clones (skills#402
     const { result } = nextTurn(s, transcript, "t2");
     assert.equal(
       openTree(result),
-      ["- paragraph", `  - OPEN: ${PANDO167} - The paragraph`, `    - OPEN: ${PR385} - Bring the paragraph`, ""].join("\n"),
+      ["### paragraph", "", `- ${PANDO167} - The paragraph`, `  - OPEN: ${PR385} - Bring the paragraph`, ""].join("\n"),
     );
   });
 
@@ -116,7 +116,7 @@ describe("ReferenceCache, open pull requests of the session's clones (skills#402
       "repos/pandoscope/skills/pulls?*": [pullFrom(386, "Something else", "claude/sk99-else", { body: "ADVANCES #99" })],
     });
     const { result } = nextTurn(s, transcript, "t2");
-    assert.equal(openTree(result), ["- paragraph", `  - OPEN: ${PANDO167} - The paragraph`, ""].join("\n"));
+    assert.equal(openTree(result), ["### paragraph", "", `- ${PANDO167} - The paragraph`, ""].join("\n"));
   });
 
   it("adds one list request per cloned repository the shortcode map knows, the waybill aside, and asks no repository it has not cloned", () => {

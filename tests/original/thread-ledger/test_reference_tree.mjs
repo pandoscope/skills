@@ -83,11 +83,12 @@ function treeSession(replies = REPLIES, later = []) {
 }
 
 const OPEN_PART = [
-  "- fix-it",
-  `  - OPEN: ${SK12} - Fix it`,
-  `    - OPEN: ${PR40} - Fix it, part one`,
-  `      - PLACED: ${PROSE_LINE}`,
-  `      - RUNNING: ${SPEC_LINE}`,
+  "### fix-it",
+  "",
+  `- ${SK12} - Fix it`,
+  `  - OPEN: ${PR40} - Fix it, part one`,
+  `    - PLACED: ${PROSE_LINE}`,
+  `    - RUNNING: ${SPEC_LINE}`,
 ];
 
 const RULE = ["**This turn**", ""];
@@ -110,8 +111,8 @@ describe("ReferenceTree", () => {
     assert.equal(result.status, 0, result.stderr);
     const open = openTree(result);
     const lines = open.split("\n");
-    assert.ok(lines.includes(`      - RUNNING: ${SPEC_LINE}`), open);
-    assert.ok(lines.includes(`      - PLACED: ${PROSE_LINE}`), open);
+    assert.ok(lines.includes(`    - RUNNING: ${SPEC_LINE}`), open);
+    assert.ok(lines.includes(`    - PLACED: ${PROSE_LINE}`), open);
   });
 
   it("prints the first part and says the second is empty for a turn that names nothing", () => {
@@ -215,7 +216,7 @@ describe("ReferenceTree", () => {
     assert.equal(result.status, 0, result.stderr);
     const open = openTree(result);
     const turn = turnPart(result.stdout);
-    assert.ok(open.split("\n").includes(`  - OPEN: ${SK34} - Blocker`), open);
+    assert.ok(open.split("\n").includes(`- ${SK34} - Blocker`), open);
     assert.doesNotMatch(turn, /sk#34/);
   });
 
@@ -466,7 +467,7 @@ describe("ReferenceCache", () => {
     const third = references(s, transcript);
     assert.equal(third.status, 0, third.stderr);
     assert.equal(ghCalls(s).length, before + 3, "a second run in the same turn asked the forge again");
-    assert.match(openTree(second), /OPEN: \[dm#5\]\(https:\/\/github\.com\/pandoscope\/decision-memory\/issues\/5\) - Record it/);
+    assert.match(openTree(second), /^- \[dm#5\]\(https:\/\/github\.com\/pandoscope\/decision-memory\/issues\/5\) - Record it$/m);
   });
 
   it("fails without gh to read titles and states with", () => {

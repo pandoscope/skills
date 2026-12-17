@@ -68,20 +68,20 @@ describe("The Stop check writes the open file (skills#401)", () => {
     assert.ok(fs.existsSync(file), "the Stop wrote no open file");
     assert.equal(
       treeIn(file),
-      ["- hygiene-rollout", "  - [skills#99](https://github.com/pandoscope/skills/issues/99)", ""].join("\n"),
+      ["### hygiene-rollout", "", "- [skills#99](https://github.com/pandoscope/skills/issues/99)", ""].join("\n"),
     );
   });
 
   it("writes the open file on a Stop that blocks, too", () => {
     const { dir, result } = fireOnce(BLOCKING);
     assert.equal(result.status, 2, result.stderr);
-    assert.match(treeIn(path.join(dir, "repos", "open-in-session.md")), /^- hygiene-rollout\n/);
+    assert.match(treeIn(path.join(dir, "repos", "open-in-session.md")), /^### hygiene-rollout\n/);
   });
 
   it("writes to the file LEDGER_OPEN_PATH names", () => {
     const { dir, result } = fireOnce(PASSING, { open_path: "elsewhere/open.md" });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(treeIn(path.join(dir, "elsewhere", "open.md")), /^- hygiene-rollout\n/);
+    assert.match(treeIn(path.join(dir, "elsewhere", "open.md")), /^### hygiene-rollout\n/);
     assert.ok(!fs.existsSync(path.join(dir, "repos", "open-in-session.md")), "the default file stays unwritten");
   });
 

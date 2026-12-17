@@ -43,7 +43,7 @@ const REPLIES = {
 };
 
 /** The open tree after a turn that named sk#12 and #34. */
-const OPEN_TREE = ["- fix-it", `  - OPEN: ${SK12} - Fix it`, `  - OPEN: ${SK34} - Blocker`, ""].join("\n");
+const OPEN_TREE = ["### fix-it", "", `- ${SK12} - Fix it`, `- ${SK34} - Blocker`, ""].join("\n");
 
 /** The output for a turn that named sk#12, #34 and the clone's commit. */
 function threeNamed(s) {
