@@ -212,17 +212,18 @@ function number(text) {
   return tokens;
 }
 
-/** A shortcode, a repository name or an `owner/repo` of the map, on its own. */
+/** A shortcode, a repository name or an `owner/repo` of the map, on its own; a shortcode carries `shortcode`. */
 function name(text, env) {
   const tokens = [];
   const word = /(?<![\w\/.#!-])([A-Za-z](?:[\w.-]*\w)?(?:\/[\w.-]*\w)?)(?![\w\/-]|[#!]\d)/g;
   for (const [match, start] of matches(text, word)) {
     const written = match[1];
+    const code = written.includes("/") ? undefined : env.vocab.byCode.get(written);
     const repo = written.includes("/")
       ? env.vocab.byFull.get(written.toLowerCase())
-      : (env.vocab.byCode.get(written) ?? env.vocab.byName.get(written.toLowerCase()));
+      : (code ?? env.vocab.byName.get(written.toLowerCase()));
     if (!repo) continue;
-    tokens.push({ start, end: start + written.length, kind: "name", repo, hint: repo });
+    tokens.push({ start, end: start + written.length, kind: "name", repo, hint: repo, ...(code ? { shortcode: true } : {}) });
   }
   return tokens;
 }

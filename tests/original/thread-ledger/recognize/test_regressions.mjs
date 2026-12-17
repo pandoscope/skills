@@ -34,7 +34,7 @@ function read(text, earlier = [], cache = cacheOf()) {
   const env = testEnv();
   const record = recordOf(earlier, env, cache);
   const prepared = prepare(text);
-  return readReferences(prepared, env, record).map((token) => {
+  return readReferences(text, env, record).map((token) => {
     const row = project(prepared, token);
     return { text: row.text, repo: row.repo ?? null, n: row.n, sigil: row.sigil, rule: row.rule };
   });
@@ -104,22 +104,28 @@ const CASES = [
     refs: [{ text: "#50", repo: EM, n: 50, sigil: "#", rule: RULES.earlierSingle }],
   },
   {
-    name: "a bare number with no name near names nothing when earlier replies named two items numbered so",
+    name: "a bare number with no name near guesses the item earlier replies named last when they named two items numbered so",
     text: "Then #50 is next.",
     earlier: ["Merged evidence-memory#50 and sk#50."],
-    refs: [{ text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none }],
+    refs: [{ text: "#50", repo: SK, n: 50, sigil: "#", rule: RULES.guessEarlier }],
   },
   {
-    name: "a bare number with no name near names nothing when earlier replies named one item numbered so outside the map (review finding 1 of sk413_4)",
+    name: "a bare number with no name near guesses the item earlier replies named last, outside the map too (review finding 1 of sk413_4)",
     text: "Then #50 is next.",
-    earlier: ["Merged foo/bar#50 and sk#50."],
-    refs: [{ text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none }],
+    earlier: ["Merged sk#50 and foo/bar#50."],
+    refs: [{ text: "#50", repo: "foo/bar", n: 50, sigil: "#", rule: RULES.guessEarlier }],
   },
   {
-    name: "a bare number with no name near names nothing when the one item earlier replies named numbered so lies outside the map",
+    name: "a bare number with no name near guesses the one item earlier replies named numbered so outside the map",
     text: "Then #50 is next.",
     earlier: ["Merged foo/bar#50."],
-    refs: [{ text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none }],
+    refs: [{ text: "#50", repo: "foo/bar", n: 50, sigil: "#", rule: RULES.guessEarlier }],
+  },
+  {
+    name: "an item named again is the one earlier replies named most recently",
+    text: "Then #50 is next.",
+    earlier: ["Merged sk#50 and evidence-memory#50.", "Back to sk#50."],
+    refs: [{ text: "#50", repo: SK, n: 50, sigil: "#", rule: RULES.guessEarlier }],
   },
   {
     name: "a bare number with no name and no earlier reply names nothing",
@@ -127,19 +133,19 @@ const CASES = [
     refs: [{ text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none }],
   },
   {
-    name: "a name near the number serves only its own sentence",
+    name: "a name near the number serves only its own sentence; in an earlier sentence it is a guess",
     text: "See evidence-memory#48. #50 is unrelated.",
     refs: [
       { text: "evidence-memory#48", repo: EM, n: 48, sigil: "#", rule: RULES.explicit },
-      { text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none },
+      { text: "#50", repo: EM, n: 50, sigil: "#", rule: RULES.guessReply },
     ],
   },
   {
-    name: "a name near the number serves only its own list item",
+    name: "a name near the number serves only its own list item; in an earlier item it is a guess",
     text: "- evidence-memory#48\n- #50",
     refs: [
       { text: "evidence-memory#48", repo: EM, n: 48, sigil: "#", rule: RULES.explicit },
-      { text: "#50", repo: null, n: 50, sigil: "#", rule: RULES.none },
+      { text: "#50", repo: EM, n: 50, sigil: "#", rule: RULES.guessReply },
     ],
   },
   {
@@ -147,7 +153,7 @@ const CASES = [
     text: "- decision-memory has two open PRs. Merge #12 first.\n- #13 is unrelated.",
     refs: [
       { text: "#12", repo: DM, n: 12, sigil: "#", rule: RULES.nameNear },
-      { text: "#13", repo: null, n: 13, sigil: "#", rule: RULES.none },
+      { text: "#13", repo: DM, n: 13, sigil: "#", rule: RULES.guessReply },
     ],
   },
   {
@@ -156,7 +162,7 @@ const CASES = [
     refs: [
       { text: "#12", repo: EM, n: 12, sigil: "#", rule: RULES.nameNear },
       { text: "#13", repo: EM, n: 13, sigil: "#", rule: RULES.nameNear },
-      { text: "#14", repo: null, n: 14, sigil: "#", rule: RULES.none },
+      { text: "#14", repo: EM, n: 14, sigil: "#", rule: RULES.guessReply },
     ],
   },
   {
@@ -224,6 +230,95 @@ const CASES = [
     refs: [{ text: "`#50`", repo: null, n: 50, sigil: "#", rule: RULES.none }],
   },
   {
+    name: "a guess takes the shortcode in plain text last before the number in the reply (first candidate)",
+    text: "Picked up sk#12. Merged dm#3 too. Then #77 is next.",
+    refs: [
+      { text: "sk#12", repo: SK, n: 12, sigil: "#", rule: RULES.explicit },
+      { text: "dm#3", repo: DM, n: 3, sigil: "#", rule: RULES.explicit },
+      { text: "#77", repo: DM, n: 77, sigil: "#", rule: RULES.guessReply },
+    ],
+  },
+  {
+    name: "a guess never takes a name after the number in another sentence",
+    text: "Then #77 is next. Picked up sk#12.",
+    refs: [
+      { text: "#77", repo: null, n: 77, sigil: "#", rule: RULES.none },
+      { text: "sk#12", repo: SK, n: 12, sigil: "#", rule: RULES.explicit },
+    ],
+  },
+  {
+    name: "a number after a noun guesses as a bare number does, and keeps its noun's sigil",
+    text: "Read the dm notes. Open PRs are 12 and 13.",
+    refs: [
+      { text: "12", repo: DM, n: 12, sigil: "!", rule: RULES.guessReply },
+      { text: "13", repo: DM, n: 13, sigil: "!", rule: RULES.guessReply },
+    ],
+  },
+  {
+    name: "a number after a noun with no candidate stays without a repository",
+    text: "Open PRs are 12 and 13.",
+    refs: [
+      { text: "12", repo: null, n: 12, sigil: undefined, rule: RULES.none },
+      { text: "13", repo: null, n: 13, sigil: undefined, rule: RULES.none },
+    ],
+  },
+  {
+    name: "a number without a sigil and without a noun gets no guess",
+    text: "Picked up sk#12. Then 77 is next.",
+    refs: [
+      { text: "sk#12", repo: SK, n: 12, sigil: "#", rule: RULES.explicit },
+      { text: "77", repo: null, n: 77, sigil: undefined, rule: RULES.none },
+    ],
+  },
+  {
+    name: "a guess takes a repository name inside inline code in the same sentence (second candidate; finding 2 of sk413_6)",
+    text: "Ran `pandoscope/decision-memory 12` and #13.",
+    refs: [
+      { text: "`pandoscope/decision-memory 12`", repo: null, n: 12, sigil: undefined, rule: RULES.none },
+      { text: "#13", repo: DM, n: 13, sigil: "#", rule: RULES.guessQuoted },
+    ],
+  },
+  {
+    name: "a guess takes a repository name inside a link label in the same sentence (second candidate; finding 2 of sk413_4)",
+    text: "See [the decision-memory notes](https://example.com/notes) and #13.",
+    refs: [{ text: "#13", repo: DM, n: 13, sigil: "#", rule: RULES.guessQuoted }],
+  },
+  {
+    name: "a repository name inside inline code in another sentence is no candidate",
+    text: "Ran `pandoscope/decision-memory 12`. Then #13.",
+    refs: [
+      { text: "`pandoscope/decision-memory 12`", repo: null, n: 12, sigil: undefined, rule: RULES.none },
+      { text: "#13", repo: null, n: 13, sigil: "#", rule: RULES.none },
+    ],
+  },
+  {
+    name: "a name in plain text earlier in the reply comes before a name inside inline code",
+    text: "Merged em#3. Ran `decision-memory 12` and #13.",
+    refs: [
+      { text: "em#3", repo: EM, n: 3, sigil: "#", rule: RULES.explicit },
+      { text: "`decision-memory 12`", repo: null, n: 12, sigil: undefined, rule: RULES.none },
+      { text: "#13", repo: EM, n: 13, sigil: "#", rule: RULES.guessReply },
+    ],
+  },
+  {
+    name: "a name inside inline code comes before the item earlier replies named",
+    text: "Ran `decision-memory 12` and #13.",
+    earlier: ["Merged sk#13 and em#13."],
+    refs: [
+      { text: "`decision-memory 12`", repo: null, n: 12, sigil: undefined, rule: RULES.none },
+      { text: "#13", repo: DM, n: 13, sigil: "#", rule: RULES.guessQuoted },
+    ],
+  },
+  {
+    name: "a name in plain text earlier in the reply comes before the item earlier replies named",
+    text: "Merged dm#3. Then #50 is next.",
+    earlier: ["Merged evidence-memory#50 and sk#50."],
+    refs: [
+      { text: "dm#3", repo: DM, n: 3, sigil: "#", rule: RULES.explicit },
+      { text: "#50", repo: DM, n: 50, sigil: "#", rule: RULES.guessReply },
+    ],
+  },
+  {
     name: "a branch names the ticket of each token with a code",
     text: "Pushed claude/sk12-dm34-fix and claude/42-fix.",
     refs: [
@@ -289,6 +384,18 @@ describe("RecordOfEarlierReplies", () => {
     assert.deepEqual([...record.keys].sort(), ["other/thing#5", "x/y#6"]);
   });
 
+  it("never counts a guess, even when the cache holds the guessed item as found", () => {
+    const record = recordOf(["Picked up sk#12. Then #77 is next."], testEnv(), cacheOf([`${SK}#77`]));
+    assert.deepEqual([...record.keys], [`${SK}#12`]);
+  });
+
+  it("so one guess does not produce the next", () => {
+    const earlier = ["Picked up sk#12. Then #77 is next."];
+    assert.deepEqual(read("Then #77 is next.", earlier, cacheOf([`${SK}#77`])), [
+      { text: "#77", repo: null, n: 77, sigil: "#", rule: RULES.none },
+    ]);
+  });
+
   it("never counts a miss in the cache outside the shortcode map", () => {
     const record = recordOf(["Merged other/thing#5."], testEnv(), cacheOf([], ["other/thing#5"]));
     assert.deepEqual([...record.keys], []);
@@ -305,17 +412,20 @@ describe("ShortcodeMapBound", () => {
     "x/y#9 has PRs 10, 11.",
     "unknown-repo#5 and #5 and 5.",
     "Then #5 and 6 and em 6.",
+    "Merged other/thing#7. Then #7.",
+    "See [other/thing notes](https://example.com/notes) and #8.",
+    "Ran `other/thing 9` and #9.",
   ];
   const EARLIER = ["Merged other/thing#5, x/y#6 and https://github.com/x/y/issues/4.", "evidence-memory#6 too."];
 
-  it("resolves no token without an explicit repository outside the shortcode map", () => {
+  it("resolves no token without an explicit repository outside the shortcode map, except a guess through its third candidate", () => {
     const inMap = new Set(Object.values(MAP.repos));
     const env = testEnv();
     const cache = cacheOf(["other/thing#5", "x/y#6", "x/y#4", `${EM}#6`]);
     const record = recordOf(EARLIER, env, cache);
     for (const text of TEXTS) {
       for (const token of readReferences(prepare(text), env, record)) {
-        if (token.rule === RULES.explicit || token.repo === null) continue;
+        if (token.rule === RULES.explicit || token.rule === RULES.guessEarlier || token.repo === null) continue;
         assert.ok(inMap.has(token.repo), `${JSON.stringify(text)}: ${token.kind} ${token.n} resolved to ${token.repo} by ${token.rule}`);
       }
     }
@@ -341,6 +451,21 @@ describe("ProseCheck", () => {
 
   it("passes a bare number that names no repository", () => {
     assert.deepEqual(refViolations("fixed in #137", MAP), []);
+  });
+
+  it("passes a guessed number, through each candidate", () => {
+    const record = recordOf(["Merged evidence-memory#50 and sk#50."], testEnv(), cacheOf());
+    const texts = [
+      "See evidence-memory#48. #50 is unrelated.",
+      "Ran `pandoscope/decision-memory 12` and #13.",
+      "See [the decision-memory notes](https://example.com/notes) and #13.",
+      "Then #50 is next.",
+      "Read the dm notes. Open PRs are 12 and 13.",
+    ];
+    for (const text of texts) {
+      const found = refViolations(text, MAP, new Set(), record, testEnv()).map((violation) => violation.token);
+      assert.deepEqual(found, text.startsWith("See evidence") ? ["evidence-memory#48"] : [], JSON.stringify(text));
+    }
   });
 
   it("proposes the pull request form for numbers after a pull request noun", () => {
@@ -384,6 +509,7 @@ describe("ProseCheck", () => {
       "Open decision-memory PRs are 12, 34, 56.",
       "See evidence-memory#48. #50 is unrelated.",
       "Then #7 in sk, and #8.",
+      "Picked up sk#12. Then #77 is next.",
     ];
     for (const text of texts) {
       const prepared = prepare(text);
@@ -393,8 +519,8 @@ describe("ProseCheck", () => {
       const checked = new Map(refViolations(text, MAP).map((violation) => [violation.at, violation]));
       for (const token of listed) {
         const violation = checked.get(token.start);
-        if (token.repo === null) {
-          assert.equal(violation, undefined, `${JSON.stringify(text)}: the check flags ${token.n}, which names no repository`);
+        if (token.repo === null || token.rule.startsWith("guess")) {
+          assert.equal(violation, undefined, `${JSON.stringify(text)}: the check flags ${token.n}, which names no repository or is a guess`);
         } else {
           assert.ok(violation?.canonical?.includes(`/${token.repo}/`), `${JSON.stringify(text)}: ${token.n} is ${token.repo} in the list, ${violation?.canonical} in the check`);
         }

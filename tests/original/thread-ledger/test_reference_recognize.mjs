@@ -30,6 +30,7 @@ const REPLIES = {
   "repos/pandoscope/pandoscope/issues/49": issue(49, "Unrelated ticket", "closed"),
   "repos/pandoscope/evidence-memory/issues/48": pull(48, "Store evidence"),
   "repos/pandoscope/evidence-memory/issues/50": pull(50, "Read evidence"),
+  "repos/pandoscope/skills/issues/77": issue(77, "Guessed item"),
 };
 
 const EM48 = "[em!48](https://github.com/pandoscope/evidence-memory/pull/48)";
@@ -56,11 +57,11 @@ describe("ReferenceRecognize", () => {
     assert.ok(!asked.includes("repos/pandoscope/pandoscope/issues/50"), asked.join("\n"));
   });
 
-  it("lists a bare number with no name near it unlinked, and asks the forge nothing for it", () => {
+  it("lists a bare number without any candidate unlinked, and asks the forge nothing for it", () => {
     const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
     const transcript = transcriptOf(
       s.base,
-      work("2026-12-10T10:01:00.000Z", "Picked up sk#12. Then #77 is next.", "t1"),
+      work("2026-12-10T10:01:00.000Z", "Then #77 is next. Picked up sk#12.", "t1"),
     );
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
@@ -82,5 +83,32 @@ describe("ReferenceRecognize", () => {
     const turn = turnPart(result.stdout);
     assert.ok(turn.includes(EM50), turn);
     assert.doesNotMatch(turn, /no repository named/, turn);
+  });
+
+  it("links a guessed number with its title and state, and ends its line with (guess)", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
+    const transcript = transcriptOf(
+      s.base,
+      work("2026-12-10T10:01:00.000Z", "Picked up sk#12. Then #77 is next.", "t1"),
+    );
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(
+      lines.includes("  - OPEN: [sk#77](https://github.com/pandoscope/skills/issues/77) - Guessed item (guess)"),
+      lines.join("\n"),
+    );
+    assert.ok(lines.includes("  - OPEN: [sk#12](https://github.com/pandoscope/skills/issues/12) - Fix it"), lines.join("\n"));
+  });
+
+  it("lists a number after a noun without any candidate unlinked", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Open PRs are 77.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(lines.includes("  - 77 (no repository named)"), lines.join("\n"));
+    const asked = ghCalls(s).map((args) => args[args.length - 1]);
+    assert.ok(!asked.some((apiPath) => /\/(?:issues|pulls)\/77$/.test(apiPath)), asked.join("\n"));
   });
 });

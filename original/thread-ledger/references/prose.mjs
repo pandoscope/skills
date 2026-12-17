@@ -5,7 +5,7 @@
 // item a number names. Header contract: `../ledger.mjs`.
 
 import { forgeOf } from "../core/forge.mjs";
-import { RULES, emptyRecord, envOf, prepare, readReferences } from "./recognize/index.mjs";
+import { GUESSES, RULES, emptyRecord, envOf, prepare, readReferences } from "./recognize/index.mjs";
 
 /** The kinds the check holds to the linked shortcode form; links are checked apart. */
 const UNLINKED = new Set(["full", "shortcode", "repo-name", "bare", "number"]);
@@ -32,8 +32,8 @@ function blankCode(text) {
  * tickets, `XXX!n` for PRs — each a markdown link to the forge page
  * its sigil implies, built by `forgeOf` from the same config that
  * defines the shortcodes. A number the resolver gives a repository is
- * held to that form; a number that names no repository passes
- * (skills#411). Pure text in, plain data out; the heartbeat owns
+ * held to that form; a number that names no repository, or whose
+ * repository is a guess, passes (skills#411). Pure text in, plain data out; the heartbeat owns
  * blocking and the exercise.
  *
  * @param {string} prose the reply's text; code the caller blanks stays
@@ -114,8 +114,8 @@ export function refViolations(prose, config, prs = new Set(), record = emptyReco
   }
 
   const text = prepare(prose);
-  for (const token of readReferences(text, env, record)) {
-    if (!UNLINKED.has(token.kind) || token.rule === RULES.none) continue;
+  for (const token of readReferences(prose, env, record)) {
+    if (!UNLINKED.has(token.kind) || token.rule === RULES.none || GUESSES.has(token.rule)) continue;
     const written = text.slice(token.start, token.end);
     // Inline code is quoted material: its reference names an item, and its style is its own.
     if (written.startsWith("`")) continue;

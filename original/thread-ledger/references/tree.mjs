@@ -294,10 +294,19 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now, l
     }
   };
 
+  // A node is a guess while every item that named it guessed it (skills#411).
+  const named = new Map();
   for (const item of items) {
-    if (item.type === "ref") refNode(item.key, item.sigil, item.thread);
+    if (item.type === "ref") {
+      refNode(item.key, item.sigil, item.thread);
+      named.set(item.key, (named.get(item.key) ?? true) && item.guess === true);
+    }
     else if (item.type === "order") orderNode(item.name, item.thread);
     else add(item.url, () => ({ type: "leaf", line: item.line })).thread ??= item.thread;
+  }
+  for (const [key, guess] of named) {
+    const node = nodes.get(key);
+    if (guess && node) node.guess = true;
   }
   // Placing a node can add its parent, and a new ticket or pull request
   // can have orders of its own: repeat until nothing new appears.
@@ -490,8 +499,9 @@ export function cutTitle(title, room) {
  *   finished review ends with ` - <finding count>`, `CLOSED: [name](url)`
  *   for a closed order, `STATE: name - no pull request` for an order
  *   without a waybill pull request, and the item's own line for a commit,
- *   a comment or a bare number; a ticket or pull request without a
- *   cached state has no state
+ *   a comment or a number without a repository; a ticket or pull request
+ *   without a cached state has no state, and one the turn only guessed
+ *   ends with ` (guess)` (skills#411)
  * @throws {LedgerError} when an order's result file names no state
  */
 export function lineOf(node, { cache, url, sessionLink, whole = false }, level = 0) {
@@ -512,11 +522,12 @@ export function lineOf(node, { cache, url, sessionLink, whole = false }, level =
   const unstated = !entry || (whole && node.type === "issue" && entry.state === "open");
   const stated = (text) => (unstated ? text : `${STATE[entry.state]}: ${text}`);
   const linked = stated(`[${node.label}](${node.url})`);
-  if (!entry?.title) return linked;
-  if (whole) return `${linked} - ${entry.title}`;
+  const mark = node.guess ? " (guess)" : "";
+  if (!entry?.title) return `${linked}${mark}`;
+  if (whole) return `${linked} - ${entry.title}${mark}`;
   // The visible text before the title: the state, the label and ` - `.
-  const room = BUDGET - STEP * level - stated(node.label).length - 3;
-  return `${linked} - ${cutTitle(entry.title, room)}`;
+  const room = BUDGET - STEP * level - stated(node.label).length - 3 - mark.length;
+  return `${linked} - ${cutTitle(entry.title, room)}${mark}`;
 }
 
 /**

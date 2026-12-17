@@ -21,7 +21,7 @@ import {
 import { gitOrNull } from "../store/io.mjs";
 import { OPEN_LINE, TURN_HEADING } from "./headings.mjs";
 import { codesOf } from "../store/shortcodes.mjs";
-import { prepare, readReferences } from "./recognize/index.mjs";
+import { GUESSES, readReferences } from "./recognize/index.mjs";
 
 /**
  * Resolve a commit hash across the session's clones.
@@ -205,7 +205,10 @@ export function repliesIn(transcriptText, { from, to }) {
  * @param {object} reading what `sessionOf` returned
  * @param {object} env what `envOf` of `recognize/` returns
  * @param {object} token a token, as `readReferences` returns it
- * @returns {object|null} a `ref` item, an `order` item or a `leaf` item
+ * @returns {object|null} a `ref` item, which carries `guess` for a
+ *   guessed repository; an `order` item; or a `leaf` item, which for a
+ *   bare number or a number after a noun without any candidate is the
+ *   number as written, unlinked
  */
 function itemOf(reading, env, token) {
   const { ref, repoOf, base, codes } = reading;
@@ -219,11 +222,12 @@ function itemOf(reading, env, token) {
   }
   if (token.repo) {
     const item = ref(repoOf(token.repo), token.sigil ?? "#", token.n);
+    if (GUESSES.has(token.rule)) return { ...item, guess: true };
     if (token.kind !== "comment") return item;
     return { type: "leaf", key: item.key, url: token.url, line: `[${item.label} comment](${token.url})` };
   }
-  if (token.kind !== "bare") return null;
-  const written = `${token.sigil}${token.n}`;
+  if (token.kind !== "bare" && !(token.kind === "number" && token.noun)) return null;
+  const written = `${token.sigil ?? ""}${token.n}`;
   return { type: "leaf", key: null, url: written, line: `${written} (no repository named)` };
 }
 
@@ -240,8 +244,9 @@ function itemOf(reading, env, token) {
  * ticket or pull request it is; failing that, to the one thread active
  * in the window when there is only one; failing that, to none. Which
  * repository a number names, the resolver of `recognize/` decides
- * (skills#411); a bare number that names none is listed unlinked, and
- * any other number that names none is not listed.
+ * (skills#411); a guessed one is listed as a guess; a bare number or a
+ * number after a noun that names none is listed unlinked, and any other
+ * number that names none is not listed.
  *
  * @param {object} reading what `sessionOf` returned
  * @param {object} window
@@ -263,7 +268,7 @@ export function namedIn(reading, { from, to, transcriptText, env, record }) {
 
   const named = [];
   for (const block of turnWork(text, from, [OPEN_LINE, TURN_HEADING])) {
-    for (const token of readReferences(prepare(block), env, record)) named.push(itemOf(reading, env, token));
+    for (const token of readReferences(block, env, record)) named.push(itemOf(reading, env, token));
   }
   for (const written of ticketWrites(text, from)) named.push(parse(written));
 

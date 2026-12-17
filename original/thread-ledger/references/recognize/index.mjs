@@ -14,7 +14,7 @@ import { segmentsOf } from "./segment.mjs";
 import { vocabularyOf } from "./vocabulary.mjs";
 
 export { REFERENCE_KINDS, RECOGNIZERS, select } from "./recognizers.mjs";
-export { RULES, resolveSegment } from "./resolve.mjs";
+export { GUESSES, RULES, resolveSegment } from "./resolve.mjs";
 export { emptyRecord, numbered, withReply } from "./record.mjs";
 export { segmentsOf } from "./segment.mjs";
 export { vocabularyOf } from "./vocabulary.mjs";
@@ -61,6 +61,35 @@ export function envOf(config, readers = {}) {
   };
 }
 
+/** The markdown links of `text`: its label and target, and where the label's text starts. */
+const LINK = /\[([^\]\n]*)\]\(([^()\s]+)\)/g;
+
+/** `text` with its fenced blocks as spaces, every position and line kept. */
+function blankFences(text) {
+  return String(text).replace(/```[\s\S]*?```/g, (fence) => fence.replace(/[^\n]/g, " "));
+}
+
+/**
+ * The link labels of `text`, each with the tokens it holds as `inner`.
+ *
+ * `prepare` blanks a label, which repeats its target, so no label holds
+ * a reference. Its names stay a guess's second candidate (skills#411):
+ * the label's `inner` tokens, read by the recognizers, are no reference.
+ *
+ * @param {string} text the reply as written
+ * @param {object} env what `envOf` returns
+ * @returns {{start: number, end: number, kind: "label", inner: object[]}[]}
+ */
+export function labelsOf(text, env) {
+  const labels = [];
+  for (const match of blankFences(text).matchAll(LINK)) {
+    const start = (match.index ?? 0) + 1;
+    const inner = select(match[1], env).map((token) => ({ ...token, start: token.start + start, end: token.end + start }));
+    labels.push({ start, end: start + match[1].length, kind: "label", inner });
+  }
+  return labels;
+}
+
 /**
  * `text` with quoted material blanked, every position kept.
  *
@@ -72,27 +101,29 @@ export function envOf(config, readers = {}) {
  * @returns {string} as long as `text`
  */
 export function prepare(text) {
-  return String(text)
-    .replace(/```[\s\S]*?```/g, (fence) => fence.replace(/[^\n]/g, " "))
-    .replace(/\[([^\]\n]*)\]\(([^()\s]+)\)/g, (whole, label, target) => `${" ".repeat(label.length + 2)}(${target})`);
+  return blankFences(text).replace(LINK, (whole, label, target) => `${" ".repeat(label.length + 2)}(${target})`);
 }
 
 /**
  * The references of one reply, each with the repository the resolver decided.
  *
- * @param {string} text the reply, as `prepare` returns it
+ * The positions are those of `prepare`'s text, which are the reply's.
+ *
+ * @param {string} text the reply as written; text `prepare` returned
+ *   reads the same, but no link label of it serves a guess
  * @param {object} env what `envOf` returns
  * @param {{keys: Set<string>, repos: Set<string>}} record what earlier replies named
  * @returns {object[]} the reference tokens in the order of the text, as
  *   `resolveSegment` returns them
  */
 export function readReferences(text, env, record) {
-  const tokens = select(text, env);
-  return segmentsOf(text, tokens).flatMap((segment) =>
-    resolveSegment(
-      tokens.filter((token) => token.start >= segment.start && token.start < segment.end),
-      record,
-    ),
+  const prepared = prepare(text);
+  const tokens = select(prepared, env);
+  const labels = labelsOf(text, env);
+  const replyNames = tokens.filter((token) => token.hint);
+  const within = (segment) => (token) => token.start >= segment.start && token.start < segment.end;
+  return segmentsOf(prepared, tokens).flatMap((segment) =>
+    resolveSegment([...tokens, ...labels].filter(within(segment)), record, replyNames),
   );
 }
 
@@ -108,7 +139,7 @@ export function readReferences(text, env, record) {
 export function recordOf(texts, env, cache, record = emptyRecord()) {
   let current = record;
   for (const text of texts) {
-    current = withReply(current, readReferences(prepare(text), env, current), cache, env.vocab.repos);
+    current = withReply(current, readReferences(text, env, current), cache, env.vocab.repos);
   }
   return current;
 }

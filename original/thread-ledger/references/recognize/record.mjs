@@ -4,7 +4,10 @@
 // qualifies the item's number with a repository, or when the session's
 // reference cache holds the item as found. An item of a repository
 // outside the shortcode map counts too. A miss in the cache never
-// counts. Built once per reply check. Header contract: `../../ledger.mjs`.
+// counts. A guess never counts. Built once per reply check.
+// Header contract: `../../ledger.mjs`.
+
+import { GUESSES } from "./resolve.mjs";
 
 /** The kinds that qualify a number with a repository. */
 const QUALIFYING = new Set(["ticket", "comment", "full", "shortcode", "repo-name", "branch"]);
@@ -12,8 +15,9 @@ const QUALIFYING = new Set(["ticket", "comment", "full", "shortcode", "repo-name
 /**
  * A record that holds nothing.
  *
- * `keys` holds each item named, as `owner/repo#n`; `repos` holds the
- * map's repositories, so the resolver can tell an item outside the map.
+ * `keys` holds each item named, as `owner/repo#n`, the one named most
+ * recently last; `repos` holds the map's repositories, so the resolver
+ * can tell an item outside the map.
  */
 export function emptyRecord() {
   return { keys: new Set(), repos: new Set() };
@@ -24,7 +28,7 @@ export function emptyRecord() {
  *
  * @param {{keys: Set<string>, repos: Set<string>}} record
  * @param {number} n
- * @returns {string[]}
+ * @returns {string[]} the one named most recently last
  */
 export function numbered(record, n) {
   const suffix = `#${n}`;
@@ -39,6 +43,11 @@ export function numbered(record, n) {
  * when one of them lies outside the map. Which of them a token may
  * resolve to, the resolver decides.
  *
+ * A guess never counts as a reply's naming, so one guess does not
+ * produce the next (skills#411); not even when the cache holds the
+ * guessed item, which the list read because it listed the guess. An
+ * item named again moves to the end, as the one named most recently.
+ *
  * @param {{keys: Set<string>, repos: Set<string>}} record what the replies before it named
  * @param {object[]} resolved the reply's tokens, as `resolveSegment` returns them
  * @param {{refs: object}} cache the session's reference cache
@@ -48,6 +57,7 @@ export function numbered(record, n) {
 export function withReply(record, resolved, cache, repos) {
   const keys = new Set(record.keys);
   for (const token of resolved) {
+    if (GUESSES.has(token.rule)) continue;
     let key = null;
     let qualified = false;
     if (token.kind === "order") {
@@ -60,7 +70,9 @@ export function withReply(record, resolved, cache, repos) {
     if (!key) continue;
     const entry = cache.refs[key];
     if (entry?.missing) continue;
-    if (qualified || entry) keys.add(key);
+    if (!qualified && !entry) continue;
+    keys.delete(key);
+    keys.add(key);
   }
   return { keys, repos: new Set(repos) };
 }

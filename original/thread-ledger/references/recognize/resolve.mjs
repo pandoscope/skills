@@ -1,9 +1,10 @@
 // The resolver: the repository of each token of one segment (skills#411).
 //
-// A pure function of the segment's tokens and the record of earlier
-// replies. It applies the Spec's forms in order: an explicit
-// repository, a name near the token, a single item that earlier replies
-// named, none. Each token records the rule that resolved it.
+// A pure function of the segment's tokens, the names of the reply and
+// the record of earlier replies. It applies the Spec's forms in order:
+// an explicit repository, a name near the token, a single item that
+// earlier replies named, a guess, none. Each token records the rule
+// that resolved it.
 // Header contract: `../../ledger.mjs`.
 
 import { REFERENCE_KINDS } from "./recognizers.mjs";
@@ -16,8 +17,14 @@ export const RULES = Object.freeze({
   nounNameNear: "noun-name-near",
   earlierName: "earlier-name",
   earlierSingle: "earlier-single",
+  guessReply: "guess-reply-name",
+  guessQuoted: "guess-quoted-name",
+  guessEarlier: "guess-earlier",
   none: "none",
 });
+
+/** The rules of a guess, which the list marks and the prose check passes (skills#411). */
+export const GUESSES = new Set([RULES.guessReply, RULES.guessQuoted, RULES.guessEarlier]);
 
 /** The kinds whose recognizer found their repository, or which need none. */
 const EXPLICIT = new Set(["ticket", "comment", "commit", "full", "shortcode", "repo-name", "order"]);
@@ -34,6 +41,62 @@ function nameNear(hints, token) {
   return hints.find((hint) => hint.start >= token.end)?.hint ?? null;
 }
 
+/**
+ * The repository names inside inline code or a link label of a segment,
+ * the second candidate of a guess.
+ *
+ * DECISION:SCOPE — the Spec's second candidate is "a repository name",
+ * where its first is "the shortcode or repository name" (skills#411): a
+ * shortcode inside code or a label is no candidate. A repository name is
+ * written as the last part of a repository of the map or as its
+ * `owner/repo`, alone or with a sigil.
+ *
+ * @param {object[]} tokens the tokens of one segment
+ * @returns {{start: number, end: number, hint: string}[]} in the order of the text
+ */
+function quotedNames(tokens) {
+  return tokens
+    .filter((token) => token.kind === "code" || token.kind === "label")
+    .flatMap((token) => token.inner)
+    .filter((token) => token.hint && (token.kind === "full" || token.kind === "repo-name" || (token.kind === "name" && !token.shortcode)))
+    .sort((a, b) => a.start - b.start);
+}
+
+/**
+ * A guess for a token that fits none of the Spec's forms (skills#411),
+ * from the candidates in the Spec's order.
+ *
+ * @param {object} token a bare «#n» or «!n», or a number after a noun
+ * @param {{start: number, end: number, hint: string}[]} replyNames the
+ *   shortcodes and repository names in plain text of the whole reply
+ * @param {{start: number, end: number, hint: string}[]} quoted the
+ *   repository names inside inline code or a link label of the segment
+ * @param {{keys: Set<string>}} record what earlier replies named
+ * @returns {{repo: string, rule: string}|null} the guessed repository
+ *   and the candidate's rule; null when no candidate exists
+ */
+function guess(token, replyNames, quoted, record) {
+  const before = replyNames.filter((name) => name.end <= token.start);
+  if (before.length) return { repo: before[before.length - 1].hint, rule: RULES.guessReply };
+  const inQuote = nameNear(quoted, token);
+  if (inQuote) return { repo: inQuote, rule: RULES.guessQuoted };
+  // DECISION:SCOPE — the third candidate may lie outside the map: the
+  // record holds items outside it, and the Spec bounds no guess through
+  // this candidate to the map (skills#411).
+  const items = numbered(record, token.n);
+  if (items.length) return { repo: items[items.length - 1], rule: RULES.guessEarlier };
+  return null;
+}
+
+/** The token with its guess, when it may take one and a candidate exists. */
+function guessed(token, replyNames, quoted, record) {
+  if (token.rule !== RULES.none || !(token.kind === "bare" || (token.kind === "number" && token.noun))) return token;
+  const found = guess(token, replyNames, quoted, record);
+  if (!found) return token;
+  const sigil = token.kind === "bare" ? token.sigil : token.noun === "pull" ? "!" : "#";
+  return { ...token, repo: found.repo, sigil, rule: found.rule };
+}
+
 /** Each reference token of `tokens` with its repository, as `resolveSegment` documents. */
 function resolveAll(tokens, hints, record) {
   return tokens
@@ -45,8 +108,8 @@ function resolveAll(tokens, hints, record) {
       if (token.kind === "bare") {
         if (name) return { ...token, repo: name, rule: RULES.nameNear };
         // DECISION:SCOPE — the one item earlier replies named outside the
-        // map names no repository: a token without an explicit repository
-        // never resolves outside the map (skills#411).
+        // map is no single item named: a token without an explicit
+        // repository resolves outside the map only through a guess (skills#411).
         const items = numbered(record, token.n);
         if (items.length === 1 && record.repos.has(items[0])) return { ...token, repo: items[0], rule: RULES.earlierSingle };
         return { ...token, repo: null, rule: RULES.none };
@@ -112,7 +175,18 @@ function codeSpan(span, outerHints, record) {
  * - `earlier-single`: a bare «#n» or «!n» with no name near it takes the
  *   one item numbered «n» that earlier replies named, when that item's
  *   repository is in the map.
+ * - a guess: a bare «#n» or «!n», or a number after a noun, that fits
+ *   none of the forms above takes the first candidate that exists:
+ *   `guess-reply-name`, the shortcode or repository name in plain text
+ *   last before it in the reply; `guess-quoted-name`, a repository name
+ *   inside inline code or a link label of the segment, chosen as a name
+ *   near it is; `guess-earlier`, the item that earlier replies named
+ *   most recently with its number, outside the map too.
  * - `none`: anything else names no repository.
+ *
+ * Inside inline code no token guesses: a guess is none of the forms
+ * that make the span hold one reference. A span that stands for one
+ * reference naming no repository guesses as that reference.
  *
  * Inline code stands for each commit ID it holds, and for the one ticket
  * or pull request reference it holds, and then serves as its name; a
@@ -120,15 +194,21 @@ function codeSpan(span, outerHints, record) {
  * that holds more than one ticket or pull request reference stands for
  * none of them.
  *
- * @param {object[]} tokens the tokens of one segment, as `select` returns them
+ * @param {object[]} tokens the tokens of one segment, as `select` returns
+ *   them, with the reply's link labels as `label` tokens
  * @param {{keys: Set<string>, repos: Set<string>}} record what earlier replies named, as `recordOf` returns it
+ * @param {{start: number, end: number, hint: string}[]} [replyNames] the
+ *   tokens with a `hint` in plain text of the whole reply, in order
  * @returns {object[]} the reference tokens in order, each with `repo`
  *   (null under `none`) and `rule`; names and claimed text are left out
  */
-export function resolveSegment(tokens, record) {
+export function resolveSegment(tokens, record, replyNames = []) {
   const outerHints = tokens.filter((token) => token.hint);
   const spans = tokens.filter((token) => token.kind === "code").map((span) => codeSpan(span, outerHints, record));
   const hints = [...outerHints, ...spans.flatMap((span) => span.hints)].sort((a, b) => a.start - b.start);
-  const refs = [...resolveAll(tokens, hints, record), ...spans.flatMap((span) => span.refs)];
+  const quoted = quotedNames(tokens);
+  const refs = [...resolveAll(tokens, hints, record), ...spans.flatMap((span) => span.refs)].map((token) =>
+    guessed(token, replyNames, quoted, record),
+  );
   return refs.sort((a, b) => a.start - b.start || a.end - b.end);
 }
