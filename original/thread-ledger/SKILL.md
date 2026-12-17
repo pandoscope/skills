@@ -29,11 +29,11 @@ running, and the only record of *why* it stopped once it is gone.
 
 ## When to append
 
-Whenever thread state actually changes — then republish at the end of
+Whenever thread state changes — then republish at the end of
 the turn. Where `heartbeat.mjs` is installed a turn that changed a
 declared thread and did not append cannot end; where it is not, the
 harness's task-tool reminder is the cue, and priming is the fallback
-that has already been measured insufficient here.
+measured insufficient here.
 
 | Moment | Event |
 | --- | --- |
@@ -138,7 +138,7 @@ committed to a clone while appending nothing fails `ledger-event` on
 that observation alone.
 
 Every check is a mechanical diff of the declaration and the observed
-state against what was actually written and pushed. When one fails,
+state against what was written and pushed. When one fails,
 the block reason states the completion criterion and the exact
 command — run it and end the turn; it is never a prompt to start new
 work.
@@ -146,7 +146,7 @@ work.
 The hook blocks once per reason, not once per turn. A re-fire that
 fails a check the block never named earns one more block, up to three
 per turn, because that is a wall the model has not been told about
-rather than a reason it just ignored. Past that the turn is released
+rather than a reason it ignored. Past that the turn is released
 **unsealed** and says so on stderr: a released turn is not a passed
 one, and the store's unsealed tail is the durable record of it.
 
@@ -232,7 +232,7 @@ must appear in a decisions/ filename that arrived this turn.
 Mechanical, so it blocks; the accepted blind spot (ruling E10) is the
 ruling never declared. The grilling check (13) stays observe-first:
 the invocation is mechanical, but answers arrive in waves over later
-turns and records legitimately land when the rulings settle — a
+turns and records land when the rulings settle — a
 blocking check would fire between waves, so it only logs what it
 sees until the compliance data earns it more.
 
@@ -251,7 +251,7 @@ imperfect detector is measured before it may nag.
 **A ledger conflict is resolved by union — `--ours`/`--theirs` are
 never valid.** The log is append-only and both sides are real events,
 so the only correct merge keeps every line in stamp order; the recorder
-does exactly that on a lost push. Picking a side deletes someone's
+does that on a lost push. Picking a side deletes someone's
 published event, and `git checkout --theirs .` deletes them wholesale
 (measured: skills#79). The store's CI guard (`ledger guard`) rejects
 any push that removes a ledger or diligence line, and the recorder
@@ -388,11 +388,14 @@ A closed ticket that is listed only because of an open order is the sign of an o
 Titles and states come from the store's cache, `cache/references.json`, which no commit carries.
 The command reads a reference with `gh api` when it first appears,
 and once per turn refreshes what the cache holds as open, with one list request per repository.
-That list reaches back to when a ticket that no list has covered yet was opened,
+That list reaches back to the opening of a ticket no list has covered yet,
 and brings each open pull request whose body closes or advances a cached ticket, of any repository.
-It finds a pull request only in a repository it lists, one where the list holds something open.
-A cache of an earlier layout is dropped once, and its references are read again.
-A reference the forge cannot find is left out, and the cache keeps the miss, so later runs do not ask.
+Each refresh also lists open pull requests of the clones under `--repos` the shortcode map knows: one list request per clone, one more per further hundred
+([skills#402](https://github.com/pandoscope/skills/issues/402)).
+The waybill's clone is not asked: its many open pull requests are orders, listed by their own means.
+A pull request stays unlisted in a repository not cloned with nothing open in the list.
+A cache of an earlier layout is dropped once; its references are read again.
+A reference the forge cannot find is left out; the cache keeps the miss, so later runs do not ask.
 A build order's work branch comes from one `pulls/<n>` read per candidate pull request, cached for good.
 `LEDGER_BUILD_LOOKUP=off` turns that read off; a cached head still counts, and an order without one stays `RUNNING`.
 A failed read leaves the order `RUNNING`, is named on stderr and is not cached; after a rate limit the run reads no further head
@@ -400,7 +403,7 @@ A failed read leaves the order `RUNNING`, is named on stderr and is not cached; 
 `LEDGER_BUILD_LOOKUP_NOT_FOUND=quiet` keeps a "Not Found" answer to that read off stderr, and only that
 ([skills#399](https://github.com/pandoscope/skills/issues/399)).
 Both match in any case; an unknown value keeps the default and is named on stderr.
-Set them, like `LEDGER_OPEN_PATH`, where the session's hooks and this command both see them:
+Set them, like `LEDGER_OPEN_PATH`, where the session's hooks and this command see them:
 in the environment's variables, or the `env` block of `settings.json`
 ([skills#401](https://github.com/pandoscope/skills/issues/401)).
 Without gh the command fails.
@@ -506,7 +509,7 @@ that wrote events would be a second author of the log it audits.
 ## Ordering
 
 Rendering order is computed from the events, so nothing here needs
-setting — but it is worth knowing that **`deps` and `urgency` are what
+setting — but note that **`deps` and `urgency` are what
 move a thread up the page**, since those are fields you supply.
 Dependency ranks first: a cluster is ordered by the thread that must
 move first, so a thread behind an urgent blocker sits directly under

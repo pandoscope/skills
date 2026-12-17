@@ -72,6 +72,21 @@ function openNodes(nodes, cache) {
   return shown;
 }
 
+/**
+ * The repositories of the session's clones that the shortcode map knows
+ * (skills#402), matched by the clone's directory name, as `commitOf`
+ * matches a commit's clone.
+ *
+ * @param {{name: string}[]} clones the session's clones
+ * @param {object} repos the shortcode map's repositories, by shortcode
+ * @returns {string[]} `owner/repo` of each clone the map knows, once each
+ */
+function clonedRepos(clones, repos) {
+  const known = Object.values(repos);
+  const found = clones.map((clone) => known.find((name) => name.split("/").pop() === clone.name)).filter(Boolean);
+  return [...new Set(found)];
+}
+
 /** The thread of each shown root, so empty groups stay out. */
 function rootThreads(nodes, shown) {
   return new Set([...nodes.values()].filter((node) => !node.parent && shown.has(node.id)).map((node) => node.thread));
@@ -155,7 +170,8 @@ export function referenceList(turn) {
     return tree;
   };
   let { nodes, idOf } = build();
-  if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill)) ({ nodes, idOf } = build());
+  const cloned = clonedRepos(clones, reading.repos);
+  if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill, cloned)) ({ nodes, idOf } = build());
 
   const context = { cache, url: reading.url, sessionLink: sessionLinker(turn.root, turn.sessionUrl) };
   const line = (node, level) => lineOf(node, context, level);

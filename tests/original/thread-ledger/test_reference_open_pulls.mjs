@@ -33,6 +33,8 @@ const SK34 = "[sk#34](https://github.com/pandoscope/skills/issues/34)";
 const PR60 = "[sk!60](https://github.com/pandoscope/skills/pull/60)";
 const PR61 = "[sk!61](https://github.com/pandoscope/skills/pull/61)";
 const LIST = "repos/pandoscope/skills/issues?";
+// The open pull request list of the session's clone of pandoscope/skills (skills#402).
+const PULLS = "repos/pandoscope/skills/pulls?";
 
 /**
  * A session whose one thread holds ticket sk#12 and names no pull
@@ -45,7 +47,7 @@ const LIST = "repos/pandoscope/skills/issues?";
  */
 function laterTurns(lists, { replies = {}, firstWork = "Looked around." } = {}) {
   const s = sessionRoot([opened("2026-12-10T09:00:00+00:00")], {
-    replies: { "repos/pandoscope/skills/issues/12": issue(12, "Fix it"), ...replies },
+    replies: { "repos/pandoscope/skills/issues/12": issue(12, "Fix it"), [`${PULLS}*`]: [], ...replies },
   });
   const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", firstWork, "t1"));
   const first = references(s, transcript);
@@ -112,9 +114,12 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
   it("makes one list request for the repository, reaching back to when the ticket was opened", () => {
     const { runs } = laterTurns([[pull(60, "Unnamed fix", { body: "CLOSES #12" })]]);
     const targets = runs[0].calls.map((args) => args[args.length - 1]);
-    assert.equal(targets.length, 1, `requests: ${JSON.stringify(targets)}`);
-    assert.ok(targets[0].startsWith(LIST), targets[0]);
-    const since = new URLSearchParams(targets[0].slice(LIST.length)).get("since");
+    // Besides the issue list, the one open pull request list of the clone (skills#402).
+    assert.equal(targets.length, 2, `requests: ${JSON.stringify(targets)}`);
+    const lists = targets.filter((target) => target.startsWith(LIST));
+    assert.equal(lists.length, 1, `requests: ${JSON.stringify(targets)}`);
+    assert.equal(targets.filter((target) => target.startsWith(PULLS)).length, 1, `requests: ${JSON.stringify(targets)}`);
+    const since = new URLSearchParams(lists[0].slice(LIST.length)).get("since");
     assert.ok(since && new Date(since) <= new Date(CREATED), `the list starts at ${since}, after the ticket was opened at ${CREATED}`);
   });
 

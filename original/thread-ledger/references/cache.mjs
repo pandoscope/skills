@@ -4,7 +4,9 @@
 // reference first appears, and once per turn refreshes what the cache
 // holds as open, with one list request per repository. That list also
 // brings every open pull request whose body closes a cached ticket
-// (skills#384) or advances one (skills#387). A reference the cache holds as closed or merged is
+// (skills#384) or advances one (skills#387). Each refresh also lists the
+// open pull requests of every repository the session has cloned, with
+// one list request per clone (skills#402). A reference the cache holds as closed or merged is
 // never asked for again, nor one the forge answered it cannot find
 // (skills#391). The Stop hook reads the cache and asks the forge nothing.
 // Header contract: `../ledger.mjs`.
@@ -233,6 +235,9 @@ function listStart(entry) {
  * advances one (skills#387), of any repository.
  * Every open entry of the repository then counts as read and listed now.
  *
+ * A refresh that asks any repository also lists the open pull requests
+ * of each repository in `cloned` (skills#402), as `listClonedPulls` says.
+ *
  * DECISION:SCOPE — the list adds no pull request of the waybill: an
  * order's waybill pull request stands as its order, and only the pulls
  * endpoint names the head branch that says which order it carries.
@@ -244,10 +249,12 @@ function listStart(entry) {
  * @param {(name: string) => string} repoOf canonical spelling of a repository
  * @param {string} now the time of the read
  * @param {string|null} waybill the waybill's repository, `owner/repo`, when known
- * @returns {number} the repositories asked
+ * @param {string[]} [cloned] the repositories, `owner/repo`, of the session's
+ *   clones that the shortcode map knows
+ * @returns {number} the repositories asked, by either list
  * @throws {LedgerError} when the forge's answer is not a list, or an item carries no `created_at`
  */
-export function refreshOpen(cache, keys, read, turnStart, repoOf, now, waybill) {
+export function refreshOpen(cache, keys, read, turnStart, repoOf, now, waybill, cloned = []) {
   const stale = new Set();
   for (const key of keys) {
     const entry = cache.refs[key];
@@ -275,5 +282,47 @@ export function refreshOpen(cache, keys, read, turnStart, repoOf, now, waybill) 
     }
     for (const [key] of open) cache.refs[key] = { ...cache.refs[key], checked: now, listed: true };
   }
-  return stale.size;
+  if (stale.size === 0) return 0;
+  const asked = new Set(stale);
+  for (const repo of new Set(cloned)) {
+    if (repo === waybill) continue;
+    listClonedPulls(cache, repo, read, repoOf, now);
+    asked.add(repo);
+  }
+  return asked.size;
+}
+
+/**
+ * List one cloned repository's open pull requests (skills#402).
+ *
+ * The issue list of `refreshOpen` asks only a repository that holds an
+ * open entry, so an open pull request that only advances a listed
+ * ticket of another repository was never found. One list request per
+ * clone, and one more per further hundred open pull requests there,
+ * finds it. The answer updates every cached entry it holds, and adds
+ * each pull request whose body closes or advances a cached ticket.
+ *
+ * @param {{refs: object}} cache the cache, updated in place
+ * @param {string} repo the cloned repository, `owner/repo`
+ * @param {(apiPath: string) => any} read the forge reader
+ * @param {(name: string) => string} repoOf canonical spelling of a repository
+ * @param {string} now the time of the read
+ * @throws {LedgerError} when the forge's answer is not a list, or an item carries no `created_at`
+ */
+function listClonedPulls(cache, repo, read, repoOf, now) {
+  for (let page = 1; ; page += 1) {
+    const items = read(`repos/${repo}/pulls?state=open&per_page=100&page=${page}`);
+    if (!Array.isArray(items)) throw new LedgerError(`the forge's open pull request list for ${repo} is not a list: ${JSON.stringify(items).slice(0, 200)}`);
+    for (const item of items) {
+      const key = `${repo}#${item.number}`;
+      const known = cache.refs[key];
+      const entry = pullEntry(item, repo, repoOf, now);
+      if (known) {
+        cache.refs[key] = { ...entry, listed: known.listed ?? false };
+      } else if (entry.tickets.some((ticket) => cache.refs[ticket]?.kind === "issue")) {
+        cache.refs[key] = entry;
+      }
+    }
+    if (items.length < 100) break;
+  }
 }

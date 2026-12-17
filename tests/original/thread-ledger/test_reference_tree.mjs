@@ -440,6 +440,7 @@ describe("ReferenceCache", () => {
         "repos/pandoscope/decision-memory/issues/5": issue(5, "Record it"),
         "repos/pandoscope/skills/issues?*": [],
         "repos/pandoscope/decision-memory/issues?*": [],
+        "repos/pandoscope/skills/pulls?*": [],
       },
     });
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Picked up dm#5.", "t1"));
@@ -459,11 +460,12 @@ describe("ReferenceCache", () => {
       .slice(before)
       .map((args) => args[args.length - 1].replace(/\?.*$/, ""))
       .sort();
-    assert.deepEqual(paths, ["repos/pandoscope/decision-memory/issues", "repos/pandoscope/skills/issues"]);
+    // Besides one issue list per repository, the open pull request list of the session's clone (skills#402).
+    assert.deepEqual(paths, ["repos/pandoscope/decision-memory/issues", "repos/pandoscope/skills/issues", "repos/pandoscope/skills/pulls"]);
 
     const third = references(s, transcript);
     assert.equal(third.status, 0, third.stderr);
-    assert.equal(ghCalls(s).length, before + 2, "a second run in the same turn asked the forge again");
+    assert.equal(ghCalls(s).length, before + 3, "a second run in the same turn asked the forge again");
     assert.match(openTree(second), /OPEN: \[dm#5\]\(https:\/\/github\.com\/pandoscope\/decision-memory\/issues\/5\) - Record it/);
   });
 
