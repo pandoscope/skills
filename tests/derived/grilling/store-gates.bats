@@ -549,6 +549,18 @@ own_session_open() { session_open_by "\"$THIS_SESSION\""; }
   [[ "$output" != *"nothing blocks recording"* ]]
 }
 
+# The principal's ruling on the second review of sk!427 (finding 1): the
+# unreadable state file is reported and fails whatever the clone is on.
+@test "plain mode fails, naming the state file, when the file does not read and HEAD is detached" {
+  own_session_open
+  echo 'not json' > "$STORE/.recorder-session.json"
+  git -C "$STORE" checkout -q --detach
+  run "$RESOLVE" mode
+  [ "$status" -eq 1 ]
+  [[ "$output" == *".recorder-session.json"* ]]
+  [[ "$output" != *"recording blocked"* ]]
+}
+
 @test "plain mode counts the records of the session branch once the clone has left it" {
   own_session_open
   git -C "$STORE" checkout -q main

@@ -16,8 +16,9 @@ session_branch=""
 # clone at $1 is on, if `record.py open` made that branch for this
 # session: its state file in the clone names the branch and the session,
 # and the session is the one CLAUDE_SESSION_ID names, the variable the
-# recorder stores by default. The clone on any other branch, or detached,
-# or with no state file: nothing is left out. On the branch of another
+# recorder stores by default. No state file, or the clone on any other
+# branch, or detached: nothing is left out. A state file that does not
+# read fails, whatever the clone is on. On the branch of another
 # session, or of none: nothing is left out, and the report says why.
 # DECISION:IFACE — the branch the clone is on, the state file and the
 # session must all agree, so a branch checked out by hand, the clone
@@ -35,7 +36,8 @@ session_branch=""
 find_session_branch() {
     local head state="$1/.recorder-session.json" made opener
     [ -z "$session_branch" ] || return 0
-    head=$(git -C "$1" symbolic-ref --quiet --short HEAD) || return 0
+    # The state file reads before the branch is asked for, so a file that
+    # does not read fails also on a detached HEAD or another branch.
     [ -f "$state" ] || return 0
     # shellcheck disable=SC2016 # JavaScript, not a shell expansion
     made=$(node -e '
@@ -47,6 +49,7 @@ find_session_branch() {
             "Got: $state, which 'record.py open' writes; it holds no JSON with a branch." \
             "Ask the user to check the store clone; it is not known which records are this session's own."
     IFS=$'\t' read -r made opener <<<"$made"
+    head=$(git -C "$1" symbolic-ref --quiet --short HEAD) || return 0
     [ "$made" = "$head" ] || return 0
     if [ -n "$opener" ] && [ "$opener" = "${CLAUDE_SESSION_ID:-}" ]; then
         session_branch="$head"
