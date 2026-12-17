@@ -159,6 +159,24 @@ describe("ReferenceRecognize", () => {
     assert.ok(!asked.some((apiPath) => /\/(?:issues|pulls)\/13$/.test(apiPath)), asked.join("\n"));
   });
 
+  it("lists a number that takes a link's repository in its sentence as a guess (finding 1 of review_spec-fidelity_opus_sk413_10)", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], {
+      codes: CODES,
+      replies: { ...REPLIES, "repos/pandoscope/evidence-memory/issues/13": issue(13, "Linked repository") },
+    });
+    const transcript = transcriptOf(
+      s.base,
+      work("2026-12-10T10:01:00.000Z", "Read [the notes](https://github.com/pandoscope/evidence-memory/pull/48) and #13.", "t1"),
+    );
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(
+      lines.includes("  - OPEN: [em#13](https://github.com/pandoscope/evidence-memory/issues/13) - Linked repository (guess)"),
+      lines.join("\n"),
+    );
+  });
+
   it("guesses from a name in an earlier text block of the same reply (finding 5 of review_spec-fidelity_opus_sk413_8)", () => {
     const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
     const transcript = transcriptOf(s.base, [

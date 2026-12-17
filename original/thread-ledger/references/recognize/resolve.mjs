@@ -209,7 +209,9 @@ function codeSpan(span, outerHints, record) {
  *   (null under `none`) and `rule`; names and claimed text are left out
  */
 export function resolveSegment(tokens, record, replyNames = []) {
-  const outerHints = tokens.filter((token) => token.hint);
+  // A link's repository is no name near a number, only a guess's second
+  // candidate (skills#411): `quotedNames` reads it.
+  const outerHints = tokens.filter((token) => token.hint && !token.url);
   const spans = tokens.filter((token) => token.kind === "code").map((span) => codeSpan(span, outerHints, record));
   const hints = [...outerHints, ...spans.flatMap((span) => span.hints)].sort((a, b) => a.start - b.start);
   const quoted = quotedNames(tokens);

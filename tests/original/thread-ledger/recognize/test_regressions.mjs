@@ -284,6 +284,14 @@ const CASES = [
     refs: [{ text: "#13", repo: DM, n: 13, sigil: "#", rule: RULES.guessQuoted }],
   },
   {
+    name: "a link's repository is no name near a number, only a guess's second candidate (finding 1 of review_spec-fidelity_opus_sk413_10)",
+    text: "Read [the notes](https://github.com/pandoscope/evidence-memory/pull/48) and #13.",
+    refs: [
+      { text: "https://github.com/pandoscope/evidence-memory/pull/48", repo: EM, n: 48, sigil: "!", rule: RULES.explicit },
+      { text: "#13", repo: EM, n: 13, sigil: "#", rule: RULES.guessQuoted },
+    ],
+  },
+  {
     name: "a repository name inside inline code in another sentence is no candidate",
     text: "Ran `pandoscope/decision-memory 12`. Then #13.",
     refs: [
@@ -480,10 +488,8 @@ describe("ProseCheck", () => {
     assert.equal(violation.canonical, `[em#50](${BASE}/${EM}/issues/50)`);
   });
 
-  it("takes a link as the name near a bare number, as the list does", () => {
-    const [violation] = refViolations(`Merged [em#48](${BASE}/${EM}/issues/48) and #50.`, MAP);
-    assert.equal(violation.token, "#50");
-    assert.equal(violation.canonical, `[em#50](${BASE}/${EM}/issues/50)`);
+  it("passes a bare number that takes a link's repository only as a guess, as the list does (finding 1 of review_spec-fidelity_opus_sk413_10)", () => {
+    assert.deepEqual(refViolations(`Merged [em#48](${BASE}/${EM}/issues/48) and #50.`, MAP), []);
   });
 
   it("reads a commit in inline code as the list does (review finding 0 of sk413, finding 5 of sk413_4)", () => {
