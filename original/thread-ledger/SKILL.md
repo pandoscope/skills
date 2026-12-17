@@ -225,6 +225,7 @@ One Bash call can hold several creates, and each one counts;
 bare numbers pair with the `.number` creates in command order,
 and a number no create printed writes nothing
 ([skills#367](https://github.com/pandoscope/skills/issues/367)).
+A create counts when it prints its URL.
 The per-ticket escape is a `no-update: <owner/repo#n> <why>` line
 in the same summary file: logged as a claim, never verified, so
 declining to update is a visible act rather than a silence.
