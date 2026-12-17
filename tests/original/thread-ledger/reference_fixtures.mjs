@@ -167,6 +167,18 @@ export function setReplies(s, replies) {
   fs.writeFileSync(path.join(s.bin, "replies.json"), JSON.stringify(replies));
 }
 
+/**
+ * Whether a request target is one of the open file's section reads
+ * (skills#392): a repository's open pull requests or a head's check
+ * runs, which `test_reference_sections.mjs` counts.
+ *
+ * @param {string} target the API path the fake gh answered
+ * @returns {boolean}
+ */
+export function isSectionRead(target) {
+  return /\/pulls\?state=open&|\/check-runs\?/.test(target);
+}
+
 /** The forge requests the fake gh has answered, each as its argument list. */
 export function ghCalls(s) {
   const file = path.join(s.bin, "calls.log");
@@ -267,21 +279,42 @@ export function openFile(s) {
   return path.join(s.repos, "open-in-session.md");
 }
 
+/** The heading of the open file's section that holds the tree (skills#392). */
+export const TREE_HEADING = "## Everything else open";
+
 /**
- * The open tree a run wrote: the file's lines after its heading and the
- * line that says when it was written.
+ * The open tree a file holds: after its heading and the line that says
+ * when it was written, the lines of its section "Everything else open"
+ * (skills#392), or the one line that says nothing is open.
+ *
+ * @param {string} text the file's text
+ * @returns {string} the tree, ending in a newline
+ */
+export function treeOfFile(text) {
+  const lines = text.split("\n");
+  assert.equal(lines[0], "# Open in the session", text);
+  assert.equal(lines[1], "", text);
+  assert.match(lines[2], /^Written at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z\.$/, text);
+  assert.equal(lines[3], "", text);
+  const body = lines.slice(4);
+  if (body[0] === "Nothing open in the session.") return body.join("\n");
+  const at = body.indexOf(TREE_HEADING);
+  assert.ok(at >= 0, `the file holds no section ${TREE_HEADING}: ${text}`);
+  assert.equal(body[at + 1], "", text);
+  const rest = body.slice(at + 2);
+  const next = rest.findIndex((line) => line.startsWith("## "));
+  return (next < 0 ? rest : rest.slice(0, next)).join("\n").replace(/\n+$/, "\n");
+}
+
+/**
+ * The open tree a run wrote, as `treeOfFile` reads it.
  *
  * @param {{openText: string|null}} result a run, as `references` returns it
  * @returns {string} the tree, ending in a newline
  */
 export function openTree(result) {
   assert.ok(result.openText !== null, "the run wrote no file of the open tree");
-  const lines = result.openText.split("\n");
-  assert.equal(lines[0], "# Open in the session", result.openText);
-  assert.equal(lines[1], "", result.openText);
-  assert.match(lines[2], /^Written at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z\.$/, result.openText);
-  assert.equal(lines[3], "", result.openText);
-  return lines.slice(4).join("\n");
+  return treeOfFile(result.openText);
 }
 
 /**

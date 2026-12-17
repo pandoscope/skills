@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 
+import { treeOfFile } from "../thread-ledger/reference_fixtures.mjs";
 import { fire, readSpec, stage } from "./staging.mjs";
 
 /** A turn that opened a thread for skills#99 and ran no `ledger references`; its reply passes. */
@@ -35,12 +36,9 @@ function responseVerdict(dir) {
   return verdicts.find((verdict) => verdict.check === "response-hygiene");
 }
 
-/** The tree a written open file holds, after its heading and the line that says when. */
+/** The tree a written open file holds, in its section "Everything else open" (skills#392). */
 function treeIn(file) {
-  const lines = fs.readFileSync(file, "utf8").split("\n");
-  assert.equal(lines[0], "# Open in the session", lines.join("\n"));
-  assert.match(lines[2], /^Written at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z\.$/);
-  return lines.slice(4).join("\n");
+  return treeOfFile(fs.readFileSync(file, "utf8"));
 }
 
 /**

@@ -17,6 +17,7 @@ import {
   CREATED,
   appendRecords,
   ghCalls,
+  isSectionRead,
   issue,
   openTree,
   opened,
@@ -111,7 +112,8 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
 
   it("makes one list request for the repository, reaching back to when the ticket was opened", () => {
     const { runs } = laterTurns([[pull(60, "Unnamed fix", { body: "CLOSES #12" })]]);
-    const targets = runs[0].calls.map((args) => args[args.length - 1]);
+    // The open file's section reads are counted in test_reference_sections.mjs (skills#392).
+    const targets = runs[0].calls.map((args) => args[args.length - 1]).filter((target) => !isSectionRead(target));
     assert.equal(targets.length, 1, `requests: ${JSON.stringify(targets)}`);
     assert.ok(targets[0].startsWith(LIST), targets[0]);
     const since = new URLSearchParams(targets[0].slice(LIST.length)).get("since");
