@@ -4,10 +4,11 @@
 // reference first appears, and once per turn refreshes what the cache
 // holds as open, with one list request per repository. That list also
 // brings every open pull request whose body closes a cached ticket
-// (skills#384) or advances one (skills#387). Once per turn, while the
-// list shows an open entry, the refresh also lists the open pull
-// requests of every repository the session has cloned, with one list
-// request per clone (skills#402, skills#429). A reference the cache holds as closed or merged is
+// (skills#384) or advances one (skills#387). Once per turn, when the
+// refresh asked a repository or the list shows an open entry, it also
+// lists the open pull requests of every repository the session has
+// cloned, with one list request per clone (skills#402, skills#429,
+// skills#432). A reference the cache holds as closed or merged is
 // never asked for again, nor one the forge answered it cannot find
 // (skills#391). The Stop hook reads the cache and asks the forge nothing.
 // Header contract: `../ledger.mjs`.
@@ -239,12 +240,13 @@ function listStart(entry) {
  * advances one (skills#387), of any repository.
  * Every open entry of the repository then counts as read and listed now.
  *
- * While one of `keys` is open in the cache, the refresh also lists the
- * open pull requests of each repository in `cloned` (skills#402), as
- * `listClonedPulls` says, unless that repository was listed since the
- * turn began. So a pull request opened during the turn shows in the
- * same turn, even when every open entry was first read in it
- * (skills#429), and no clone is listed twice in a turn.
+ * When the refresh asked a repository, or one of `keys` is open in the
+ * cache, it also lists the open pull requests of each repository in
+ * `cloned` (skills#402), as `listClonedPulls` says, unless that
+ * repository was listed since the turn began. So a pull request opened
+ * during the turn shows in the same turn, even when every open entry was
+ * first read in it (skills#429) or the issue list found every shown
+ * entry closed (skills#432), and no clone is listed twice in a turn.
  *
  * DECISION:SCOPE — the list adds no pull request of the waybill: an
  * order's waybill pull request stands as its order, and only the pulls
@@ -291,8 +293,8 @@ export function refreshOpen(cache, keys, read, turnStart, repoOf, now, waybill, 
     }
     for (const [key] of open) cache.refs[key] = { ...cache.refs[key], checked: now, listed: true };
   }
+  if (stale.size === 0 && !shown.some((key) => cache.refs[key]?.state === "open")) return 0;
   const asked = new Set(stale);
-  if (!shown.some((key) => cache.refs[key]?.state === "open")) return asked.size;
   for (const repo of new Set(cloned)) {
     if (repo === waybill || listedSince(cache, repo, turnStart)) continue;
     listClonedPulls(cache, repo, read, repoOf, now);
