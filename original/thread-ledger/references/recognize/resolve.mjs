@@ -139,10 +139,11 @@ function countOf(tokens) {
  * `sk!12 onto abc1234` stands for sk!12 and for the commit.
  *
  * Its tokens resolve with the names of the segment outside every span
- * and the names inside it. A number that resolves to no repository
- * fits none of the Spec's forms and is no reference, so `sk#411 step 2`
- * holds one. A span whose only reference names no repository stands for
- * it unresolved, as a bare `#50` does outside code. A span that holds a
+ * and the names inside it. A number without sigil and noun that
+ * resolves to no repository fits none of the Spec's forms and is no
+ * reference, so `sk#411 step 2` and `#19 step 2` hold one. A span
+ * whose only reference names no repository stands for it unresolved,
+ * as a bare `#50` does outside code. A span that holds a
  * repository name and no reference, as `decision-memory` does, gives no
  * name to the numbers near it; a guess may take the name.
  *
@@ -158,7 +159,8 @@ function codeSpan(span, outerHints, record) {
   // only a guess's candidate (skills#411): `quotedNames` reads it.
   if (resolved.length === 0) return { refs: [], hints: [] };
   const commits = resolved.filter((token) => token.kind === "commit");
-  const items = resolved.filter((token) => token.kind !== "commit");
+  // A number no form catches counts toward no reference (skills#411).
+  const items = resolved.filter((token) => token.kind !== "commit" && !(token.kind === "number" && !token.noun && token.rule === RULES.none));
   const named = items.filter((token) => token.rule !== RULES.none);
   const held = countOf(named) === 1 ? named : named.length === 0 && countOf(items) === 1 ? items : [];
   const refs = held.map((token) => ({ ...token, start: span.start, end: span.end }));

@@ -202,6 +202,16 @@ const CASES = [
     refs: [{ text: "`sk#411 step 2`", repo: SK, n: 411, sigil: "#", rule: RULES.explicit }],
   },
   {
+    name: "a number no form catches does not count toward the one reference of unresolved inline code, which guesses (finding 0 of review_spec-fidelity_opus_sk413_14)",
+    text: "Read the sk notes. Then `#19 step 2` is next.",
+    refs: [{ text: "`#19 step 2`", repo: SK, n: 19, sigil: "#", rule: RULES.guessReply }],
+  },
+  {
+    name: "a number no form catches does not count toward the one reference of unresolved inline code, listed without a candidate (finding 0 of review_spec-fidelity_opus_sk413_14)",
+    text: "Then `#19 step 2` is next.",
+    refs: [{ text: "`#19 step 2`", repo: null, n: 19, sigil: "#", rule: RULES.none }],
+  },
+  {
     name: "inline code counts a number an earlier reply named as a reference",
     text: "Merge `sk#411 step 2` first.",
     earlier: ["Merged sk#2."],
@@ -273,10 +283,7 @@ const CASES = [
   {
     name: "a guess takes a repository name inside inline code in the same sentence (second candidate; finding 2 of sk413_6)",
     text: "Ran `pandoscope/decision-memory 12` and #13.",
-    refs: [
-      { text: "`pandoscope/decision-memory 12`", repo: null, n: 12, sigil: undefined, rule: RULES.none },
-      { text: "#13", repo: DM, n: 13, sigil: "#", rule: RULES.guessQuoted },
-    ],
+    refs: [{ text: "#13", repo: DM, n: 13, sigil: "#", rule: RULES.guessQuoted }],
   },
   {
     name: "a guess takes a repository name inside a link label in the same sentence (second candidate; finding 2 of sk413_4)",
@@ -294,17 +301,13 @@ const CASES = [
   {
     name: "a repository name inside inline code in another sentence is no candidate",
     text: "Ran `pandoscope/decision-memory 12`. Then #13.",
-    refs: [
-      { text: "`pandoscope/decision-memory 12`", repo: null, n: 12, sigil: undefined, rule: RULES.none },
-      { text: "#13", repo: null, n: 13, sigil: "#", rule: RULES.none },
-    ],
+    refs: [{ text: "#13", repo: null, n: 13, sigil: "#", rule: RULES.none }],
   },
   {
     name: "a name in plain text earlier in the reply comes before a name inside inline code",
     text: "Merged em#3. Ran `decision-memory 12` and #13.",
     refs: [
       { text: "em#3", repo: EM, n: 3, sigil: "#", rule: RULES.explicit },
-      { text: "`decision-memory 12`", repo: null, n: 12, sigil: undefined, rule: RULES.none },
       { text: "#13", repo: EM, n: 13, sigil: "#", rule: RULES.guessReply },
     ],
   },
@@ -312,10 +315,7 @@ const CASES = [
     name: "a name inside inline code comes before the item earlier replies named",
     text: "Ran `decision-memory 12` and #13.",
     earlier: ["Merged sk#13 and em#13."],
-    refs: [
-      { text: "`decision-memory 12`", repo: null, n: 12, sigil: undefined, rule: RULES.none },
-      { text: "#13", repo: DM, n: 13, sigil: "#", rule: RULES.guessQuoted },
-    ],
+    refs: [{ text: "#13", repo: DM, n: 13, sigil: "#", rule: RULES.guessQuoted }],
   },
   {
     name: "a name in plain text earlier in the reply comes before the item earlier replies named",
