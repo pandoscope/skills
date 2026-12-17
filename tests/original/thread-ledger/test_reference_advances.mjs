@@ -110,6 +110,7 @@ describe("ReferenceTree, a pull request under the tickets it advances (skills#38
     setReplies(s, {
       "repos/pandoscope/skills/issues?*": [pull(385, "Bring the paragraph", { body: "ADVANCES pandoscope/pandoscope#167" })],
       "repos/pandoscope/pandoscope/issues?*": [],
+      "repos/pandoscope/skills/pulls?*": [],
     });
     const before = ghCalls(s).length;
     // The next turn begins now, after the first run read the forge.
@@ -135,7 +136,8 @@ describe("ReferenceTree, a pull request under the tickets it advances (skills#38
       .slice(before)
       .map((args) => args[args.length - 1].replace(/\?.*$/, ""))
       .sort();
-    assert.deepEqual(paths, ["repos/pandoscope/pandoscope/issues", "repos/pandoscope/skills/issues"]);
+    // Besides one issue list per repository, the open pull request list of the session's clone (skills#402).
+    assert.deepEqual(paths, ["repos/pandoscope/pandoscope/issues", "repos/pandoscope/skills/issues", "repos/pandoscope/skills/pulls"]);
   });
 
   it("shows a pull request that closes no ticket only in the short form, with its orders under the first short line", () => {
