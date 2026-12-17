@@ -380,21 +380,21 @@ describe("documentation", () => {
     }
     assert.deepEqual(hits, []);
   });
-  it("SKILL.md describes the result file on the order's branch", () => {
-    const skill = fs.readFileSync(path.join(repo, "original/thread-ledger/SKILL.md"), "utf8");
+  it("review-sessions.md describes the result file on the order's branch", () => {
+    const skill = fs.readFileSync(path.join(repo, "original/thread-ledger/review-sessions.md"), "utf8");
     assert.ok(skill.includes("`results/<order id>.json`"), "names the result file");
     assert.ok(skill.includes("`order/<order id>`"), "names the order's branch");
     assert.ok(skill.includes("pushes nothing to the reviewed repository"), "says the reviewed repository gets nothing");
   });
   // A guarded Stop whose push fails again is released (the staged session's
-  // "releases a guarded Stop whose reason was already delivered"); SKILL.md says so.
-  it("SKILL.md says a push that keeps failing releases the session INCOMPLETE", () => {
-    const skill = fs.readFileSync(path.join(repo, "original/thread-ledger/SKILL.md"), "utf8");
+  // "releases a guarded Stop whose reason was already delivered"); review-sessions.md says so.
+  it("review-sessions.md says a push that keeps failing releases the session INCOMPLETE", () => {
+    const skill = fs.readFileSync(path.join(repo, "original/thread-ledger/review-sessions.md"), "utf8");
     assert.doesNotMatch(skill, /until the push has landed/);
     assert.match(skill, /push fails again[^.]*released INCOMPLETE/);
   });
-  it("SKILL.md names the cloud ticket read and the push of a valid result whose check failed (skills#328)", () => {
-    const skill = fs.readFileSync(path.join(repo, "original/thread-ledger/SKILL.md"), "utf8");
+  it("review-sessions.md names the cloud ticket read and the push of a valid result whose check failed (skills#328)", () => {
+    const skill = fs.readFileSync(path.join(repo, "original/thread-ledger/review-sessions.md"), "utf8");
     assert.ok(skill.includes("`gh api repos/<owner>/<repo>/issues/<n>`"), "names the REST read");
     assert.ok(!skill.includes("`gh issue view <n> --repo <owner>/<repo>`"), "drops the read a cloud session refuses");
     assert.ok(skill.includes("`failed_checks`"), "names the mark");
