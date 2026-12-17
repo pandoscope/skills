@@ -21,7 +21,7 @@ import {
 import { gitOrNull } from "../store/io.mjs";
 import { OPEN_LINE, TURN_HEADING } from "./headings.mjs";
 import { codesOf } from "../store/shortcodes.mjs";
-import { GUESSES, readReferences } from "./recognize/index.mjs";
+import { GUESSES, namesOf, readReferences } from "./recognize/index.mjs";
 
 /**
  * Resolve a commit hash across the session's clones.
@@ -267,8 +267,12 @@ export function namedIn(reading, { from, to, transcriptText, env, record }) {
   const text = before(transcriptText, to);
 
   const named = [];
+  // The first candidate of a guess searches the turn's whole reply,
+  // across its text blocks (skills#411).
+  const names = [];
   for (const block of turnWork(text, from, [OPEN_LINE, TURN_HEADING])) {
-    for (const token of readReferences(block, env, record)) named.push(itemOf(reading, env, token));
+    for (const token of readReferences(block, env, record, names)) named.push(itemOf(reading, env, token));
+    names.push(...namesOf(block, env));
   }
   for (const written of ticketWrites(text, from)) named.push(parse(written));
 

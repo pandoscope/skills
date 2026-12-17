@@ -105,6 +105,27 @@ export function prepare(text) {
 }
 
 /**
+ * The shortcodes and repository names in plain text of `tokens`, a
+ * guess's first candidate. A link's repository is none of them: only the
+ * guess's second candidate takes it, in its own sentence (skills#411).
+ */
+function plainNames(tokens) {
+  return tokens.filter((token) => token.hint && !token.url);
+}
+
+/**
+ * The shortcodes and repository names in plain text of one text block,
+ * in order, which a guess in a later block of the reply may take.
+ *
+ * @param {string} text a text block as written
+ * @param {object} env what `envOf` returns
+ * @returns {{start: number, end: number, hint: string}[]}
+ */
+export function namesOf(text, env) {
+  return plainNames(select(prepare(text), env));
+}
+
+/**
  * The references of one reply, each with the repository the resolver decided.
  *
  * The positions are those of `prepare`'s text, which are the reply's.
@@ -113,16 +134,19 @@ export function prepare(text) {
  *   reads the same, but no link label of it serves a guess
  * @param {object} env what `envOf` returns
  * @param {{keys: Set<string>, repos: Set<string>}} record what earlier replies named
+ * @param {{hint: string}[]} [earlier] the names in plain text of the
+ *   same reply's text blocks before `text`, in order, as `namesOf`
+ *   returns them; a guess's first candidate takes them too
  * @returns {object[]} the reference tokens in the order of the text, as
  *   `resolveSegment` returns them
  */
-export function readReferences(text, env, record) {
+export function readReferences(text, env, record, earlier = []) {
   const prepared = prepare(text);
   const tokens = select(prepared, env);
   const labels = labelsOf(text, env);
-  // A link's repository is no name in plain text: only the guess's
-  // second candidate takes it, in its own sentence (skills#411).
-  const replyNames = tokens.filter((token) => token.hint && !token.url);
+  // The first candidate searches the whole reply across its text blocks
+  // (skills#411): an earlier block's names stand before every token here.
+  const replyNames = [...earlier.map((name) => ({ ...name, start: -1, end: -1 })), ...plainNames(tokens)];
   const within = (segment) => (token) => token.start >= segment.start && token.start < segment.end;
   return segmentsOf(prepared, tokens).flatMap((segment) =>
     resolveSegment([...tokens, ...labels].filter(within(segment)), record, replyNames),

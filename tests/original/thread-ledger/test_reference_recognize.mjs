@@ -159,6 +159,21 @@ describe("ReferenceRecognize", () => {
     assert.ok(!asked.some((apiPath) => /\/(?:issues|pulls)\/13$/.test(apiPath)), asked.join("\n"));
   });
 
+  it("guesses from a name in an earlier text block of the same reply (finding 5 of review_spec-fidelity_opus_sk413_8)", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
+    const transcript = transcriptOf(s.base, [
+      ...work("2026-12-10T10:01:00.000Z", "Looked at evidence-memory first.", "t1"),
+      ...work("2026-12-10T10:02:00.000Z", "Then #50 is next.", "t2"),
+    ]);
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(
+      lines.includes("  - OPEN: [em!50](https://github.com/pandoscope/evidence-memory/pull/50) - Read evidence (guess)"),
+      lines.join("\n"),
+    );
+  });
+
   it("lists a number after a noun without any candidate unlinked", () => {
     const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { codes: CODES, replies: REPLIES });
     const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Open PRs are 77.", "t1"));
