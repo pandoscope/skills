@@ -6,6 +6,8 @@ Both read through the same recognizers and resolver, in `references/recognize/`,
 so the check links a number the list links, and passes one that names no repository.
 
 "Near" means in the same sentence or list item.
+A sentence ends at a period, question mark or exclamation mark,
+also when a closing parenthesis, an emphasis marker or a closing quote follows it.
 Of several names near a number, the last one before it wins.
 A repository name inside a link label or alone in inline code is no name near a number; only a guess takes it.
 
