@@ -84,12 +84,15 @@ describe("ReferenceTree, a pull request under the tickets it advances (skills#38
     assert.equal(
       openPart(result),
       [
-        "- fix-it",
-        `  - OPEN: ${SK12} - Fix it`,
-        `    - OPEN: ${PR60} - Fix it, unblock it`,
-        "- not tied to a thread",
-        `  - OPEN: ${SK34} - Blocker`,
-        `    - ${PR60} (advances)`,
+        "### fix-it",
+        "",
+        `- ${SK12} - Fix it`,
+        `  - OPEN: ${PR60} - Fix it, unblock it`,
+        "",
+        "### not tied to a thread",
+        "",
+        `- ${SK34} - Blocker`,
+        `  - ${PR60} (advances)`,
         "",
       ].join("\n"),
     );
@@ -125,11 +128,14 @@ describe("ReferenceTree, a pull request under the tickets it advances (skills#38
     assert.equal(
       openPart(second),
       [
-        "- fix-it",
-        `  - OPEN: ${SK12} - Fix it`,
-        "- not tied to a thread",
-        `  - OPEN: ${PANDO167} - The paragraph`,
-        `    - ${PR385} (advances)`,
+        "### fix-it",
+        "",
+        `- ${SK12} - Fix it`,
+        "",
+        "### not tied to a thread",
+        "",
+        `- ${PANDO167} - The paragraph`,
+        `  - ${PR385} (advances)`,
         "",
       ].join("\n"),
     );
@@ -160,13 +166,16 @@ describe("ReferenceTree, a pull request under the tickets it advances (skills#38
     assert.equal(
       openPart(result),
       [
-        "- fix-it",
-        `  - OPEN: ${SK12} - Fix it`,
-        `    - ${PR50} (advances)`,
-        `      - ${orderLine(REVIEW50, 9)}`,
-        "- not tied to a thread",
-        `  - OPEN: ${SK34} - Blocker`,
-        `    - ${PR50} (advances)`,
+        "### fix-it",
+        "",
+        `- ${SK12} - Fix it`,
+        `  - ${PR50} (advances)`,
+        `    - ${orderLine(REVIEW50, 9)}`,
+        "",
+        "### not tied to a thread",
+        "",
+        `- ${SK34} - Blocker`,
+        `  - ${PR50} (advances)`,
         "",
       ].join("\n"),
     );
@@ -209,7 +218,7 @@ describe("ReferenceTree, the order of a ticket's children (skills#387)", () => {
       assert.ok(index >= 0, `no line holds ${text}:\n${lines.join("\n")}`);
       return index;
     };
-    assert.equal(lines[at(BUILD)], `    - ${orderLine(BUILD, 5)}`);
+    assert.equal(lines[at(BUILD)], `  - ${orderLine(BUILD, 5)}`);
     assert.ok(at(BUILD) < at(PR40), "the build order does not stand before the pull request");
     assert.ok(at(PR40) < at(`${PR42} (advances)`), "the pull request in full does not stand before the one in the short form");
   });
@@ -218,13 +227,14 @@ describe("ReferenceTree, the order of a ticket's children (skills#387)", () => {
     assert.equal(
       openPart(oneTurn(childrenSession(), "Looked around.")),
       [
-        "- fix-it",
-        `  - OPEN: ${SK12} - Fix it`,
-        `    - ${orderLine(BUILD, 5)}`,
-        `    - OPEN: ${PR40} - Fix it`,
-        `      - ${orderLine(REVIEW, 7)}`,
-        `      - ${orderLine(FIX, 8)}`,
-        `    - ${PR42} (advances)`,
+        "### fix-it",
+        "",
+        `- ${SK12} - Fix it`,
+        `  - ${orderLine(BUILD, 5)}`,
+        `  - OPEN: ${PR40} - Fix it`,
+        `    - ${orderLine(REVIEW, 7)}`,
+        `    - ${orderLine(FIX, 8)}`,
+        `  - ${PR42} (advances)`,
         "",
       ].join("\n"),
     );

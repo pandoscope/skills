@@ -20,6 +20,9 @@ export const BLOCKED = "Blocked";
 export const TREE = "Everything else open";
 export const ADVANCE = "Pull requests that only advance";
 
+/** The level of a section's heading; the tree's threads stand one level below (skills#419). */
+export const SECTION_LEVEL = 2;
+
 /** The order states of an order that still runs. */
 const ACTIVE = ["PLACED", "RUNNING"];
 
@@ -273,7 +276,7 @@ export function openSections({ nodes, open, groups, tree, line, reading, events,
 
   const parts = [];
   const section = (title, list) => {
-    if (list.length) parts.push(`## ${title}`, "", ...list, "");
+    if (list.length) parts.push(`${"#".repeat(SECTION_LEVEL)} ${title}`, "", ...list, "");
   };
   section(READY, lines(asItems(ready), plain));
   section(WAITING, lines(waiting, (item) => ` - ${item.answers.join("; ")}`));

@@ -40,12 +40,17 @@ const REPLIES = {
 
 /** The open tree of three threads holding sk#12, sk#34 and sk#56. */
 const TREE = [
-  "- fix-it",
-  `  - OPEN: ${SK12} - Fix it`,
-  "- unblock",
-  `  - OPEN: ${SK34} - Blocker`,
-  "- later",
-  `  - OPEN: ${SK56} - Later`,
+  "### fix-it",
+  "",
+  `- ${SK12} - Fix it`,
+  "",
+  "### unblock",
+  "",
+  `- ${SK34} - Blocker`,
+  "",
+  "### later",
+  "",
+  `- ${SK56} - Later`,
   "",
 ].join("\n");
 

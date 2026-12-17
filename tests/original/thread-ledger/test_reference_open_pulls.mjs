@@ -83,7 +83,7 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
     const { runs } = laterTurns([[pull(60, "Unnamed fix", { body: "CLOSES #12" })]]);
     assert.equal(
       openPart(runs[0].result),
-      ["- fix-it", `  - OPEN: ${SK12} - Fix it`, `    - OPEN: ${PR60} - Unnamed fix`, ""].join("\n"),
+      ["### fix-it", "", `- ${SK12} - Fix it`, `  - OPEN: ${PR60} - Unnamed fix`, ""].join("\n"),
     );
   });
 
@@ -95,13 +95,16 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
     assert.equal(
       openPart(runs[0].result),
       [
-        "- fix-it",
-        `  - OPEN: ${SK12} - Fix it`,
-        `    - OPEN: ${PR60} - Unnamed fix`,
+        "### fix-it",
+        "",
+        `- ${SK12} - Fix it`,
+        `  - OPEN: ${PR60} - Unnamed fix`,
+        "",
         // The first turn named sk#34 without writing to a thread.
-        "- not tied to a thread",
-        `  - OPEN: ${SK34} - Blocker`,
-        `    - OPEN: ${PR60} - Unnamed fix`,
+        "### not tied to a thread",
+        "",
+        `- ${SK34} - Blocker`,
+        `  - OPEN: ${PR60} - Unnamed fix`,
         "",
       ].join("\n"),
     );
@@ -109,7 +112,7 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
 
   it("keeps the pull request under its ticket in a later turn whose list no longer returns it", () => {
     const { runs } = laterTurns([[pull(60, "Unnamed fix", { body: "CLOSES #12" })], []]);
-    assert.match(openPart(runs[1].result), /\n {4}- OPEN: \[sk!60\]\([^)]+\) - Unnamed fix\n/);
+    assert.match(openPart(runs[1].result), /\n {2}- OPEN: \[sk!60\]\([^)]+\) - Unnamed fix\n/);
   });
 
   it("makes one list request for the repository, reaching back to when the ticket was opened", () => {
@@ -135,7 +138,7 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
     ]);
     assert.equal(
       openPart(runs[0].result),
-      ["- fix-it", `  - OPEN: ${SK12} - Fix it`, `    - ${PR61} (advances)`, ""].join("\n"),
+      ["### fix-it", "", `- ${SK12} - Fix it`, `  - ${PR61} (advances)`, ""].join("\n"),
     );
     assert.doesNotMatch(openTree(runs[0].result), /sk!6[23]/);
   });
@@ -157,7 +160,7 @@ describe("ReferenceCache, entries from before skills#384", () => {
       ghCalls(s).some((args) => args[args.length - 1] === "repos/pandoscope/skills/issues/12"),
       `the ticket was not read again: ${JSON.stringify(ghCalls(s))}`,
     );
-    assert.match(openPart(result), /OPEN: \[sk#12\]\([^)]+\) - Fix it\n/);
+    assert.match(openPart(result), /^- \[sk#12\]\([^)]+\) - Fix it\n/m);
   });
 
   it("fails when the forge's answer for a ticket carries no creation time", () => {

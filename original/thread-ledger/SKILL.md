@@ -342,10 +342,14 @@ The list has two parts
 The command writes the first to `LEDGER_OPEN_PATH`, else `open-in-session.md` under `--repos`,
 and prints a line naming it and its ticket count, then **This turn**
 ([skills#394](https://github.com/pandoscope/skills/issues/394)).
+The file's sections are, in order: Ready for your approval; Waiting for your answer; Returned, waiting for the session; Running; Blocked; Everything else open; Pull requests that only advance
+([skills#392](https://github.com/pandoscope/skills/issues/392)).
 The file goes in its work tree's `.git/info/exclude`; a failed write is said there and fails nothing,
 and a failed exclude entry is said as such.
-**Open in the session** lists each thread this session wrote to that the ledger does not hold as finished.
-Under a thread stands each open ticket,
+**Open in the session** lists each thread this session wrote to that the ledger does not hold as finished,
+as a `###` heading under the file's `## Everything else open`
+([skills#419](https://github.com/pandoscope/skills/issues/419)).
+Under a thread stands each open ticket, a first-level list item,
 under a ticket its build order and each of its open pull requests,
 and under a pull request each order placed for it whose waybill pull request is open.
 A ticket's open pull request stands under it when its body closes or advances it, though neither the ledger nor an order names it
@@ -355,7 +359,7 @@ and under every listed ticket it only advances in the short form `[XXX!n](url) (
 Its orders stand under its full line, or, where it closes no ticket and stands only in the short form, under its first short line.
 Under a ticket, the build order comes first, then the pull requests in full, then those in the short form.
 Under a pull request, its review orders come first, then its fix orders, then any other.
-**This turn** shows the same tree, cut to what the turn's work named, whatever its state.
+**This turn** shows the same tree as a list, cut to what the turn's work named, whatever its state.
 An event the turn appended names the ticket and pull request it records, not what its thread owns
 ([skills#376](https://github.com/pandoscope/skills/issues/376)).
 A named ticket brings all its pull requests and their orders.
@@ -367,7 +371,8 @@ A turn that named nothing gets the line "Nothing named this turn."
 
 Each ticket and pull request gets a line with its state in capitals, its link in the shortcode form and its title:
 `XXX#n` for tickets, `XXX!n` for PRs, `XXX@<hash>` for commits.
-A line's text without the URL has a budget of 72 characters at the ticket's level and 4 fewer per level below;
+In the file a title stands whole, and an open ticket's line has no state; a closed ticket keeps `CLOSED`.
+In **This turn**, a line's text without the URL has a budget of 72 characters at the ticket's level and 4 fewer per level below;
 a longer title is cut at a word boundary and ends in "…"
 ([skills#391](https://github.com/pandoscope/skills/issues/391)).
 An order's line links the order's name to its waybill pull request.
