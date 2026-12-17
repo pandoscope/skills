@@ -150,6 +150,20 @@ describe("preflight", () => {
     );
   });
 
+  it("--fix reads a commit in inline code as the reference list does (skills#411, review finding 0 of sk413)", () => {
+    // With the commit counted, the span holds two references and serves
+    // as no name, so #13 names no repository and stays as it is.
+    const dir = stage();
+    const full = spawnSync("git", ["-C", path.join(dir, "repos", "skills"), "rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).stdout.trim();
+    // The full hash: a short one of digits only is no commit ID to the recognizer.
+    const draft = `Rebased \`skills!12 onto ${full}\` and #13.\n`;
+    const result = preflight(dir, draft, ["--fix"]);
+    assert.equal(result.status, 0, `expected clean after fix:\n${result.stdout}${result.stderr}`);
+    assert.doesNotMatch(fs.readFileSync(result.draft, "utf8"), /skills#13/);
+  });
+
   it("--fix beside a second shortcode map stops, names the file and leaves the draft", () => {
     // pandoscope/pandoscope#61: the guard reaches preflight, which used to
     // carry on without a map, repair nothing and name no file.

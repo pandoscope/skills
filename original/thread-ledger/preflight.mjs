@@ -38,17 +38,20 @@ function resolveHash(clones, config, hash) {
 }
 
 /**
- * What the replies of the session's earlier turns named (skills#411),
- * so the check reads a bare number as the reference list does.
+ * What the reference list reads the draft with (skills#411): the
+ * session's commit reader and the waybill clone's orders, and what the
+ * replies of the session's earlier turns named. So the check reads the
+ * draft as the list does.
  *
- * @returns {{keys: Set<string>}} empty before the first turn boundary
+ * @returns {{env: object, record: {keys: Set<string>}}} the record is
+ *   empty before the first turn boundary
  */
-function earlierRecord(ctx, config) {
-  if (!ctx.turnStart) return emptyRecord();
+function listReading(ctx, config) {
   const cache = readCache(ctx.root);
   const { orders } = readOrders(waybillOf(ctx.root));
   const env = readersOf(config, ctx.clones, orders, cache);
-  return recordOf(repliesIn(ctx.transcriptText, { from: null, to: ctx.turnStart }), env, cache);
+  if (!ctx.turnStart) return { env, record: emptyRecord() };
+  return { env, record: recordOf(repliesIn(ctx.transcriptText, { from: null, to: ctx.turnStart }), env, cache) };
 }
 
 /**
@@ -65,7 +68,8 @@ function earlierRecord(ctx, config) {
  */
 function lintDraft(text, ctx, config, fix) {
   const findings = [];
-  const violations = refViolations(text, config, knownPrs(ctx.events), earlierRecord(ctx, config)).filter(
+  const { env, record } = listReading(ctx, config);
+  const violations = refViolations(text, config, knownPrs(ctx.events), record, env).filter(
     (violation) => violation.canonical && !violation.link,
   );
   let fixed = text;

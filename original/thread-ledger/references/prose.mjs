@@ -41,12 +41,15 @@ function blankCode(text) {
  * @param {object} config the waybill's shortcode map
  * @param {Set<string>} [prs] `owner/repo#n` keys the ledger knows as pull requests
  * @param {{keys: Set<string>}} [record] what earlier replies named
+ * @param {object} [env] what `envOf` returns, with the readers the
+ *   reference list reads with, so a commit or an order counts in the
+ *   check as it counts in the list; without it none counts
  * @returns {{token: string, canonical: string|null, why: string, at: number, link: boolean}[]}
  *   each offending token, its canonical form when one is derivable, why,
  *   where it starts, and whether it is a markdown link; links first,
  *   then the rest in the order of the text
  */
-export function refViolations(prose, config, prs = new Set(), record = emptyRecord()) {
+export function refViolations(prose, config, prs = new Set(), record = emptyRecord(), env = envOf(config)) {
   const found = [];
   const { repos: shortcodes, url: forgeUrl } = forgeOf(config);
   const codeOf = new Map(Object.entries(shortcodes).map(([short, repo]) => [repo, short]));
@@ -111,7 +114,7 @@ export function refViolations(prose, config, prs = new Set(), record = emptyReco
   }
 
   const text = prepare(prose);
-  for (const token of readReferences(text, envOf(config), record)) {
+  for (const token of readReferences(text, env, record)) {
     if (!UNLINKED.has(token.kind) || token.rule === RULES.none) continue;
     const written = text.slice(token.start, token.end);
     // Inline code is quoted material: its reference names an item, and its style is its own.

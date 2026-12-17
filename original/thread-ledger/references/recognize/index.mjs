@@ -35,10 +35,9 @@ function urlShape(pattern, base) {
 /**
  * What the recognizers read with.
  *
- * DECISION:SCOPE — the prose check passes no commit reader: it holds
- * tickets and pull requests to their form, and the preflight resolves a
- * commit hash through the clones itself. So without a reader no commit
- * ID is a token, and a hash stays plain text to every recognizer.
+ * Without a commit reader no commit ID is a token, and a hash stays
+ * plain text to every recognizer. The list and the prose check pass the
+ * same readers, so a commit counts in both (skills#411).
  *
  * @param {object} config the waybill's shortcode map
  * @param {object} [readers]

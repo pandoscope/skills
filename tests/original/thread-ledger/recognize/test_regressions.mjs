@@ -273,6 +273,17 @@ describe("ProseCheck", () => {
     assert.equal(violation.canonical, `[em#50](${BASE}/${EM}/issues/50)`);
   });
 
+  it("reads a commit in inline code as the list does (review finding 0 of sk413)", () => {
+    // The span holds two references once the commit counts, so it names
+    // neither and serves as no name; #13 then names no repository.
+    const text = "Rebased `sk!12 onto abc1234` and #13.";
+    assert.deepEqual(
+      read(text).map(({ text: written, rule }) => ({ written, rule })),
+      [{ written: "#13", rule: RULES.none }],
+    );
+    assert.deepEqual(refViolations(text, MAP, new Set(), emptyRecord(), testEnv()), []);
+  });
+
   it("agrees with the list on the repository of every number that has none written", () => {
     const env = testEnv();
     const texts = [
