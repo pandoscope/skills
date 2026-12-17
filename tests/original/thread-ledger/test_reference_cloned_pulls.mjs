@@ -216,4 +216,18 @@ describe("SKILL.md on the clones the refresh asks (skills#402)", () => {
       `no sentence says what happens in a repository the session has not cloned:\n${section}`,
     );
   });
+
+  it("names the waybill's clone as left out of that list, and why (skills#416)", () => {
+    assert.ok(
+      sentences.some(
+        (sentence) =>
+          /waybill's clone/.test(sentence) &&
+          /not asked/.test(sentence) &&
+          /open pull requests/.test(sentence) &&
+          /orders/.test(sentence) &&
+          /own means/.test(sentence),
+      ),
+      `no sentence says the refresh does not ask the waybill's clone, and why:\n${section}`,
+    );
+  });
 });
