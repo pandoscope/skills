@@ -16,8 +16,10 @@ import {
   TRANSITIONS,
   WRITERS,
   counter,
+  referenceKind,
   requireTicketShape,
 } from "./schema.mjs";
+import { fold } from "./state.mjs";
 
 /**
  * Latest work-state event kind per thread.
@@ -31,6 +33,8 @@ export function currentStates(events) {
   for (const event of events) {
     if (METADATA_EVENTS.includes(event.ev)) continue;
     if (LOG_EVENTS.includes(event.ev)) continue;
+    // A subject's blocked state is not the thread's (skills#392).
+    if (event.subject !== undefined) continue;
     states[event.thread] = event.ev;
   }
   return states;
@@ -65,7 +69,8 @@ export function isStale(events, thread) {
  * Throw LedgerError unless `event` may follow `history`.
  *
  * Checks the event kind, the state machine, per-kind required fields,
- * the ticket XOR conversation-only guard, and parent existence.
+ * the ticket XOR conversation-only guard, and parent existence; an
+ * event that names a `subject` follows `validateSubject` (skills#392).
  */
 export function validate(event, history) {
   const kind = event.ev;
@@ -110,6 +115,10 @@ export function validate(event, history) {
   if (event.pr !== undefined) requireTicketShape("pr", event.pr);
 
   const state = currentStates(history)[thread] ?? "";
+  if (event.subject !== undefined) {
+    validateSubject(kind, event, history, thread, state);
+    return;
+  }
   if (METADATA_EVENTS.includes(kind)) {
     if (!state) {
       throw new LedgerError(`${kind} before ${JSON.stringify(thread)} was ever opened`);
@@ -134,14 +143,7 @@ export function validate(event, history) {
   if (kind === "progress" && !Number.isInteger(event.pct)) {
     throw new LedgerError("progress needs an integer 'pct'");
   }
-  if (kind === "blocked") {
-    if (!BLOCKED_ON.includes(event.on)) {
-      throw new LedgerError("blocked needs 'on': internal | external | principal");
-    }
-    if (!event.what) {
-      throw new LedgerError("blocked needs 'what' — one line naming the blocker");
-    }
-  }
+  if (kind === "blocked") validateBlock(event);
   if (kind === "parked" && !event.trigger) {
     throw new LedgerError(
       "parked needs a named 'trigger': a revisit condition without an " +
@@ -224,6 +226,70 @@ export function validateDiligence(digest) {
       `diligence.reset is either absent or true, got ${JSON.stringify(digest.reset)}`,
     );
   }
+}
+
+
+/**
+ * Throw LedgerError unless a `blocked` event names what it waits for.
+ *
+ * `on` is one of BLOCKED_ON, or a ticket, a pull request or an order
+ * that the blocked work waits for (skills#392).
+ */
+function validateBlock(event) {
+  if (!BLOCKED_ON.includes(event.on) && !referenceKind(event.on)) {
+    throw new LedgerError(
+      `blocked needs 'on': ${BLOCKED_ON.join(" | ")}, or a ticket owner/repo#1, ` +
+        `a pull request owner/repo!2 or an order id; got ${JSON.stringify(event.on)}`,
+    );
+  }
+  if (!event.what) {
+    throw new LedgerError("blocked needs 'what' — one line naming the blocker");
+  }
+}
+
+
+/**
+ * Rules for a `blocked` or `unblocked` event that names a subject (skills#392).
+ *
+ * Such an event says what waits inside a live thread and leaves the
+ * thread's own state as it is, so it is legal wherever the thread is
+ * live. Per subject it follows the thread's own pair: `blocked` while
+ * the subject is not blocked, `unblocked` while it is.
+ *
+ * @param {string} kind the event's kind
+ * @param {object} event the event, whose `subject` is set
+ * @param {object[]} history the events before it
+ * @param {string} thread the event's thread
+ * @param {string} state the thread's work state, "" before it was opened
+ * @throws {LedgerError} for a subject on another kind, a subject that is
+ *   no reference, a thread not live, a second `blocked` or an `unblocked`
+ *   without one, or a `blocked` whose `on` or `what` is not valid
+ */
+function validateSubject(kind, event, history, thread, state) {
+  if (kind !== "blocked" && kind !== "unblocked") {
+    throw new LedgerError(`subject is legal on blocked and unblocked only, not on ${kind}`);
+  }
+  if (!referenceKind(event.subject)) {
+    throw new LedgerError(
+      `subject must be a ticket owner/repo#1, a pull request owner/repo!2 or an order id, ` +
+        `got ${JSON.stringify(event.subject)}`,
+    );
+  }
+  if (!state) throw new LedgerError(`${kind} before ${JSON.stringify(thread)} was ever opened`);
+  if (TERMINAL.includes(state)) throw new LedgerError(`${kind}: ${JSON.stringify(thread)} is ${state}`);
+  // The fold is the one reading of a subject's state.
+  const open = fold(history.filter((item) => item.thread === thread))[0]?.subjects ?? {};
+  const blocked = Object.hasOwn(open, event.subject);
+  if (kind === "blocked" && blocked) {
+    throw new LedgerError(
+      `${event.subject} is already blocked in ${JSON.stringify(thread)}; ` +
+        "end it with unblocked and the same subject first",
+    );
+  }
+  if (kind === "unblocked" && !blocked) {
+    throw new LedgerError(`${event.subject} is not blocked in ${JSON.stringify(thread)}; nothing to unblock`);
+  }
+  if (kind === "blocked") validateBlock(event);
 }
 
 

@@ -3,7 +3,7 @@
 // Escaping first: a thread title is text the principal typed, and it
 // reaches the page inside markup. Header contract: `../views.mjs`.
 
-import { TICKET_RE, forgeOf, tierOf } from "../core.mjs";
+import { TICKET_RE, blockKind, forgeOf, tierOf } from "../core.mjs";
 
 const AMP = /&/g;
 
@@ -56,7 +56,7 @@ export function linkify(text, forge = {}) {
 
 /** The card's state, as a class the border and pill both read. */
 export function stateClass(thread) {
-  if (thread.blocked) return `s-blocked-${thread.blocked.on}`;
+  if (thread.blocked) return `s-blocked-${blockKind(thread.blocked.on)}`;
   if (thread.parked) return "s-parked";
   return "";
 }
@@ -81,7 +81,7 @@ export function pills(thread) {
       principal: "blocked · you",
       internal: "blocked",
       external: "external",
-    }[thread.blocked.on];
+    }[blockKind(thread.blocked.on)];
     out.push(pill(label, thread.blocked.what));
   }
   if (thread.parked) out.push(pill("parked", `trigger: ${thread.parked}`));
