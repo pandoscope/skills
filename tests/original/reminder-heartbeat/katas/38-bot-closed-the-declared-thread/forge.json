@@ -1,0 +1,25 @@
+{
+  "user": {
+    "login": "kata-agent"
+  },
+  "repos/o/r/issues/54": {
+    "number": 54,
+    "created_at": "2026-01-05T09:00:00Z",
+    "updated_at": "2026-08-03T15:19:38Z",
+    "user": {
+      "login": "kata-agent"
+    }
+  },
+  "repos/o/r/issues/54/timeline?per_page=100&page=1": [
+    {
+      "event": "commented",
+      "created_at": "2026-08-03T15:19:38Z",
+      "actor": {
+        "login": "kata-agent"
+      },
+      "user": {
+        "login": "kata-agent"
+      }
+    }
+  ]
+}

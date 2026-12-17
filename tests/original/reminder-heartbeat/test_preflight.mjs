@@ -16,6 +16,8 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { forgeEnv } from "./staging.mjs";
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HEARTBEAT = path.join(HERE, "../../../original/thread-ledger/heartbeat.mjs");
 const KATAS = path.join(HERE, "katas");
@@ -53,7 +55,7 @@ function preflight(dir, draftText, extraArgs = []) {
       input: stdin,
       encoding: "utf8",
       env: {
-        PATH: process.env.PATH,
+        ...forgeEnv(dir),
         HOME: path.join(dir, "home"),
         SESSION_MEMORY_ROOT: path.join(dir, "store"),
         WORKSPACE_ROOT: path.join(dir, "workspace"),

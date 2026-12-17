@@ -1,0 +1,14 @@
+{
+  "user": {
+    "login": "kata-agent"
+  },
+  "repos/o/r/issues/82": {
+    "number": 82,
+    "created_at": "2026-01-05T09:00:00Z",
+    "updated_at": "2026-01-05T09:00:00Z",
+    "user": {
+      "login": "kata-agent"
+    }
+  },
+  "repos/o/r/issues/82/timeline?per_page=100&page=1": []
+}

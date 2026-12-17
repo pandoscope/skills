@@ -308,6 +308,23 @@ function resultText(content) {
 }
 
 
+/**
+ * The declared tickets the forge records a write to since `since`
+ * (skills#377). Stub: built in the next commit.
+ *
+ * @param {string[]} tickets lowercase `owner/repo#n` strings
+ * @param {string} since the turn's start, as an ISO timestamp
+ * @param {(endpoint: string) => any} api answers one `gh api` endpoint
+ * @returns {{written: Set<string>, unverified: string[], account: string|null, error: string|null}}
+ */
+export function forgeWrites(tickets, since, api) {
+  void tickets;
+  void since;
+  void api;
+  return { written: new Set(), unverified: [], account: null, error: null };
+}
+
+
 /** Refs the ledger knows to be PRs: every `pr` a thread event carried. */
 export function knownPrs(events) {
   const known = new Set();

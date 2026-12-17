@@ -1,0 +1,6 @@
+{"type": "user", "timestamp": "2026-08-03T15:10:00.000Z", "message": {"role": "user", "content": "See where the ticket stands."}}
+{"type": "assistant", "timestamp": "2026-08-03T15:12:00.000Z", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_kata_80a", "name": "Bash", "input": {"command": "gh api repos/o/r/issues/61 --jq '.state, .comments'", "description": "Read the ticket"}}]}}
+{"type": "user", "timestamp": "2026-08-03T15:12:02.000Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_kata_80a", "content": "open\n2"}]}}
+{"type": "assistant", "timestamp": "2026-08-03T15:13:00.000Z", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_kata_80b", "name": "Bash", "input": {"command": "gh api repos/o/r/issues/61/comments --jq '.[].body'", "description": "Read its comments"}}]}}
+{"type": "user", "timestamp": "2026-08-03T15:13:02.000Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_kata_80b", "content": "Slice landed.\nLooks good to me."}]}}
+{"type": "assistant", "timestamp": "2026-08-03T15:19:30.114Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "Read it; it needs nothing from this turn."}]}}
