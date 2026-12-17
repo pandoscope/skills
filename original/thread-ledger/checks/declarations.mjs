@@ -186,9 +186,15 @@ export function checkTicketsUpdated(ctx) {
     reason: [
       "The turn is not complete until every ticket it declared heard " +
         `about it. Declared and never written to this turn: ` +
-        `${missing.join(", ")}. Update each one on the forge, or waive ` +
-        "it explicitly — redeclare with a waiver per ticket, which is " +
-        "logged as a claim:",
+        `${missing.join(", ")}.`,
+      "",
+      "A ticket created with gh api counts when the call prints its URL: " +
+        "end the create with --jq .html_url. A number captured into a " +
+        "variable, printed with a prefix or created in a loop is not " +
+        "counted (pandoscope/skills#377).",
+      "",
+      "Update each one on the forge, or waive it explicitly — redeclare " +
+        "with a waiver per ticket, which is logged as a claim:",
       "",
       `  node ${LEDGER} declare <your declaration> --no-update "<owner/repo#n> <why>"`,
     ].join("\n"),
