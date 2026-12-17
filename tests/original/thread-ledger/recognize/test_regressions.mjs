@@ -121,6 +121,14 @@ const CASES = [
     ],
   },
   {
+    name: "a name near the number serves its whole list item, across sentences (review finding 2 of sk413)",
+    text: "- decision-memory has two open PRs. Merge #12 first.\n- #13 is unrelated.",
+    refs: [
+      { text: "#12", repo: DM, n: 12, sigil: "#", rule: RULES.nameNear },
+      { text: "#13", repo: null, n: 13, sigil: "#", rule: RULES.none },
+    ],
+  },
+  {
     name: "of several names near a number, the last one before it wins",
     text: "sk#12 waits on dm, and #5 too",
     refs: [
