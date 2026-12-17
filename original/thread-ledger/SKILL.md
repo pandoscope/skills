@@ -342,6 +342,8 @@ The list has two parts
 The command writes the first to `LEDGER_OPEN_PATH`, else `open-in-session.md` under `--repos`,
 and prints a line naming it and its ticket count, then **This turn**
 ([skills#394](https://github.com/pandoscope/skills/issues/394)).
+The file's sections are, in order: Ready for your approval; Waiting for your answer; Returned, waiting for the session; Running; Blocked; Everything else open; Pull requests that only advance
+([skills#392](https://github.com/pandoscope/skills/issues/392)).
 The file goes in its work tree's `.git/info/exclude`; a failed write is said there and fails nothing,
 and a failed exclude entry is said as such.
 **Open in the session** lists each thread this session wrote to that the ledger does not hold as finished,
