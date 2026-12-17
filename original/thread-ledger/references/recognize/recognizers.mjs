@@ -174,15 +174,15 @@ const JOIN = String.raw`(?:\s*,\s*(?:and\s+|or\s+)?|\s+and\s+|\s+or\s+|\s*&\s*)`
  * Numbers without a sigil that follow one of the nouns pull request,
  * PR, ticket or issue.
  *
- * DECISION:SCOPE — the numbers must stand right after the noun, joined
- * by commas, "and", "or" or "&", after at most a verb "are", "is",
- * "were", "was" or "numbered" and a colon: "PRs are 12, 34". A number
- * elsewhere in the sentence counts lines or tests, as in "PR sk!12
- * changes 40 lines", so the Spec's "near" is read as "right after".
+ * Nothing stands between noun and number but colons and the words is,
+ * are, was, were, number and numbered, as the Spec of skills#411 says:
+ * "PRs are 12, 34", "PR number 12", "PRs are numbered: 12". The numbers
+ * are joined by commas, "and", "or" or "&". A number elsewhere in the
+ * sentence counts lines or tests, as in "PR sk!12 changes 40 lines".
  */
 function nounNumber(text) {
   const run = new RegExp(
-    String.raw`\b(pull requests?|PRs?|tickets?|issues?)(?:\s+(?:are|is|were|was|numbered))?\s*:?\s*(${NUMBER}(?:${JOIN}${NUMBER})*)`,
+    String.raw`\b(pull requests?|PRs?|tickets?|issues?)(?:\s*:|\s+(?:is|are|was|were|number|numbered)\b)*\s*(${NUMBER}(?:${JOIN}${NUMBER})*)`,
     "gi",
   );
   const tokens = [];

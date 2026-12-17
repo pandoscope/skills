@@ -69,6 +69,11 @@ const CASES = [
     ],
   },
   {
+    name: "the word number may stand between noun and number (review finding 3 of sk413)",
+    text: "The decision-memory PR number 12 is open.",
+    refs: [{ text: "12", repo: DM, n: 12, sigil: "!", rule: RULES.nounNameNear }],
+  },
+  {
     name: "a ticket noun keeps the ticket sigil",
     text: "The em tickets are 7 and 8.",
     refs: [

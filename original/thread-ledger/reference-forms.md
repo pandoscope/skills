@@ -13,8 +13,9 @@ Of several names near a number, the last one before it wins.
 - A repository name of the shortcode map with a sigil, such as `evidence-memory#48`.
 - A bare `#n` or `!n` with a shortcode or repository name near it:
   "decision-memory pull requests #12, #34 and #56".
-- Numbers right after one of the nouns pull request, PR, ticket or issue, with a name near them:
-  "Open decision-memory PRs are 12, 34, 56."
+- Numbers after one of the nouns pull request, PR, ticket or issue, with a name near them.
+  Nothing stands between noun and number but a colon or the words is, are, was, were, number and numbered:
+  "Open decision-memory PRs are 12, 34, 56." and "The decision-memory PR number 12 is open."
 - A number with a name near it, when an earlier reply of the session named that repository's item.
 - A bare `#n` or `!n` with no name near it, when earlier replies named exactly one item numbered so.
 - Inline code that holds exactly one reference of these forms.

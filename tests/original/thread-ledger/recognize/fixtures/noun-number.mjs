@@ -24,6 +24,15 @@ export const CASES = [
       { text: "8", kind: "number", n: 8, noun: "ticket" },
     ],
   },
+  { text: "The decision-memory PR number 12 is open.", tokens: [{ text: "12", kind: "number", n: 12, noun: "pull" }] },
+  {
+    text: "The em PRs are numbered: 12 and 13.",
+    tokens: [
+      { text: "12", kind: "number", n: 12, noun: "pull" },
+      { text: "13", kind: "number", n: 13, noun: "pull" },
+    ],
+  },
   { text: "PR sk!12 changes 40 lines", tokens: [] },
+  { text: "The em PR has 12 commits.", tokens: [] },
   { text: "2 tickets remain", tokens: [] },
 ];
