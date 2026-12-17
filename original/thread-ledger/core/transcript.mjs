@@ -164,6 +164,28 @@ export function lastAssistantText(text) {
  *   the turn made no tool call
  */
 export function turnWork(text, since, headings = []) {
+  const { blocks, worked } = textBlocks(text, since, headings);
+  return blocks.slice(0, worked);
+}
+
+
+/**
+ * Every text block of the assistant since `since`, the reply after the
+ * last tool call included (skills#411): what the turn said, as
+ * `turnWork` reads it, without the cut at the last tool call.
+ *
+ * @param {string} text the transcript JSONL
+ * @param {string|Date|null} since the turn's start; null reads from the top
+ * @param {(string|RegExp)[]} [headings] the lines that open text to leave out, as for `turnWork`
+ * @returns {string[]} the text blocks, in transcript order
+ */
+export function turnTexts(text, since, headings = []) {
+  return textBlocks(text, since, headings).blocks;
+}
+
+
+/** The text blocks since `since`, and how many came before the last tool call. */
+function textBlocks(text, since, headings) {
   const boundary = since ? new Date(since).getTime() : null;
   const blocks = [];
   let worked = 0;
@@ -195,7 +217,7 @@ export function turnWork(text, since, headings = []) {
       if (block?.type === "tool_use") worked = blocks.length;
     }
   }
-  return blocks.slice(0, worked);
+  return { blocks, worked };
 }
 
 

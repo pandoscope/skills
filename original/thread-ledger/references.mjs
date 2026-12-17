@@ -13,9 +13,10 @@ import path from "node:path";
 import { LedgerError, TERMINAL, currentStates } from "./core.mjs";
 import { refreshOpen } from "./references/cache.mjs";
 import { TURN_HEADING } from "./references/headings.mjs";
-import { activeIn, namedIn, openedIn, recordedIn, sessionOf, turnWindows } from "./references/named.mjs";
+import { activeIn, commitOf, namedIn, openedIn, recordedIn, repliesIn, sessionOf, turnWindows } from "./references/named.mjs";
 import { reconcileLabels } from "./references/labels.mjs";
 import { readOrders } from "./references/orders.mjs";
+import { emptyRecord, envOf, recordOf } from "./references/recognize/index.mjs";
 import { SECTION_LEVEL, openSections } from "./references/sections.mjs";
 import { buildTree, headLookup, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
 
@@ -95,6 +96,28 @@ function rootThreads(nodes, shown) {
 }
 
 /**
+ * What the recognizers read with: the shortcode map, the session's
+ * clones for commit IDs, and the waybill clone's orders with their
+ * subjects, and the orders the cache knows by name alone.
+ *
+ * @param {object} config the waybill's shortcode map
+ * @param {{name: string, path: string}[]} clones the session's clones
+ * @param {Map<string, {subject: string|null}>} orders the waybill clone's orders
+ * @param {{orders: object}} cache the reference cache
+ * @returns {object} what `envOf` returns; each commit ID is looked up once
+ */
+export function readersOf(config, clones, orders, cache) {
+  const subjects = new Map([...orders].map(([name, order]) => [name, order.subject]));
+  for (const name of Object.keys(cache.orders)) if (!subjects.has(name)) subjects.set(name, null);
+  const commits = new Map();
+  const lookup = (hash) => {
+    if (!commits.has(hash)) commits.set(hash, commitOf(clones, config, hash));
+    return commits.get(hash);
+  };
+  return envOf(config, { commitOf: lookup, orders: subjects });
+}
+
+/**
  * Build the reference list.
  *
  * DECISION:SCOPE — the first part holds every thread this session wrote
@@ -166,12 +189,18 @@ export function referenceList(turn) {
   const now = turn.now ?? new Date().toISOString();
   const reading = sessionOf({ events, session, config });
   const { orders, note } = readOrders(turn.waybillRoot);
-  const orderNames = new Set([...orders.keys(), ...Object.keys(cache.orders)]);
   const waybillName = path.basename(path.resolve(turn.waybillRoot));
   const waybill = Object.values(reading.repos).find((repo) => repo.split("/").pop() === waybillName) ?? null;
 
+  const env = readersOf(config, clones, orders, cache);
   const windows = turnWindows(transcriptText, turnStart);
-  const perWindow = windows.map((window) => namedIn(reading, { ...window, transcriptText, clones, config, orderNames }));
+  // Each window reads with the record of the replies of the windows before it (skills#411).
+  let record = emptyRecord();
+  const perWindow = windows.map((window) => {
+    const items = namedIn(reading, { ...window, transcriptText, env, record });
+    record = recordOf(repliesIn(transcriptText, window), env, cache, record);
+    return items;
+  });
   const current = windows[windows.length - 1];
   const turnItems = perWindow[perWindow.length - 1];
   const active = activeIn(reading, current);

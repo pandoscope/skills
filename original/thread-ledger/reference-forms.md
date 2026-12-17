@@ -1,0 +1,33 @@
+# Reference forms
+
+The reference list and the preflight's prose check read a reply's references in the forms below
+([skills#411](https://github.com/pandoscope/skills/issues/411)).
+Both read through the same recognizers and resolver, in `references/recognize/`,
+so the check links a number the list links, and passes one that names no repository.
+
+"Near" means in the same sentence or list item.
+Of several names near a number, the last one before it wins.
+
+- A link to a ticket, pull request, comment or commit; `owner/repo#n`; a shortcode reference;
+  a commit ID found in the session's clones.
+- A repository name of the shortcode map with a sigil, such as `evidence-memory#48`.
+- A bare `#n` or `!n` with a shortcode or repository name near it:
+  "decision-memory pull requests #12, #34 and #56".
+- Numbers right after one of the nouns pull request, PR, ticket or issue, with a name near them:
+  "Open decision-memory PRs are 12, 34, 56."
+- A number with a name near it, when an earlier reply of the session named that repository's item.
+- A bare `#n` or `!n` with no name near it, when earlier replies named exactly one item numbered so.
+- Inline code that holds exactly one reference of these forms.
+- A branch `claude/<code><n>-<desc>`: each `<code><n>` token names a ticket,
+  and a token without a code names no repository.
+- An order's name, which names its order pull request and its subject.
+
+An earlier reply named an item when it qualified the number with a repository,
+or when the store's reference cache holds the item as found.
+A miss in the cache never counts.
+
+A bare number that fits no form stands unlinked as `#n (no repository named)`,
+and the forge is not asked about it.
+
+A new form adds one recognizer to the registry in `references/recognize/recognizers.mjs`
+and one fixture table under `tests/original/thread-ledger/recognize/fixtures/`.

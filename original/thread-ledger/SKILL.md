@@ -396,6 +396,8 @@ pandoscope/agentic-engineering-template#431 defines the label.
 A read the verdict needs that fails, or a write the forge refuses, leaves the label as it is and is named on stderr.
 The waybill's result check of pandoscope/agentic-engineering-template#330 replaces this reconcile.
 
+[reference-forms.md](reference-forms.md) lists the forms in which the work names a reference.
+
 Each ticket and pull request gets a line with its state in capitals, its link in the shortcode form and its title:
 `XXX#n` for tickets, `XXX!n` for PRs, `XXX@<hash>` for commits.
 In the file a title stands whole, and an open ticket's line has no state; a closed ticket keeps `CLOSED`.
