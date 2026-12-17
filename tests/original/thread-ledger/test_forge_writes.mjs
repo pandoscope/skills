@@ -33,14 +33,17 @@ function forge(answers) {
   return { api, asked };
 }
 
-/** The answers for one ticket: the issue, then its timeline pages. */
-function ticket(ref, { created = BEFORE, author = ACCOUNT, pages = [[]] } = {}) {
+/**
+ * The answers for one ticket: the issue, then its timeline pages. The
+ * issue was last updated when it was created unless `updated` says when.
+ */
+function ticket(ref, { created = BEFORE, updated = created, author = ACCOUNT, pages = [[]] } = {}) {
   const [, repo, n] = /^(.+)#(\d+)$/.exec(ref);
   const answers = {
     [`repos/${repo}/issues/${n}`]: {
       number: Number(n),
       created_at: created,
-      updated_at: created,
+      updated_at: updated,
       user: { login: author },
     },
   };
@@ -210,5 +213,100 @@ describe("ForgeWritesUnanswered", () => {
     }
     const result = forgeWrites(["o/r#61"], SINCE, forge(answers).api);
     assert.deepEqual(result.unverified, ["o/r#61"]);
+  });
+});
+
+describe("ForgeWritesAnyEventByTheAccount", () => {
+  // skills#444, rule 1: every timeline event by the account after the
+  // turn's start counts, whatever its kind.
+  const kinds = ["unlabeled", "assigned", "unassigned", "milestoned", "demilestoned", "locked", "pinned"];
+
+  for (const kind of kinds) {
+    it(`counts the account's ${kind} event after the turn began`, () => {
+      const { api } = forge(signedIn(ticket("o/r#61", { pages: [[event(kind)]] })));
+      assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], ["o/r#61"]);
+    });
+  }
+
+  it("does not count an unlabeled event from before the turn", () => {
+    const { api } = forge(signedIn(ticket("o/r#61", { pages: [[event("unlabeled", BEFORE)]] })));
+    assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], []);
+  });
+
+  it("does not count an assigned event by another account", () => {
+    const { api } = forge(
+      signedIn(ticket("o/r#61", { pages: [[event("assigned", DURING, OTHER)]] })),
+    );
+    assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], []);
+  });
+
+  it("counts an event of a kind the forge adds later", () => {
+    const { api } = forge(signedIn(ticket("o/r#61", { pages: [[event("issue_type_added")]] })));
+    assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], ["o/r#61"]);
+  });
+
+  it("does not count the account being mentioned and subscribed by another account's comment", () => {
+    const mention = [
+      event("commented", DURING, OTHER),
+      event("mentioned", DURING, ACCOUNT),
+      event("subscribed", DURING, ACCOUNT),
+    ];
+    const { api } = forge(signedIn(ticket("o/r#61", { updated: DURING, pages: [mention] })));
+    assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], []);
+  });
+});
+
+describe("ForgeWritesUpdatedAt", () => {
+  // skills#444, rule 2: an `updated_at` after the turn's start counts
+  // when no timeline event by another account lies after it.
+
+  it("counts a body edit: updated during the turn, with no event", () => {
+    const { api } = forge(signedIn(ticket("o/r#61", { updated: DURING })));
+    assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], ["o/r#61"]);
+  });
+
+  it("counts an update stamped in the second the turn began", () => {
+    const { api } = forge(signedIn(ticket("o/r#61", { updated: "2026-12-17T10:00:00Z" })));
+    assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], ["o/r#61"]);
+  });
+
+  it("counts a body edit when another account's events all lie before the turn", () => {
+    const old = [event("commented", BEFORE, OTHER), event("labeled", BEFORE, OTHER)];
+    const { api } = forge(signedIn(ticket("o/r#61", { updated: DURING, pages: [old] })));
+    assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], ["o/r#61"]);
+  });
+
+  it("does not count an update another account's comment made", () => {
+    const { api } = forge(
+      signedIn(ticket("o/r#61", { updated: DURING, pages: [[event("commented", DURING, OTHER)]] })),
+    );
+    assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], []);
+  });
+
+  it("does not count an update when another account's event is on a later timeline page", () => {
+    const old = Array.from({ length: 100 }, () => event("commented", BEFORE, OTHER));
+    const { api } = forge(
+      signedIn(
+        ticket("o/r#61", { updated: DURING, pages: [old, [event("labeled", DURING, OTHER)]] }),
+      ),
+    );
+    assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], []);
+  });
+
+  it("does not count an update when an event during the turn names no actor", () => {
+    const anonymous = { event: "labeled", created_at: DURING };
+    const { api } = forge(signedIn(ticket("o/r#61", { updated: DURING, pages: [[anonymous]] })));
+    assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], []);
+  });
+
+  it("counts the account's own event even when another account's event follows it", () => {
+    const both = [event("unlabeled", DURING, ACCOUNT), event("commented", DURING, OTHER)];
+    const { api } = forge(signedIn(ticket("o/r#61", { updated: DURING, pages: [both] })));
+    assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], ["o/r#61"]);
+  });
+
+  it("does not count an update from before the turn", () => {
+    const { api } = forge(signedIn(ticket("o/r#61", { updated: BEFORE })));
+    assert.deepEqual([...forgeWrites(["o/r#61"], SINCE, api).written], []);
   });
 });
