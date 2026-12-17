@@ -303,6 +303,11 @@ for (const name of ["SKILL.md", "recording.md"]) {
     assert.match(text, /session pushes the sub-agent's commits/, `${name} must say the session pushes the sub-agent's commits`);
     assert.match(
       text,
+      /session pushes the sub-agent's commits,? without asking the principal,?\s+and writes the/,
+      `${name} must say the session pushes and writes the description without asking the principal (skills#423, review_spec-fidelity_sonnet_sk426_1 finding 0)`,
+    );
+    assert.match(
+      text,
       /writes the (session's )?pull request(['’]s)? description from the `pref-extract:?` commit(['’]s)? body/,
       `${name} must say the session writes the description from the pref-extract commit body`,
     );
