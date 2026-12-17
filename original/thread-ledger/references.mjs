@@ -90,6 +90,22 @@ function clonedRepos(clones, repos) {
   return [...new Set(found)];
 }
 
+/**
+ * The ticket or pull request an item names, as a key of the tree.
+ *
+ * @param {object} item an item, as `namedIn` returns it
+ * @param {Map<string, {subject: string|null}>} orders the waybill clone's orders
+ * @param {(name: string) => string} repoOf a repository's `owner/repo` from its shortcode or name
+ * @returns {string|null} a `ref` item's key; an `order` item's subject,
+ *   when its order file names one; null for any other item
+ */
+function namedKey(item, orders, repoOf) {
+  if (item.type === "ref") return item.key;
+  if (item.type !== "order") return null;
+  const at = /^(.+)#(\d+)$/.exec(orders.get(item.name)?.subject ?? "");
+  return at ? `${repoOf(at[1])}#${at[2]}` : null;
+}
+
 /** The thread of each shown root, so empty groups stay out. */
 function rootThreads(nodes, shown) {
   return new Set([...nodes.values()].filter((node) => !node.parent && shown.has(node.id)).map((node) => node.thread));
@@ -207,8 +223,9 @@ export function referenceList(turn) {
   const owned = reading.threads.flatMap((slug) => reading.owned.get(slug).map((item) => ({ ...item, thread: slug })));
   const items = [...owned, ...perWindow.flat()];
   // The turn's guess keeps its mark, however earlier replies or a thread
-  // named the item; the turn's own naming in another form clears it (skills#411).
-  const plain = new Set(turnItems.filter((item) => item.type === "ref" && !item.guess).map((item) => item.key));
+  // named the item; the turn's own naming in another form clears it, an
+  // order name's naming of its subject too (skills#411).
+  const plain = new Set(turnItems.filter((item) => !item.guess).map((item) => namedKey(item, orders, reading.repoOf)));
   const guessed = new Set(turnItems.filter((item) => item.guess && !plain.has(item.key)).map((item) => item.key));
 
   const missed = [];

@@ -16,8 +16,10 @@ import {
   references,
   sessionRoot,
   transcriptOf,
+  orderPull,
   turnPart,
   userTurn,
+  waybillOrders,
   work,
 } from "./reference_fixtures.mjs";
 
@@ -204,6 +206,26 @@ describe("ReferenceRecognize", () => {
     const lines = turnPart(result.stdout).split("\n");
     assert.ok(lines.includes("    - [sk!60](https://github.com/pandoscope/skills/pull/60) (advances) (guess)"), lines.join("\n"));
     assert.ok(lines.some((line) => /\[sk!60\].* - Fix it, unblock it \(guess\)$/.test(line)), lines.join("\n"));
+  });
+
+  it("leaves no mark on a guessed item that an order name of the turn names as its subject (finding 3 of review_spec-fidelity_opus_sk413_10)", () => {
+    const order = "implement_build_opus_sk77_1";
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], {
+      codes: { ...CODES, wb: "pandoscope/waybill" },
+      replies: {
+        ...REPLIES,
+        [`repos/pandoscope/waybill/pulls?state=all&head=pandoscope:order/${order}`]: [orderPull(605, order)],
+      },
+    });
+    waybillOrders(s, [{ name: order, role: "implementer", pass: "build", subject: "pandoscope/skills#77", tickets: ["pandoscope/skills#77"] }]);
+    const transcript = transcriptOf(
+      s.base,
+      work("2026-12-10T10:01:00.000Z", `Picked up sk#12. Then #77 is next. Placed ${order}.`, "t1"),
+    );
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    const lines = turnPart(result.stdout).split("\n");
+    assert.ok(lines.includes("  - OPEN: [sk#77](https://github.com/pandoscope/skills/issues/77) - Guessed item"), lines.join("\n"));
   });
 
   it("guesses from a name in an earlier text block of the same reply (finding 5 of review_spec-fidelity_opus_sk413_8)", () => {
