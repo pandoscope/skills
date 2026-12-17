@@ -15,19 +15,23 @@ import { describe, it } from "node:test";
 import { referenceList } from "../../../original/thread-ledger/references.mjs";
 import { readCache } from "../../../original/thread-ledger/references/cache.mjs";
 import {
+  PASSING,
   SESSION,
   TURN,
   URL,
   appendRecords,
+  checkRuns,
+  dispositions,
   ghCalls,
   git,
   issue,
   opened,
-  orderPull,
+  orderReplies,
   pull,
   pullFrom,
   recordsPr,
   references,
+  review,
   sessionRoot,
   transcriptOf,
   userTurn,
@@ -59,26 +63,6 @@ const PULLS = (repo) => `repos/${repo}/pulls?state=open&per_page=100&page=1`;
 /** The check runs of pull request `n`'s head, the first page. */
 const CHECKS = (repo, n) => `repos/${repo}/commits/refs/pull/${n}/head/check-runs?per_page=100&page=1`;
 
-/** Check runs as the forge answers them: each `[name, conclusion]`, a null conclusion still running. */
-function checkRuns(runs) {
-  return {
-    total_count: runs.length,
-    check_runs: runs.map(([name, conclusion], at) => ({
-      id: at + 1,
-      name,
-      status: conclusion === null ? "in_progress" : "completed",
-      conclusion,
-    })),
-  };
-}
-
-/** Checks that pass apart from the approval gate, which fails, and the aggregate that waits on it. */
-const PASSING = checkRuns([
-  ["prek (all hooks, all files)", "success"],
-  ["merge approval", "failure"],
-  ["ci-ok", "failure"],
-]);
-
 /**
  * A pull request of the open list as the pulls endpoint returns it, from
  * branch `head` into `base`, closing sk#12 as `pullSession`'s do. The
@@ -86,49 +70,6 @@ const PASSING = checkRuns([
  */
 function listed(n, title, head, base = "main") {
   return { ...pullFrom(n, title, head, { body: "CLOSES #12" }), base: { ref: base } };
-}
-
-/** The forge's answers for orders' waybill pull requests, `[name, n, state]` each. */
-function orderReplies(list) {
-  const replies = {};
-  for (const [name, n, state = "open"] of list) {
-    replies[`repos/pandoscope/waybill/pulls?state=all&head=pandoscope:order/${name}`] = [orderPull(n, name, state)];
-  }
-  return replies;
-}
-
-/** A complete review of pull request `pr` with `findings` findings. */
-function review(name, pr, findings = 0) {
-  return {
-    name,
-    subject: `${SKILLS}#${pr}`,
-    tickets: [`${SKILLS}#12`],
-    result: { state: "complete", findings: Array.from({ length: findings }, (_, at) => ({ at: `a.mjs:${at + 1}` })) },
-  };
-}
-
-/**
- * Commit disposition files on the waybill's main, and leave main as a fetch leaves `origin/main`.
- *
- * @param {{base: string}} s the session root
- * @param {Record<string, string[]>} files an order's name → the status of each finding
- */
-function dispositions(s, files) {
-  const waybill = path.join(s.base, "waybill");
-  fs.mkdirSync(path.join(waybill, "dispositions"), { recursive: true });
-  for (const [name, statuses] of Object.entries(files)) {
-    const entries = statuses.flatMap((status, at) => [
-      `  - finding: ${at}`,
-      `    at: "a.mjs:${at + 1}"`,
-      `    owner: [${SKILLS}#40]`,
-      `    status: "${status}"`,
-    ]);
-    const text = [`order: ${name}`, `findings: results/${name}.json`, `reviewed_head: ${SKILLS}@abc`, "entries:", ...entries, ""];
-    fs.writeFileSync(path.join(waybill, "dispositions", `${name}.yml`), text.join("\n"));
-  }
-  git(waybill, "add", "-A");
-  git(waybill, "commit", "-q", "-m", "dispositions");
-  git(waybill, "update-ref", "refs/remotes/origin/main", "HEAD");
 }
 
 /** Run one turn whose work reads `body`, and fail on a non-zero exit. */

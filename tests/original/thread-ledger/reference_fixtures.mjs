@@ -366,3 +366,69 @@ export function pullFrom(n, title, head, { state = "open", merged = false, body 
     head: { ref: head },
   };
 }
+
+/** The repository of the review fixtures below. */
+const REVIEWED = "pandoscope/skills";
+
+/** Check runs as the forge answers them: each `[name, conclusion]`, a null conclusion still running. */
+export function checkRuns(runs) {
+  return {
+    total_count: runs.length,
+    check_runs: runs.map(([name, conclusion], at) => ({
+      id: at + 1,
+      name,
+      status: conclusion === null ? "in_progress" : "completed",
+      conclusion,
+    })),
+  };
+}
+
+/** Checks that pass apart from the approval gate, which fails, and the aggregate that waits on it. */
+export const PASSING = checkRuns([
+  ["prek (all hooks, all files)", "success"],
+  ["merge approval", "failure"],
+  ["ci-ok", "failure"],
+]);
+
+/** The forge's answers for orders' waybill pull requests, `[name, n, state]` each. */
+export function orderReplies(list) {
+  const replies = {};
+  for (const [name, n, state = "open"] of list) {
+    replies[`repos/pandoscope/waybill/pulls?state=all&head=pandoscope:order/${name}`] = [orderPull(n, name, state)];
+  }
+  return replies;
+}
+
+/** A complete spec-fidelity review of pandoscope/skills pull request `pr` with `findings` findings, for `waybillOrders`. */
+export function review(name, pr, findings = 0) {
+  return {
+    name,
+    subject: `${REVIEWED}#${pr}`,
+    tickets: [`${REVIEWED}#12`],
+    result: { state: "complete", findings: Array.from({ length: findings }, (_, at) => ({ at: `a.mjs:${at + 1}` })) },
+  };
+}
+
+/**
+ * Commit disposition files on the waybill's main, and leave main as a fetch leaves `origin/main`.
+ *
+ * @param {{base: string}} s the session root
+ * @param {Record<string, string[]>} files an order's name → the status of each finding
+ */
+export function dispositions(s, files) {
+  const waybill = path.join(s.base, "waybill");
+  fs.mkdirSync(path.join(waybill, "dispositions"), { recursive: true });
+  for (const [name, statuses] of Object.entries(files)) {
+    const entries = statuses.flatMap((status, at) => [
+      `  - finding: ${at}`,
+      `    at: "a.mjs:${at + 1}"`,
+      `    owner: [${REVIEWED}#40]`,
+      `    status: "${status}"`,
+    ]);
+    const text = [`order: ${name}`, `findings: results/${name}.json`, `reviewed_head: ${REVIEWED}@abc`, "entries:", ...entries, ""];
+    fs.writeFileSync(path.join(waybill, "dispositions", `${name}.yml`), text.join("\n"));
+  }
+  git(waybill, "add", "-A");
+  git(waybill, "commit", "-q", "-m", "dispositions");
+  git(waybill, "update-ref", "refs/remotes/origin/main", "HEAD");
+}
