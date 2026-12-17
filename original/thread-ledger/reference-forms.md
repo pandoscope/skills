@@ -46,6 +46,7 @@ even when earlier replies named it or a thread of the session tracks it,
 and the prose check passes it.
 When the turn also names the item in another form, its line has no mark.
 An item that only guesses named stays out of the open file,
+unless it is the ticket of an item another form named,
 and the open file marks no guess.
 A number without any candidate stands unlinked as `#n (no repository named)`,
 and the forge is not asked about it.

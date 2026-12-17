@@ -114,6 +114,24 @@ function namedKey(item, orders, repoOf) {
   return at ? `${repoOf(at[1])}#${at[2]}` : null;
 }
 
+/**
+ * The keys of every ancestor of the nodes `ids`.
+ *
+ * @param {Map<string, object>} nodes the tree
+ * @param {string[]} ids the ids of the nodes
+ * @returns {Set<string>} the key of each ancestor that has one
+ */
+function ancestorKeys(nodes, ids) {
+  const keys = new Set();
+  for (const id of ids) {
+    for (let up = nodes.get(id)?.parent; up; up = nodes.get(up)?.parent) {
+      const key = nodes.get(up)?.key;
+      if (key) keys.add(key);
+    }
+  }
+  return keys;
+}
+
 /** The thread of each shown root, so empty groups stay out. */
 function rootThreads(nodes, shown) {
   return new Set([...nodes.values()].filter((node) => !node.parent && shown.has(node.id)).map((node) => node.thread));
@@ -150,7 +168,7 @@ export function readersOf(config, clones, orders, cache) {
  * an order whose waybill pull request is, and anything with an open
  * reference beneath it. Commits and comments are not open things, so
  * they appear in the second part only, and so does an item that only
- * guesses named (skills#411).
+ * guesses named (skills#411), unless it heads an item another form named.
  *
  * DECISION:SCOPE — the second part shows what the turn named whatever
  * its state: a named reference with everything beneath it, under the
@@ -249,11 +267,15 @@ export function referenceList(turn) {
     const tree = buildTree({ reading, items, guessed, cache, read, orders, waybill, now, lookup });
     const kept = onlyGuessed.size ? buildTree({ reading, items: plainItems, cache, read, orders, waybill, now, lookup }) : tree;
     for (const key of [...tree.missed, ...kept.missed]) missedKeys.add(key);
-    return { nodes: tree.nodes, idOf: tree.idOf, openTree: kept.nodes };
+    return { nodes: tree.nodes, idOf: tree.idOf, openTree: kept.nodes, keptIdOf: kept.idOf };
   };
-  let { nodes, idOf, openTree } = build();
+  let { nodes, idOf, openTree, keptIdOf } = build();
   const cloned = clonedRepos(clones, reading.repos);
-  if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill, cloned)) ({ nodes, idOf, openTree } = build());
+  if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill, cloned)) ({ nodes, idOf, openTree, keptIdOf } = build());
+  // An item only guesses named that heads an item another form named
+  // stays in, as that item's ticket (finding 0 of review_spec-fidelity_opus_sk413_12).
+  const heads = ancestorKeys(openTree, plainItems.map(keptIdOf));
+  const leftOut = new Set([...onlyGuessed].filter((key) => !heads.has(key)));
   const missed = [...missedKeys];
 
   const context = { cache, url: reading.url, sessionLink: sessionLinker(turn.root, turn.sessionUrl) };
@@ -264,7 +286,7 @@ export function referenceList(turn) {
   const fileLine = (node, level) => lineOf(node, { ...context, whole: true }, level);
 
   const states = currentStates(events);
-  const open = openNodes(openTree, cache, onlyGuessed);
+  const open = openNodes(openTree, cache, leftOut);
   const openThreads = reading.threads.filter((slug) => !TERMINAL.includes(states[slug]));
   const openGroups = openThreads.map((slug) => ({ slug, label: slug }));
   if (rootThreads(openTree, open).has(null)) openGroups.push({ slug: null, label: UNTIED });

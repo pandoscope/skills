@@ -262,6 +262,24 @@ describe("ReferenceRecognize", () => {
     assert.doesNotMatch(result.openText, /skills\/(?:pull|issues)\/(?:20|21|5)\b/, result.openText);
   });
 
+  it("lists a named pull request under the ticket it closes, which only a guess named (finding 0 of review_spec-fidelity_opus_sk413_12)", () => {
+    const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], {
+      codes: CODES,
+      replies: {
+        ...REPLIES,
+        "repos/pandoscope/skills/issues/19": issue(19, "Closed by twenty"),
+        "repos/pandoscope/skills/issues/20": pull(20, "Close nineteen", { body: "CLOSES #19" }),
+      },
+    });
+    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Opened sk!20. Then #19 is next.", "t1"));
+    const result = references(s, transcript);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(turnPart(result.stdout), /\[sk#19\].* \(guess\)$/m, result.stdout);
+    assert.ok(result.openText.includes("[sk!20](https://github.com/pandoscope/skills/pull/20)"), result.openText);
+    assert.ok(result.openText.includes("[sk#19](https://github.com/pandoscope/skills/issues/19)"), result.openText);
+    assert.doesNotMatch(result.openText, /\(guess\)/, result.openText);
+  });
+
   it("lists an item a guess and another form named in the open file, without a mark", () => {
     const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], {
       codes: CODES,
