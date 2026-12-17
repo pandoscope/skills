@@ -214,12 +214,13 @@ no account check.
 **Every ticket the turn declared heard about it.** The check asks the
 forge about each ticket in the declared `tickets:` set (skills#46,
 check 4): it counts a ticket as written when, since the turn began,
-the account the session writes as created it, commented on it, closed,
-reopened, renamed or labeled it, or referenced it from a pull request
-([skills#377](https://github.com/pandoscope/skills/issues/377)).
+the account the session writes as created it or left any event on its
+timeline, a cross-reference only from a pull request
+([skills#377](https://github.com/pandoscope/skills/issues/377)),
+or its `updated_at` moved with no other account's event since,
+as a body edit does ([skills#444](https://github.com/pandoscope/skills/issues/444)).
 It asks through `gh api`, so a write counts whatever shell form made
-it, a loop or a captured number included. Reading a ticket is not
-updating it, and a body edit leaves no event to count.
+it. Reading a ticket is not updating it.
 Every session writes as the same account,
 so a write by another session in the same window counts too.
 Where the forge does not answer, the turn ends,

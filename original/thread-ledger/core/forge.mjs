@@ -312,9 +312,10 @@ function resultText(content) {
 }
 
 
-// The timeline events that write a ticket: a comment, a close or
-// reopen, a new title or label, and a reference from a pull request.
-const WRITE_EVENTS = new Set(["commented", "closed", "reopened", "renamed", "labeled", "cross-referenced"]);
+// Timeline events that name as their actor the account they happened
+// to, not the one that acted: another account's mention of the session's
+// account records it as the actor of both.
+const PASSIVE_EVENTS = new Set(["mentioned", "subscribed"]);
 
 // Timeline pages read per ticket before the ticket counts as
 // unverified: a forge that never ends a timeline must not hang the hook.
@@ -325,18 +326,22 @@ const PAGE_SIZE = 100;
 
 /**
  * The declared tickets the forge records a write to since `since`
- * (skills#377).
+ * (skills#377, skills#444).
  *
  * A ticket is written when the account the session writes as created
- * it after `since`, or its timeline holds an event of WRITE_EVENTS by
- * that account after `since`. A cross-reference counts only from a
- * pull request. The account is the forge's answer to `user`. Every
- * session on the account writes as it, so another session's write in
- * the same window counts too.
+ * it after `since`, or its timeline holds an event by that account
+ * after `since`, whatever its kind. A cross-reference counts only from
+ * a pull request. A ticket whose `updated_at` lies after `since` is
+ * written too when no event by another account lies after it: a body
+ * or title edit leaves no event. The account is the forge's answer to
+ * `user`. Every session on the account writes as it, so another
+ * session's write in the same window counts too.
  *
- * DECISION:SCOPE — a body edit leaves no timeline event, so it does not
- * count. The ruling of 2026-12-17 counts `updated_at` only together with
- * an event, and a timeline event alone already counts.
+ * DECISION:SCOPE — `mentioned` and `subscribed` do not count, though
+ * their actor is the account: another account's mention records them
+ * so (PASSIVE_EVENTS). An event after `since` with no actor counts as
+ * another account's, because it does not say who moved `updated_at`;
+ * so does another account's create after `since`.
  *
  * A ticket whose answers fail is unverified; when `user` fails, every
  * ticket is.
@@ -376,27 +381,43 @@ export function forgeWrites(tickets, since, api) {
 }
 
 
-/** Whether `account` wrote `ticket` at a time `after` accepts. */
+/**
+ * Whether `account` wrote `ticket` at a time `after` accepts.
+ *
+ * Reads the whole timeline unless an event by `account` answers first:
+ * the `updated_at` rule holds only when no other account's event lies
+ * on any page.
+ */
 function wroteTicket(ticket, account, after, api) {
   const [, repo, n] = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(ticket) ?? [];
   if (!repo) throw new Error(`not a ticket reference: ${ticket}`);
   const issue = api(`repos/${repo}/issues/${n}`);
   if (!issue || typeof issue !== "object") throw new Error(`no issue in the answer for ${ticket}`);
-  if (after(issue.created_at) && loginOf(issue.user) === account) return true;
+  const created = after(issue.created_at);
+  if (created && loginOf(issue.user) === account) return true;
+  // A create leaves no timeline event, so another account's create is
+  // the first act by another account.
+  let othersActed = created;
   for (let page = 1; page <= TIMELINE_PAGES; page += 1) {
     const items = api(`repos/${repo}/issues/${n}/timeline?per_page=${PAGE_SIZE}&page=${page}`);
     if (!Array.isArray(items)) throw new Error(`no timeline in the answer for ${ticket}`);
-    if (items.some((item) => writesTicket(item, account, after))) return true;
-    if (items.length < PAGE_SIZE) return false;
+    for (const item of items) {
+      if (!after(item?.created_at)) continue;
+      if (loginOf(item.actor ?? item.user) !== account) {
+        othersActed = true;
+        continue;
+      }
+      if (writesTicket(item)) return true;
+    }
+    if (items.length < PAGE_SIZE) return after(issue.updated_at) && !othersActed;
   }
   throw new Error(`the timeline of ${ticket} runs past ${TIMELINE_PAGES} pages`);
 }
 
 
-/** Whether one timeline item is a write by `account` at a time `after` accepts. */
-function writesTicket(item, account, after) {
-  if (!WRITE_EVENTS.has(item?.event) || !after(item.created_at)) return false;
-  if (loginOf(item.actor ?? item.user) !== account) return false;
+/** Whether one timeline item by the session's account writes the ticket. */
+function writesTicket(item) {
+  if (PASSIVE_EVENTS.has(item.event)) return false;
   return item.event !== "cross-referenced" || Boolean(item.source?.issue?.pull_request);
 }
 
