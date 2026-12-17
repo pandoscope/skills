@@ -266,6 +266,112 @@ describe("The awaits-principal label, each condition failing on its own (skills#
   });
 });
 
+describe("The awaits-principal label, how the latest review ended (skills#449)", () => {
+  /** Run a session whose pull request 40 carries the label; return the writes and the change lines. */
+  function run(options) {
+    const s = labelSession({ labeled: true, ...options });
+    const { result } = oneTurn(s);
+    return { writes: writes(s), lines: changeLines(result.stdout), stderr: result.stderr };
+  }
+
+  it("5. holds for a latest review with review: complete and entries: []", () => {
+    const s = labelSession({ files: { [R40]: { review: "complete", statuses: [] } } });
+    oneTurn(s);
+    assert.deepEqual(writes(s), [`POST ${ADD(40)} labels[]=${LABEL}`]);
+  });
+
+  it("5. fails for a latest review without a disposition file", () => {
+    const { writes: done, lines } = run({ files: { "review_spec-fidelity_opus_sk99_1": { review: "complete", statuses: [] } } });
+    assert.deepEqual(done, [`DELETE ${REMOVE(40)}`]);
+    assert.match(lines[0], new RegExp(`${R40} has no disposition file`));
+  });
+
+  it("5. fails for a disposition file without the review field", () => {
+    const { writes: done, lines } = run({ files: { [R40]: { review: null, statuses: [`fixed ${SKILLS}@abc1234`] } } });
+    assert.deepEqual(done, [`DELETE ${REMOVE(40)}`]);
+    assert.match(lines[0], new RegExp(`${R40}.*review`));
+  });
+
+  it("5. fails for a disposition file with review: failed", () => {
+    const { writes: done, lines } = run({ files: { [R40]: { review: "failed", statuses: [] } } });
+    assert.deepEqual(done, [`DELETE ${REMOVE(40)}`]);
+    assert.match(lines[0], new RegExp(`${R40}.*failed`));
+  });
+
+  it("5. keeps the label off when the latest review failed, though an earlier one is complete with every entry answered", () => {
+    const later = "review_spec-fidelity_opus_sk40_2";
+    const orders = [review(R40, 40, 1), { ...review(later, 40, 0), result: { state: "failed" } }];
+    const orderPulls = [[R40, 1, "closed"], [later, 3, "closed"]];
+    const files = { [R40]: [`fixed ${SKILLS}@abc1234`], [later]: { review: "failed", statuses: [] } };
+
+    const fresh = labelSession({ orders, orderPulls, files });
+    oneTurn(fresh);
+    assert.deepEqual(writes(fresh), []);
+
+    const { writes: done, lines } = run({ orders, orderPulls, files });
+    assert.deepEqual(done, [`DELETE ${REMOVE(40)}`]);
+    assert.match(lines[0], new RegExp(later));
+  });
+
+  it("5. counts a latest review whose result is not complete and that has no disposition file", () => {
+    const later = "review_spec-fidelity_opus_sk40_2";
+    const { writes: done, lines } = run({
+      orders: [review(R40, 40, 1), { ...review(later, 40, 0), result: { state: "failed" } }],
+      orderPulls: [[R40, 1, "closed"], [later, 3, "closed"]],
+      files: { [R40]: [`fixed ${SKILLS}@abc1234`] },
+    });
+    assert.deepEqual(done, [`DELETE ${REMOVE(40)}`]);
+    assert.match(lines[0], new RegExp(`${later} has no disposition file`));
+  });
+});
+
+describe("The awaits-principal label on the waybill's own pull requests (skills#449)", () => {
+  const WAYBILL = "pandoscope/waybill";
+  const RW = "review_spec-fidelity_opus_wb70_1";
+  const WB_PULLS = `repos/${WAYBILL}/pulls?state=open&per_page=100&page=1`;
+  const WB_ADD = (n) => `repos/${WAYBILL}/issues/${n}/labels`;
+
+  /** Waybill pull request `n` from `head`, closing sk#12, as the pulls endpoint answers it. */
+  function waybillPull(n, head, { labeled = false } = {}) {
+    const body = `CLOSES ${SKILLS}#12`;
+    return { ...pullFrom(n, `Part ${n}`, head, { body }), base: { ref: "main" }, draft: false, labels: labelsOf(labeled), mergeable_state: "clean" };
+  }
+
+  /** A session whose thread fix-it holds sk#12 and the waybill's pull request `n` from `head`, otherwise ready. */
+  function waybillSession(n, head, { labeled = false, reviewName = RW } = {}) {
+    const s = sessionRoot([opened("2026-12-10T09:00:00+00:00"), recordsPr("2026-12-10T09:00:10+00:00", `${WAYBILL}#${n}`)], {
+      codes: CODES,
+      replies: {
+        "repos/pandoscope/skills/issues/12": issue(12, "Fix it"),
+        [`repos/${WAYBILL}/issues/${n}`]: pull(n, `Part ${n}`, { body: `CLOSES ${SKILLS}#12` }),
+        [`repos/${WAYBILL}/pulls/${n}`]: waybillPull(n, head, { labeled }),
+        [WB_PULLS]: [waybillPull(n, head, { labeled })],
+        [`repos/${WAYBILL}/commits/refs/pull/${n}/head/check-runs?per_page=100&page=1`]: PASSING,
+        ...orderReplies([[reviewName, 1, "closed"], ...(head.startsWith("order/") ? [[head.slice("order/".length), n]] : [])]),
+        [`repos/${WAYBILL}/labels/${LABEL}`]: { name: LABEL },
+        [WB_ADD(n)]: labelsOf(true),
+      },
+    });
+    waybillOrders(s, [{ name: reviewName, subject: `${WAYBILL}#${n}`, tickets: [`${SKILLS}#12`], result: { state: "complete", findings: [] } }]);
+    dispositions(s, { [reviewName]: { review: "complete", statuses: [] } });
+    return s;
+  }
+
+  it("adds the label to a ready pull request of the waybill whose branch is not order/*", () => {
+    const s = waybillSession(70, "claude/wb70-part");
+    const { result } = oneTurn(s);
+    assert.deepEqual(writes(s), [`POST ${WB_ADD(70)} labels[]=${LABEL}`], result.stderr);
+    assert.deepEqual(changeLines(result.stdout), [`${LABEL} added to ${WAYBILL}#70`]);
+  });
+
+  it("never labels an order pull request of the waybill", () => {
+    const s = waybillSession(71, "order/implement_build_opus_sk12_1");
+    const { result } = oneTurn(s, "Looked at sk#12 and wb!71.");
+    assert.ok(!writes(s).some((write) => write.includes("/issues/71/")), writes(s).join("\n"));
+    assert.deepEqual(changeLines(result.stdout), []);
+  });
+});
+
 describe("The awaits-principal label, what it never touches (skills#435)", () => {
   it("never touches a labeled pull request outside the open tree", () => {
     const s = labelSession({
@@ -316,6 +422,14 @@ describe("The awaits-principal label, what it never touches (skills#435)", () =>
     assert.match(result.stderr, new RegExp(`${SKILLS} has no label ${LABEL}`));
   });
 
+  it("adds no label when it cannot read the label of the repository, names the read on stderr, and exits 0", () => {
+    const s = labelSession({ hasLabel: false, replies: { [LABEL_PATH]: { __fail: "gh: error connecting to api.github.com" } } });
+    const { result } = oneTurn(s);
+    assert.deepEqual(writes(s), []);
+    assert.deepEqual(changeLines(result.stdout), []);
+    assert.match(result.stderr, new RegExp(`cannot read the label ${LABEL} of ${SKILLS}.*error connecting to api\\.github\\.com`));
+  });
+
   it("leaves the label as it is when it cannot read the pull request, names the read on stderr, and exits 0", () => {
     const s = labelSession({ labeled: true, mergeable: "dirty", replies: { [DETAIL(40)]: { __fail: "gh: error connecting to api.github.com" } } });
     const { result } = oneTurn(s);
@@ -349,6 +463,36 @@ describe("The awaits-principal label in SKILL.md (skills#435)", () => {
   it("names the label and the five conditions", () => {
     const text = fs.readFileSync(path.join(SKILL, "SKILL.md"), "utf8");
     for (const term of [LABEL, "draft", "`merge approval`", "`ci-ok`", "`mergeable_state`", "`dirty`", "subject", "spec-fidelity", "`status: open`"]) {
+      assert.ok(text.includes(term), `SKILL.md does not name ${term}`);
+    }
+  });
+});
+
+describe("The awaits-principal label's fallback markers (skills#449)", () => {
+  const source = fs.readFileSync(path.join(SKILL, "references", "labels.mjs"), "utf8");
+  const tests = fs.readFileSync(new URL(import.meta.url), "utf8");
+
+  /** Each DECISION:FALLBACK block of labels.mjs, its comment lines joined into one line. */
+  const markers = source
+    .split(/(?=DECISION:)/)
+    .filter((block) => block.startsWith("DECISION:FALLBACK"))
+    .map((block) => block.split(/\*\/|@param/)[0].replace(/\n\s*(?:\*|\/\/)\s?/g, " "));
+
+  for (const name of [
+    "adds no label when it cannot read the label of the repository, names the read on stderr, and exits 0",
+    "writes nothing to a repository without the label, names it on stderr, and exits 0",
+  ]) {
+    it(`a DECISION:FALLBACK marker names the test "${name}"`, () => {
+      assert.ok(tests.includes(`it("${name}"`), `no test named ${name}`);
+      assert.ok(markers.some((text) => text.includes(`"${name}"`)), `no DECISION:FALLBACK marker of labels.mjs names ${name}`);
+    });
+  }
+});
+
+describe("The awaits-principal label's condition 5 in SKILL.md (skills#449)", () => {
+  it("names the review field of the latest disposition file, and the waybill's order pull requests", () => {
+    const text = fs.readFileSync(path.join(SKILL, "SKILL.md"), "utf8");
+    for (const term of ["`review: complete`", "`review: failed`", "`order/`"]) {
       assert.ok(text.includes(term), `SKILL.md does not name ${term}`);
     }
   });

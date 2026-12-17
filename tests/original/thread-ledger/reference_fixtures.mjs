@@ -412,20 +412,34 @@ export function review(name, pr, findings = 0) {
 /**
  * Commit disposition files on the waybill's main, and leave main as a fetch leaves `origin/main`.
  *
+ * A file states `review: complete` unless its value says otherwise
+ * (skills#449): a list gives the status of each finding, and an object
+ * `{review, statuses}` also how the review ended, a null `review` for a
+ * file without the field. A file without entries reads `entries: []`.
+ *
  * @param {{base: string}} s the session root
- * @param {Record<string, string[]>} files an order's name → the status of each finding
+ * @param {Record<string, string[] | {review: string|null, statuses: string[]}>} files an order's name → its file
  */
 export function dispositions(s, files) {
   const waybill = path.join(s.base, "waybill");
   fs.mkdirSync(path.join(waybill, "dispositions"), { recursive: true });
-  for (const [name, statuses] of Object.entries(files)) {
+  for (const [name, file] of Object.entries(files)) {
+    const { review = "complete", statuses } = Array.isArray(file) ? { statuses: file } : file;
     const entries = statuses.flatMap((status, at) => [
       `  - finding: ${at}`,
       `    at: "a.mjs:${at + 1}"`,
       `    owner: [${REVIEWED}#40]`,
       `    status: "${status}"`,
     ]);
-    const text = [`order: ${name}`, `findings: results/${name}.json`, `reviewed_head: ${REVIEWED}@abc`, "entries:", ...entries, ""];
+    const text = [
+      `order: ${name}`,
+      ...(review === null ? [] : [`review: ${review}`]),
+      `findings: results/${name}.json`,
+      `reviewed_head: ${REVIEWED}@abc`,
+      entries.length ? "entries:" : "entries: []",
+      ...entries,
+      "",
+    ];
     fs.writeFileSync(path.join(waybill, "dispositions", `${name}.yml`), text.join("\n"));
   }
   git(waybill, "add", "-A");
