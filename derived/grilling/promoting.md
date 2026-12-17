@@ -18,7 +18,7 @@ That pull request is its own, and no backlog.
 Its mode report is the plain `resolve-store.sh mode` of SKILL.md step 1.
 The store clone is still on the branch that `record.py open` made,
 so the report leaves out that branch's records and names any other session's records that are unmerged.
-With only its own records unmerged, nothing blocks, and the principal rules on no backlog.
+With only its own records unmerged, nothing blocks, and no backlog ruling is needed.
 
 ## What the session shows
 

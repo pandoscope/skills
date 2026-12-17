@@ -332,3 +332,9 @@ test("promoting.md runs the plain mode report of SKILL.md step 1, with no flag",
   assert.match(promoting, /plain `resolve-store\.sh mode` of SKILL\.md step 1/, "pandoscope/skills#424: mode finds the session's own branch itself");
   assert.doesNotMatch(promoting, /--session-branch/, "no step of the promotion session passes a flag for its own records");
 });
+
+test("promoting.md says no backlog ruling is needed when only the session's own records are unmerged", () => {
+  const promoting = skillFile("promoting.md");
+  assert.match(promoting, /With only its own records unmerged, nothing blocks, and no backlog ruling is needed\./, "pandoscope/skills#424");
+  assert.doesNotMatch(promoting, /the principal rules on no backlog/, "read as asking for a ruling");
+});
