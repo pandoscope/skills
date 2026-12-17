@@ -8,7 +8,7 @@
 // Header contract: `../ledger.mjs`.
 
 import { LedgerError } from "../core.mjs";
-import { ForgeRateLimited, recordPullList } from "./cache.mjs";
+import { ForgeRateLimited, listedSince, recordPullList } from "./cache.mjs";
 
 /**
  * The checks the approval gate is: the approval itself, and the
@@ -107,8 +107,7 @@ export function readPulls(read, cache, now, failed, turnStart) {
 
   return {
     list(repo) {
-      const listed = cache.lists?.[repo];
-      if (listed && new Date(listed) >= turnStart) return;
+      if (listedSince(cache, repo, turnStart)) return;
       const items = pages(`repos/${repo}/pulls?state=open`, listOf(null), "the sections keep the branches an earlier run read");
       if (items) recordPullList(cache, repo, items, now);
     },
