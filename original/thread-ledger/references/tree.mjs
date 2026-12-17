@@ -370,6 +370,7 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now, l
       node.session = order?.session ?? null;
       node.rank = orderRank(order);
       node.review = order?.role === "reviewer";
+      node.pass = order?.pass ?? null;
       node.result = order?.result ?? null;
       node.built = built(order);
     }

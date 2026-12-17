@@ -369,6 +369,27 @@ A commit, a comment, or a pull request whose body names no ticket stands directl
 A thread opened this turn reads `new thread: <slug>`.
 A turn that named nothing gets the line "Nothing named this turn."
 
+The command also keeps the label `awaits-principal` on the open file's pull requests that stand under a ticket of a thread
+([skills#435](https://github.com/pandoscope/skills/issues/435)).
+It adds the label to such a pull request when all of these hold:
+
+1. The pull request is open and not a draft.
+2. Every check run on its head concluded with success, skipped or neutral.
+   The checks `merge approval` and `ci-ok` do not count, because they fail until the principal approves.
+   At least one other check must have run.
+3. Its `mergeable_state` is not `dirty`, so GitHub reports no conflict.
+4. No open order of the waybill names it as its subject.
+5. A spec-fidelity review has run on it,
+   and the disposition file of the latest such review, `dispositions/<order>.yml` on the waybill's `origin/main`, has no entry with `status: open`.
+
+It removes the label from such a pull request that carries it and fails a condition.
+It leaves every other pull request alone, and a merged or closed one too.
+It prints one line for each label it adds or removes, under the line that names the open file.
+A repository without the label gets no write, and stderr says so;
+pandoscope/agentic-engineering-template#431 defines the label.
+A read the verdict needs that fails, or a write the forge refuses, leaves the label as it is and is named on stderr.
+The waybill's result check of pandoscope/agentic-engineering-template#330 replaces this reconcile.
+
 Each ticket and pull request gets a line with its state in capitals, its link in the shortcode form and its title:
 `XXX#n` for tickets, `XXX!n` for PRs, `XXX@<hash>` for commits.
 In the file a title stands whole, and an open ticket's line has no state; a closed ticket keeps `CLOSED`.

@@ -241,3 +241,37 @@ export function readDispositions(waybill, names, closed = []) {
     : null;
   return { answered, copied, note };
 }
+
+/**
+ * The entries of a disposition file whose `status` does not answer
+ * them: `open`, or none (skills#435).
+ *
+ * @param {string} text the disposition file
+ * @returns {number[]} the indexes of those entries
+ */
+export function openEntries(text) {
+  const answered = answeredFindings(text);
+  const all = [...String(text).matchAll(/^\s*-\s*finding:\s*(\d+)\s*$/gm)].map((match) => Number(match[1]));
+  return all.filter((finding) => !answered.has(finding));
+}
+
+/**
+ * The open entries of reviews' disposition files `dispositions/<name>.yml`
+ * on the waybill's `origin/main` (skills#435).
+ *
+ * @param {string} waybill the waybill clone
+ * @param {string[]} names the reviews' order names
+ * @returns {Map<string, number[]>|null} each name's open entries, as
+ *   `openEntries` gives them, for a name with a disposition file only;
+ *   null when the clone has no `origin/main`
+ */
+export function readOpenEntries(waybill, names) {
+  if (!names.length) return new Map();
+  if (gitOrNull(waybill, "rev-parse", "--verify", "-q", DISPOSITIONS_REF) === null) return null;
+  const contents = batch(waybill, names.map((name) => `${DISPOSITIONS_REF}:dispositions/${name}.yml`));
+  const open = new Map();
+  names.forEach((name, at) => {
+    if (contents[at] !== null) open.set(name, openEntries(contents[at]));
+  });
+  return open;
+}

@@ -44,7 +44,7 @@ import { guardRange } from "./store/guard.mjs";
 import { readShortcodeMap, waybillOf } from "./store/shortcodes.mjs";
 import { renderPage } from "./store/pages.mjs";
 import { referenceList } from "./references.mjs";
-import { ghReader, readCache, writeCache } from "./references/cache.mjs";
+import { ghReader, ghWriter, readCache, writeCache } from "./references/cache.mjs";
 import { openLine, openPath, openText, writeOpenFile } from "./references/open-file.mjs";
 import { buildLookupOn, notFoundNamed } from "./references/tree.mjs";
 import { USAGE, declareText, eventFrom, parseArgs } from "./store/cli.mjs";
@@ -209,7 +209,9 @@ export function main(argv) {
  * Writes the first part, what is open in the session, to the file
  * `LEDGER_OPEN_PATH` names, else to `open-in-session.md` in the directory
  * of clones, and prints in its place one line that names the file and
- * how many tickets it holds (skills#394). A file it cannot write is said
+ * how many tickets it holds (skills#394). Under that line it prints one
+ * line for each awaits-principal label it added or removed (skills#435).
+ * A file it cannot write is said
  * in that line and fails nothing, and so is an exclude entry it cannot
  * write (skills#401). An unknown value of `LEDGER_BUILD_LOOKUP` or
  * `LEDGER_BUILD_LOOKUP_NOT_FOUND` keeps the default and is named on
@@ -218,10 +220,11 @@ export function main(argv) {
  * @param {string} root the store
  * @param {string|null} transcript the conversation's transcript file
  * @param {object} opts the parsed options: `repos`, `session`, `session-url`
- * @returns {string} the line that names the file, the second part and a
- *   newline; for a session with no thread and no reference, whose file
- *   says that nothing is open, nothing, or the line and a newline when
- *   the file was not written
+ * @returns {string} the line that names the file, the label lines, the
+ *   second part and a newline; for a session with no thread and no
+ *   reference, whose file says that nothing is open, nothing, or the
+ *   line, the label lines and a newline when the file was not written
+ *   or a label changed
  * @throws {LedgerError} without a clone directory, the waybill's
  *   shortcode map, a transcript, a user turn in it, or gh where the
  *   forge must be read
@@ -257,7 +260,8 @@ function references(root, transcript, opts) {
   for (const notice of [buildLookup.notice, namesNotFound.notice]) {
     if (notice) process.stderr.write(`ledger: ${notice}\n`);
   }
-  const { open, tickets, turn, note, missed, lookup, failed } = referenceList({
+  const base = forgeOf(map.config).base;
+  const { open, tickets, turn, note, missed, lookup, failed, labels } = referenceList({
     events: readAll(root),
     session,
     sessionUrl,
@@ -268,7 +272,8 @@ function references(root, transcript, opts) {
     root,
     waybillRoot: waybillOf(root),
     cache,
-    read: ghReader(forgeOf(map.config).base),
+    read: ghReader(base),
+    write: ghWriter(base),
     now,
     buildLookup: buildLookup.on,
   });
@@ -291,10 +296,10 @@ function references(root, transcript, opts) {
   if (lookup.limited) {
     process.stderr.write("ledger: the forge's rate limit is reached, so this run read no further head branch; LEDGER_BUILD_LOOKUP=off turns these reads off\n");
   }
-  const line = openLine(file, tickets, outcome);
+  const line = [openLine(file, tickets, outcome), ...labels].join("\n");
   if (turn) return `${line}\n\n${turn}\n`;
-  // An empty turn part still says a file that was not written (skills#401).
-  return outcome.written ? "" : `${line}\n`;
+  // An empty turn part still says a file that was not written (skills#401), and a label that changed (skills#435).
+  return outcome.written && !labels.length ? "" : `${line}\n`;
 }
 
 // Only the body of `renderBody` is shared with the page; node never
