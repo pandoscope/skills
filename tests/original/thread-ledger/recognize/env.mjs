@@ -3,7 +3,7 @@
 // A shortcode map, a commit reader that knows one commit, and one order
 // with its subject, so every recognizer runs without a clone or a forge.
 
-import { envOf } from "../../../../original/thread-ledger/references/recognize/index.mjs";
+import { envOf, prepare, readReferences, recordOf } from "../../../../original/thread-ledger/references/recognize/index.mjs";
 
 export const MAP = {
   repos: {
@@ -51,4 +51,23 @@ export function project(text, token) {
   for (const field of FIELDS) if (token[field] !== undefined) out[field] = token[field];
   if (token.inner) out.inner = token.inner.map((one) => project(text, one));
   return out;
+}
+
+/** A cache that holds `found` as found and `missing` as a miss. */
+export function cacheOf(found = [], missing = []) {
+  const refs = {};
+  for (const key of found) refs[key] = { kind: "issue", title: "t", state: "open" };
+  for (const key of missing) refs[key] = { missing: true, checked: "2026-12-01T00:00:00Z" };
+  return { refs, orders: {} };
+}
+
+/** The references of `text` after the earlier replies `earlier`, each as a table row. */
+export function read(text, earlier = [], cache = cacheOf()) {
+  const env = testEnv();
+  const record = recordOf(earlier, env, cache);
+  const prepared = prepare(text);
+  return readReferences(text, env, record).map((token) => {
+    const row = project(prepared, token);
+    return { text: row.text, repo: row.repo ?? null, n: row.n, sigil: row.sigil, rule: row.rule };
+  });
 }

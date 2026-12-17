@@ -43,7 +43,8 @@ function nameNear(hints, token) {
 
 /**
  * The repository names inside inline code or a link label of a segment,
- * and the repository of each link of it: the second candidate of a guess.
+ * and the repository of each link of it, inside inline code too: the
+ * second candidate of a guess.
  *
  * DECISION:SCOPE — the Spec's second candidate is "a repository name",
  * where its first is "the shortcode or repository name" (skills#411): a
@@ -58,7 +59,7 @@ function quotedNames(tokens) {
   const quoted = tokens
     .filter((token) => token.kind === "code" || token.kind === "label")
     .flatMap((token) => token.inner)
-    .filter((token) => token.hint && (token.kind === "full" || token.kind === "repo-name" || (token.kind === "name" && !token.shortcode)));
+    .filter((token) => token.hint && (token.url || token.kind === "full" || token.kind === "repo-name" || (token.kind === "name" && !token.shortcode)));
   const links = tokens.filter((token) => token.hint && token.url);
   return [...quoted, ...links].sort((a, b) => a.start - b.start);
 }
@@ -164,7 +165,9 @@ function codeSpan(span, outerHints, record) {
   const named = items.filter((token) => token.rule !== RULES.none);
   const held = countOf(named) === 1 ? named : named.length === 0 && countOf(items) === 1 ? items : [];
   const refs = held.map((token) => ({ ...token, start: span.start, end: span.end }));
-  return { refs: [...refs, ...commits], hints: refs.filter((token) => token.hint) };
+  // A link is the span's one reference, and its repository only a
+  // guess's second candidate, as outside code (skills#411): `quotedNames` reads it.
+  return { refs: [...refs, ...commits], hints: refs.filter((token) => token.hint && !token.url) };
 }
 
 /**
@@ -196,7 +199,8 @@ function codeSpan(span, outerHints, record) {
  * reference naming no repository guesses as that reference.
  *
  * Inline code stands for each commit ID it holds, and for the one ticket
- * or pull request reference it holds, and then serves as its name; a
+ * or pull request reference it holds, and then serves as its name unless
+ * that reference is a link, whose repository stays a guess's candidate; a
  * span that holds no reference serves as no name, and its repository
  * names stay a guess's candidates; a span that holds more than one
  * ticket or pull request reference stands for none of them.

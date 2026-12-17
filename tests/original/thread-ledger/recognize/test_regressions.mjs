@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { MAP, project, testEnv } from "./env.mjs";
+import { MAP, cacheOf, read, testEnv } from "./env.mjs";
 import {
   RULES,
   emptyRecord,
@@ -20,25 +20,6 @@ const SK = "pandoscope/skills";
 const EM = "pandoscope/evidence-memory";
 const DM = "pandoscope/decision-memory";
 const PANDO = "pandoscope/pandoscope";
-
-/** A cache that holds `found` as found and `missing` as a miss. */
-function cacheOf(found = [], missing = []) {
-  const refs = {};
-  for (const key of found) refs[key] = { kind: "issue", title: "t", state: "open" };
-  for (const key of missing) refs[key] = { missing: true, checked: "2026-12-01T00:00:00Z" };
-  return { refs, orders: {} };
-}
-
-/** The references of `text` after the earlier replies `earlier`, each as a table row. */
-function read(text, earlier = [], cache = cacheOf()) {
-  const env = testEnv();
-  const record = recordOf(earlier, env, cache);
-  const prepared = prepare(text);
-  return readReferences(text, env, record).map((token) => {
-    const row = project(prepared, token);
-    return { text: row.text, repo: row.repo ?? null, n: row.n, sigil: row.sigil, rule: row.rule };
-  });
-}
 
 const CASES = [
   {
@@ -299,6 +280,14 @@ const CASES = [
     ],
   },
   {
+    name: "a link in inline code is the span's one reference, and its repository only a guess's second candidate (finding 0 of review_spec-fidelity_opus_sk413_16)",
+    text: "Read `https://github.com/pandoscope/evidence-memory/pull/48` and #13.",
+    refs: [
+      { text: "`https://github.com/pandoscope/evidence-memory/pull/48`", repo: EM, n: 48, sigil: "!", rule: RULES.explicit },
+      { text: "#13", repo: EM, n: 13, sigil: "#", rule: RULES.guessQuoted },
+    ],
+  },
+  {
     name: "a repository name inside inline code in another sentence is no candidate",
     text: "Ran `pandoscope/decision-memory 12`. Then #13.",
     refs: [{ text: "#13", repo: null, n: 13, sigil: "#", rule: RULES.none }],
@@ -360,53 +349,6 @@ describe("Regressions", () => {
     assert.equal(order.kind, "order");
     assert.equal(order.name, "implement_build_opus_sk411_1b");
     assert.equal(order.subject, "pandoscope/skills#411");
-  });
-});
-
-describe("RecordOfEarlierReplies", () => {
-  it("holds an item an earlier reply qualified with a repository", () => {
-    assert.ok(recordOf(["Merged evidence-memory#48."], testEnv(), cacheOf()).keys.has(`${EM}#48`));
-  });
-
-  it("holds an item an earlier reply named by a name near it, when the cache holds it as found", () => {
-    const record = recordOf(["Then #50 in em."], testEnv(), cacheOf([`${EM}#50`]));
-    assert.ok(record.keys.has(`${EM}#50`));
-  });
-
-  it("does not hold such an item that the cache lacks", () => {
-    assert.ok(!recordOf(["Then #50 in em."], testEnv(), cacheOf()).keys.has(`${EM}#50`));
-  });
-
-  it("never counts a miss in the cache, however the reply named the item", () => {
-    const cache = cacheOf([], [`${EM}#48`, `${EM}#50`]);
-    const record = recordOf(["Merged evidence-memory#48; #50 in em."], testEnv(), cache);
-    assert.deepEqual([...record.keys], []);
-  });
-
-  it("holds an order's subject", () => {
-    assert.ok(recordOf(["Placed implement_build_opus_sk411_1b."], testEnv(), cacheOf()).keys.has("pandoscope/skills#411"));
-  });
-
-  it("holds an item outside the shortcode map that an earlier reply qualified (review finding 1 of sk413_4)", () => {
-    const record = recordOf(["Merged other/thing#5 and https://github.com/x/y/issues/6."], testEnv(), cacheOf(["other/thing#5"]));
-    assert.deepEqual([...record.keys].sort(), ["other/thing#5", "x/y#6"]);
-  });
-
-  it("never counts a guess, even when the cache holds the guessed item as found", () => {
-    const record = recordOf(["Picked up sk#12. Then #77 is next."], testEnv(), cacheOf([`${SK}#77`]));
-    assert.deepEqual([...record.keys], [`${SK}#12`]);
-  });
-
-  it("so one guess does not produce the next", () => {
-    const earlier = ["Picked up sk#12. Then #77 is next."];
-    assert.deepEqual(read("Then #77 is next.", earlier, cacheOf([`${SK}#77`])), [
-      { text: "#77", repo: null, n: 77, sigil: "#", rule: RULES.none },
-    ]);
-  });
-
-  it("never counts a miss in the cache outside the shortcode map", () => {
-    const record = recordOf(["Merged other/thing#5."], testEnv(), cacheOf([], ["other/thing#5"]));
-    assert.deepEqual([...record.keys], []);
   });
 });
 
