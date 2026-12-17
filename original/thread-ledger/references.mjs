@@ -210,7 +210,7 @@ export function referenceList(turn) {
     cache.pulls ??= {};
     const tree = renderTree(nodes, open, openGroups, openLine).join("\n");
     const sections = openSections({
-      nodes, open, groups: openGroups, tree, line, reading, events, cache, read, waybill, waybillRoot: turn.waybillRoot, now,
+      nodes, open, groups: openGroups, tree, line, reading, events, cache, read, waybill, waybillRoot: turn.waybillRoot, now, turnStart,
     });
     openText = sections.text;
     failed = sections.failed;

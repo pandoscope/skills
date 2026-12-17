@@ -49,13 +49,14 @@ const ACTIVE = ["PLACED", "RUNNING"];
  * @param {string|null} input.waybill the waybill's repository, `owner/repo`, when known
  * @param {string} input.waybillRoot the waybill clone
  * @param {string} input.now the time of a read
+ * @param {Date} input.turnStart where the turn began
  * @returns {{text: string, failed: string[], note: string|null}} the
  *   sections in markdown without a trailing newline; a line for each
  *   forge read that failed; and why a review's findings do not count as
  *   answered: no disposition file was read, or a closed review's result
  *   has no copy
  */
-export function openSections({ nodes, open, groups, tree, line, reading, events, cache, read, waybill, waybillRoot, now }) {
+export function openSections({ nodes, open, groups, tree, line, reading, events, cache, read, waybill, waybillRoot, now, turnStart }) {
   const steps = treeWalk(nodes, open, groups);
   const position = new Map();
   steps.forEach((step, at) => {
@@ -71,7 +72,7 @@ export function openSections({ nodes, open, groups, tree, line, reading, events,
   const repoOfKey = (key) => key.replace(/#\d+$/, "");
   const inMap = new Set(Object.values(reading.repos));
   const repos = unique(pulls.map((node) => repoOfKey(node.key)).filter((repo) => inMap.has(repo) && repo !== waybill));
-  const reader = read ? readPulls(read, cache, now, failed) : null;
+  const reader = read ? readPulls(read, cache, now, failed, turnStart) : null;
   if (reader) for (const repo of repos) reader.list(repo);
 
   const branchOrders = (pull) => {

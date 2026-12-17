@@ -2,13 +2,13 @@
 //
 // Per turn, one list of the open pull requests of each repository that
 // holds an open pull request of the tree, which names each one's head
-// and base branch; and one read of the check runs of each pull request
+// and base branch, unless the refresh listed it this turn (skills#402); and one read of the check runs of each pull request
 // that could be ready for approval. Both land in the cache's `pulls`,
 // so the Stop hook, which reads nothing, builds the same sections.
 // Header contract: `../ledger.mjs`.
 
 import { LedgerError } from "../core.mjs";
-import { ForgeRateLimited } from "./cache.mjs";
+import { ForgeRateLimited, recordPullList } from "./cache.mjs";
 
 /**
  * The checks the approval gate is: the approval itself, and the
@@ -64,13 +64,15 @@ export function checkVerdict(runs) {
  * the read on stderr, and exits 0" in test_reference_sections.mjs.
  *
  * @param {(apiPath: string) => any} read the forge reader
- * @param {{pulls: object}} cache the cache, whose `pulls` maps a pull
- *   request's key to `{head, base, checked, checks?}`, updated in place
+ * @param {{pulls: object, lists?: object}} cache the cache, whose `pulls` maps a pull
+ *   request's key to `{head, base, checked, checks?}`, and whose `lists`
+ *   maps a repository to when its open pull requests were listed, updated in place
  * @param {string} now the time of the reads
  * @param {string[]} failed the run's failure lines, appended to
+ * @param {Date} turnStart where the turn began: a repository listed since is not asked again
  * @returns {{list: (repo: string) => void, checks: (repo: string, key: string) => void}}
  */
-export function readPulls(read, cache, now, failed) {
+export function readPulls(read, cache, now, failed, turnStart) {
   let limited = false;
 
   /** Every page of `apiPath`, or null when a read failed. */
@@ -105,12 +107,10 @@ export function readPulls(read, cache, now, failed) {
 
   return {
     list(repo) {
+      const listed = cache.lists?.[repo];
+      if (listed && new Date(listed) >= turnStart) return;
       const items = pages(`repos/${repo}/pulls?state=open`, listOf(null), "the sections keep the branches an earlier run read");
-      if (!items) return;
-      for (const key of Object.keys(cache.pulls)) if (key.startsWith(`${repo}#`)) delete cache.pulls[key];
-      for (const item of items) {
-        cache.pulls[`${repo}#${item.number}`] = { head: item.head?.ref ?? null, base: item.base?.ref ?? null, checked: now };
-      }
+      if (items) recordPullList(cache, repo, items, now);
     },
     checks(repo, key) {
       const n = key.slice(repo.length + 1);

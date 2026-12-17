@@ -36,24 +36,25 @@ export function cacheFile(root) {
  * The cache, or an empty one when the store holds none yet.
  *
  * @param {string} root the store
- * @returns {{refs: object, orders: object, pulls: object}} `refs` by `owner/repo#n`,
+ * @returns {{refs: object, orders: object, pulls: object, lists: object}} `refs` by `owner/repo#n`,
  *   `orders` maps an order's name to its waybill pull request's key,
  *   `pulls` an open pull request's key to its branches and its checks
- *   for the open file's sections (skills#392);
+ *   for the open file's sections (skills#392),
+ *   `lists` a repository to when its open pull requests were last listed;
  *   empty when the store holds no cache or one of another version
  * @throws {LedgerError} when the file does not parse
  */
 export function readCache(root) {
   const file = cacheFile(root);
-  if (!fs.existsSync(file)) return { refs: {}, orders: {}, pulls: {} };
+  if (!fs.existsSync(file)) return { refs: {}, orders: {}, pulls: {}, lists: {} };
   let data;
   try {
     data = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch (error) {
     throw new LedgerError(`cannot read the reference cache ${file}: ${error}`);
   }
-  if (data?.version !== VERSION) return { refs: {}, orders: {}, pulls: {} };
-  return { refs: data.refs ?? {}, orders: data.orders ?? {}, pulls: data.pulls ?? {} };
+  if (data?.version !== VERSION) return { refs: {}, orders: {}, pulls: {}, lists: {} };
+  return { refs: data.refs ?? {}, orders: data.orders ?? {}, pulls: data.pulls ?? {}, lists: data.lists ?? {} };
 }
 
 /**
@@ -312,6 +313,7 @@ export function refreshOpen(cache, keys, read, turnStart, repoOf, now, waybill, 
  * @throws {LedgerError} when the forge's answer is not a list, or an item carries no `created_at`
  */
 function listClonedPulls(cache, repo, read, repoOf, now) {
+  const all = [];
   for (let page = 1; ; page += 1) {
     const items = read(`repos/${repo}/pulls?state=open&per_page=100&page=${page}`);
     if (!Array.isArray(items)) throw new LedgerError(`the forge's open pull request list for ${repo} is not a list: ${JSON.stringify(items).slice(0, 200)}`);
@@ -325,6 +327,32 @@ function listClonedPulls(cache, repo, read, repoOf, now) {
         cache.refs[key] = entry;
       }
     }
+    all.push(...items);
     if (items.length < 100) break;
   }
+  recordPullList(cache, repo, all, now);
+}
+
+/**
+ * Keep a repository's open pull request list for the open file's
+ * sections (skills#392): each one's head and base branch, and when the
+ * list was read.
+ *
+ * The refresh's list of a clone (skills#402) and the sections' list ask
+ * the same path; whichever reads it first in a turn records it here, and
+ * the sections ask no repository listed since the turn began.
+ *
+ * @param {{pulls?: object, lists?: object}} cache the cache, updated in place
+ * @param {string} repo the repository, `owner/repo`
+ * @param {{number: number, head?: {ref?: string}, base?: {ref?: string}}[]} items every open pull request of the repository
+ * @param {string} now the time of the read
+ */
+export function recordPullList(cache, repo, items, now) {
+  cache.pulls ??= {};
+  cache.lists ??= {};
+  for (const key of Object.keys(cache.pulls)) if (key.startsWith(`${repo}#`)) delete cache.pulls[key];
+  for (const item of items) {
+    cache.pulls[`${repo}#${item.number}`] = { head: item.head?.ref ?? null, base: item.base?.ref ?? null, checked: now };
+  }
+  cache.lists[repo] = now;
 }
