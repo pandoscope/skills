@@ -131,6 +131,14 @@ NEEDS_DECISION=3
 # variable: a variable would hold for every session until removed.
 override=""
 
+# The branch this session records on, whose pull request is its own and
+# no backlog: a promotion session follows its own Record step
+# (promoting.md). Empty: every branch's records count.
+# DECISION:IFACE — named per run, never read from the clone's HEAD: a
+# reused clone parked on an earlier session's branch would hide that
+# session's backlog.
+session_branch=""
+
 store_mode() {
     local dir unmerged record
     if [ -n "$override" ]; then
