@@ -211,21 +211,19 @@ agent account posting bare, fails loudly — every footer-based reading
 is suspect while either holds. Opt-in by construction: no variable,
 no account check.
 
-**Every ticket the turn declared heard about it.** The declared
-`tickets:` set diffs against issue-writing tool calls in the
-transcript (skills#46, check 4) — reading a ticket is not updating
-it. A `gh api` call in a Bash command writes ticket n when gh sends it
-with POST, PATCH or PUT to `repos/<owner>/<repo>/issues/<n>` or its
-`comments` path
-([skills#353](https://github.com/pandoscope/skills/issues/353)).
-A POST to `repos/<owner>/<repo>/issues` creates a ticket,
-and a create writes every ticket its output links for that repository,
-or, when its `--jq` selects `.number`, the bare number it prints.
-One Bash call can hold several creates, and each one counts;
-bare numbers pair with the `.number` creates in command order,
-and a number no create printed writes nothing
-([skills#367](https://github.com/pandoscope/skills/issues/367)).
-A create counts when it prints its URL.
+**Every ticket the turn declared heard about it.** The check asks the
+forge about each ticket in the declared `tickets:` set (skills#46,
+check 4): it counts a ticket as written when, since the turn began,
+the account the session writes as created it, commented on it, closed,
+reopened, renamed or labeled it, or referenced it from a pull request
+([skills#377](https://github.com/pandoscope/skills/issues/377)).
+It asks through `gh api`, so a write counts whatever shell form made
+it, a loop or a captured number included. Reading a ticket is not
+updating it, and a body edit leaves no event to count.
+Every session writes as the same account,
+so a write by another session in the same window counts too.
+Where the forge does not answer, the turn ends,
+and one line names the tickets the check could not verify.
 The per-ticket escape is a `no-update: <owner/repo#n> <why>` line
 in the same summary file: logged as a claim, never verified, so
 declining to update is a visible act rather than a silence.

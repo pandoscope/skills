@@ -1,8 +1,10 @@
-// Reading forge traffic out of a transcript.
+// Reading forge traffic out of a transcript, and ticket writes out of
+// the forge's answers.
 //
-// Review comments, ticket writes and reference notation all have to be
-// recognized from the tool calls a turn made, because the forge itself
-// is not reachable from here. Pure and browser-safe.
+// Review comments, ticket writes and reference notation are recognized
+// from the tool calls a turn made. The ticket-write check asks the forge
+// instead (skills#377), through an `api` function its caller passes in,
+// so nothing here reaches the network. Pure and browser-safe.
 
 import { ghApiNumbers, ghApiWrites } from "./shell.mjs";
 
@@ -162,10 +164,12 @@ export const PR_BODY_REF = /\b(?:CLOSES|FIXES|ADVANCES)\s+(?:([\w.-]+\/[\w.-]+))
  * Tickets the transcript shows being written to since `since`, as
  * lowercase `owner/repo#n` strings.
  *
- * The truth source for the tickets-updated check: an issue-writing
- * tool call names its owner, repo and issue number in its own input,
- * so the declared set diffs against actual calls without touching the
- * network. Only writes count — reading a ticket is not updating it.
+ * What the references command names as written this turn: an
+ * issue-writing tool call names its owner, repo and issue number in its
+ * own input, so the writes are read without touching the network. Only
+ * writes count — reading a ticket is not updating it. The
+ * tickets-updated check no longer reads this: it asks the forge,
+ * through `forgeWrites` (skills#377).
  *
  * Two writes carry no number in the call (skills#181). A create call's
  * number exists only in its tool result, so the call is remembered by
@@ -308,20 +312,108 @@ function resultText(content) {
 }
 
 
+// The timeline events that write a ticket: a comment, a close or
+// reopen, a new title or label, and a reference from a pull request.
+const WRITE_EVENTS = new Set(["commented", "closed", "reopened", "renamed", "labeled", "cross-referenced"]);
+
+// Timeline pages read per ticket before the ticket counts as
+// unverified: a forge that never ends a timeline must not hang the hook.
+const TIMELINE_PAGES = 20;
+
+const PAGE_SIZE = 100;
+
+
 /**
  * The declared tickets the forge records a write to since `since`
- * (skills#377). Stub: built in the next commit.
+ * (skills#377).
+ *
+ * A ticket is written when the account the session writes as created
+ * it after `since`, or its timeline holds an event of WRITE_EVENTS by
+ * that account after `since`. A cross-reference counts only from a
+ * pull request. The account is the forge's answer to `user`. Every
+ * session on the account writes as it, so another session's write in
+ * the same window counts too.
+ *
+ * DECISION:SCOPE — a body edit leaves no timeline event, so it does not
+ * count. The ruling of 2026-12-17 counts `updated_at` only together with
+ * an event, and a timeline event alone already counts.
+ *
+ * A ticket whose answers fail is unverified; when `user` fails, every
+ * ticket is.
  *
  * @param {string[]} tickets lowercase `owner/repo#n` strings
  * @param {string} since the turn's start, as an ISO timestamp
  * @param {(endpoint: string) => any} api answers one `gh api` endpoint
+ *   with its parsed JSON, and throws when the forge does not answer
  * @returns {{written: Set<string>, unverified: string[], account: string|null, error: string|null}}
+ *   the tickets written, the tickets the forge did not answer for, the
+ *   account asked about, and the first failure's message
  */
 export function forgeWrites(tickets, since, api) {
-  void tickets;
-  void since;
-  void api;
-  return { written: new Set(), unverified: [], account: null, error: null };
+  const written = new Set();
+  const unverified = [];
+  let account;
+  try {
+    account = loginOf(api("user"));
+    if (!account) throw new Error("the forge named no account for this session");
+  } catch (error) {
+    return { written, unverified: [...tickets], account: null, error: messageOf(error) };
+  }
+  // GitHub stamps whole seconds, so a write in the second the turn
+  // began carries a stamp before the turn's own.
+  const from = Math.floor(new Date(since).getTime() / 1000) * 1000;
+  const after = (stamp) => typeof stamp === "string" && Date.parse(stamp) >= from;
+  let error = null;
+  for (const ticket of tickets) {
+    try {
+      if (wroteTicket(ticket, account, after, api)) written.add(ticket);
+    } catch (failure) {
+      unverified.push(ticket);
+      error ??= messageOf(failure);
+    }
+  }
+  return { written, unverified, account, error };
+}
+
+
+/** Whether `account` wrote `ticket` at a time `after` accepts. */
+function wroteTicket(ticket, account, after, api) {
+  const [, repo, n] = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(ticket) ?? [];
+  if (!repo) throw new Error(`not a ticket reference: ${ticket}`);
+  const issue = api(`repos/${repo}/issues/${n}`);
+  if (!issue || typeof issue !== "object") throw new Error(`no issue in the answer for ${ticket}`);
+  if (after(issue.created_at) && loginOf(issue.user) === account) return true;
+  for (let page = 1; page <= TIMELINE_PAGES; page += 1) {
+    const items = api(`repos/${repo}/issues/${n}/timeline?per_page=${PAGE_SIZE}&page=${page}`);
+    if (!Array.isArray(items)) throw new Error(`no timeline in the answer for ${ticket}`);
+    if (items.some((item) => writesTicket(item, account, after))) return true;
+    if (items.length < PAGE_SIZE) return false;
+  }
+  throw new Error(`the timeline of ${ticket} runs past ${TIMELINE_PAGES} pages`);
+}
+
+
+/** Whether one timeline item is a write by `account` at a time `after` accepts. */
+function writesTicket(item, account, after) {
+  if (!WRITE_EVENTS.has(item?.event) || !after(item.created_at)) return false;
+  if (loginOf(item.actor ?? item.user) !== account) return false;
+  return item.event !== "cross-referenced" || Boolean(item.source?.issue?.pull_request);
+}
+
+
+/** The lowercase login of a forge user object, or null. */
+function loginOf(user) {
+  return typeof user?.login === "string" && user.login ? user.login.toLowerCase() : null;
+}
+
+
+/** The last non-empty line of an error's message: what gh said. */
+function messageOf(error) {
+  const lines = String(error?.stderr || error?.message || error)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  return lines[lines.length - 1] ?? "no answer";
 }
 
 

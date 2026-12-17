@@ -130,6 +130,29 @@ export function gitOrNull(repo, ...args) {
   }
 }
 
+// How long one forge call may take before the ticket check counts its
+// ticket as unverified. Every declared ticket costs two calls or more.
+const FORGE_TIMEOUT_MS = 15_000;
+
+/**
+ * Ask the forge one REST endpoint through `gh api`, and return the
+ * parsed answer (skills#377).
+ *
+ * Throws when gh is missing, fails, times out or prints no JSON: the
+ * ticket check counts such a ticket as unverified.
+ *
+ * @param {string} endpoint a path below the forge's API root, query included
+ * @returns {any} the parsed JSON answer
+ */
+export function ghApi(endpoint) {
+  const out = execFileSync("gh", ["api", endpoint], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: FORGE_TIMEOUT_MS,
+  });
+  return JSON.parse(out);
+}
+
 /**
  * Did this clone gain a commit during the turn?
  *
@@ -356,6 +379,9 @@ export function context(input) {
     decisionUrl: process.env.DECISION_MEMORY_URL || null,
     evidenceUrl: process.env.EVIDENCE_MEMORY_URL || null,
     transcriptText: text,
+    // The ticket-write check asks the forge which declared tickets the
+    // session's account wrote this turn (skills#377).
+    forge: ghApi,
     // The forge accounts the agent posts as, comma-separated and
     // optional: with distinct principal and agent accounts configured,
     // authorship beats the footer as the human/agent discriminator,

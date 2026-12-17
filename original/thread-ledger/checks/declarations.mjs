@@ -6,7 +6,7 @@
 
 import path from "node:path";
 
-import { ticketWrites } from "../core.mjs";
+import { forgeWrites } from "../core.mjs";
 import {
   PROBE_EXEMPT,
   SPAWNED_ORIGINS,
@@ -151,13 +151,16 @@ export function checkLedgerEvent(ctx) {
 /**
  * Check 4 — every ticket the turn declared heard about it.
  *
- * The declared set diffs against issue-writing tool calls in the
- * transcript — no network, same unlock as every transcript-side
- * check. Fires on EVERY declared ticket lacking an observed write, by
- * ruling: better a coarse reminder than a ticket that silently
- * diverges from what the session knows. The per-ticket escape is the
- * `no-update:` waiver — logged as a claim, never verified, so
- * declining to update is a visible act rather than a silence.
+ * The declared set diffs against the writes the forge records for the
+ * session's account since the turn began (skills#377): a create, a
+ * comment, a close, reopen, rename or label, or a reference from a
+ * pull request. Asking the forge counts a write whatever shell form
+ * made it, where reading the transcript missed a create in a loop.
+ * Fires on EVERY declared ticket lacking a write, by ruling: better a
+ * coarse reminder than a ticket that silently diverges from what the
+ * session knows. The per-ticket escape is the `no-update:` waiver —
+ * logged as a claim, never verified, so declining to update is a
+ * visible act rather than a silence.
  */
 export function checkTicketsUpdated(ctx) {
   if (!ctx.turnStart) {
@@ -169,16 +172,32 @@ export function checkTicketsUpdated(ctx) {
   if (!declared.length) {
     return { verdict: "pass", detail: "no tickets declared — nothing to diff" };
   }
-  const written = ticketWrites(ctx.transcriptText, ctx.turnStart.toISOString());
   const waived = declared.filter((ticket) => ctx.summary.waivers[ticket]);
-  const missing = declared.filter(
-    (ticket) => !written.has(ticket) && !ctx.summary.waivers[ticket],
-  );
+  const asked = declared.filter((ticket) => !ctx.summary.waivers[ticket]);
+  const { written, unverified, account, error } = asked.length
+    ? forgeWrites(asked, ctx.turnStart.toISOString(), ctx.forge)
+    : { written: new Set(), unverified: [], account: null, error: null };
+  const missing = asked.filter((ticket) => !written.has(ticket) && !unverified.includes(ticket));
   if (!missing.length) {
     const claims = waived.length
       ? `; waived as claims: ${waived.map((t) => `${t} (${ctx.summary.waivers[t]})`).join(", ")}`
       : "";
-    return { verdict: "pass", detail: `${declared.length} tickets declared${claims}` };
+    if (!unverified.length) {
+      return { verdict: "pass", detail: `${declared.length} tickets declared${claims}` };
+    }
+    // DECISION:FALLBACK — missing: an answer from the forge (gh absent,
+    // offline, refused or timed out). In its place the check passes the
+    // tickets it could not ask about, by the ruling of 2026-12-17 on
+    // skills#377, rather than block a turn the session cannot repair.
+    // The session is told by one notice line naming those tickets.
+    // Covered by kata 81 and test_ticket_writes_on_forge.mjs.
+    return {
+      verdict: "pass",
+      detail: `${declared.length} tickets declared; unverified, the forge did not answer: ${unverified.join(", ")}${claims}`,
+      notice:
+        "The forge did not answer, so these declared tickets are unverified: " +
+        `${unverified.join(", ")} (${error}).`,
+    };
   }
   return {
     verdict: "fail",
@@ -188,10 +207,9 @@ export function checkTicketsUpdated(ctx) {
         `about it. Declared and never written to this turn: ` +
         `${missing.join(", ")}.`,
       "",
-      "A ticket created with gh api counts when the call prints its URL: " +
-        "end the create with --jq .html_url. A number captured into a " +
-        "variable, printed with a prefix or created in a loop is not " +
-        "counted (pandoscope/skills#377).",
+      `The forge records none of these by ${account} since the turn ` +
+        "began: a create, a comment, a close, reopen, rename or label, " +
+        "or a pull request that references the ticket.",
       "",
       "Update each one on the forge, or waive it explicitly — redeclare " +
         "with a waiver per ticket, which is logged as a claim:",
