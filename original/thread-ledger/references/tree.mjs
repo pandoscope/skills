@@ -95,6 +95,18 @@ export function headLookup(on) {
 }
 
 /**
+ * The work branch of a build order (skills#278).
+ *
+ * @param {string} name the order's name
+ * @returns {string|null} `claude/<code><n>-implement-<k>` for
+ *   `implement_build_<tier>_<code><n>_<k>`, null for any other name
+ */
+export function buildBranch(name) {
+  const at = BUILD_NAME.exec(name);
+  return at ? `claude/${at[1]}-implement-${at[2]}` : null;
+}
+
+/**
  * Where an order stands among the orders of one parent (skills#387).
  *
  * @param {{role: string|null, pass: string|null}|undefined} order the order's fields, when the waybill clone holds its file
@@ -339,10 +351,9 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now, l
 
   const built = (order) => {
     if (order?.role !== "implementer" || order.pass !== "build" || order.result?.state !== "incomplete") return false;
-    const name = BUILD_NAME.exec(order.name);
+    const branch = buildBranch(order.name);
     const subject = canonical(order.subject);
-    if (!name || !subject) return false;
-    const branch = `claude/${name[1]}-implement-${name[2]}`;
+    if (!branch || !subject) return false;
     for (const [key, entry] of Object.entries(cache.refs)) {
       if (entry.kind !== "pull" || entry.state === "closed" || !(entry.tickets ?? []).includes(subject)) continue;
       const repo = key.replace(/#\d+$/, "");
@@ -399,7 +410,7 @@ export function treeKeys(nodes) {
  *   result or a build whose work branch has a pull request, `RUNNING`
  *   for an incomplete result, and any other result state in capitals
  */
-function orderState(node, cache) {
+export function orderState(node, cache) {
   const state = node.pr ? cache.refs[node.pr]?.state : undefined;
   if (state === "closed" || state === "merged") return "CLOSED";
   const result = node.result?.state;
@@ -514,12 +525,53 @@ export function isOpen(node, cache) {
 }
 
 /**
- * The lines of a tree cut to `shown`, grouped by thread.
+ * The children of a node cut to `shown`, in the order the tree prints them.
  *
- * Children follow their parent indented (skills#387): orders first,
- * reviews, then fixes, then any other, each kind by name; then tickets
- * and pull requests in full, in the order first named; then pull
- * requests in the short form, in the same order.
+ * Orders first (skills#387): reviews, then fixes, then any other, each
+ * kind by name; then tickets and pull requests in full, in the order
+ * first named; then pull requests in the short form, in the same order.
+ *
+ * @param {Map<string, object>} nodes the tree
+ * @param {Set<string>} shown the ids to print
+ * @param {string[]} ids the children's ids
+ * @returns {object[]} the nodes
+ */
+export function sortChildren(nodes, shown, ids) {
+  const list = ids.map((id) => nodes.get(id)).filter((node) => node && shown.has(node.id));
+  const orders = list.filter((node) => node.type === "order").sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+  const short = list.filter((node) => node.type === "advance" || node.short);
+  const full = list.filter((node) => node.type !== "order" && !short.includes(node));
+  return [...orders, ...full, ...short];
+}
+
+/**
+ * The steps of a tree cut to `shown`, grouped by thread, in the order
+ * the tree prints them: each thread's line, then its roots, each
+ * followed by its children (skills#392).
+ *
+ * @param {Map<string, object>} nodes the tree
+ * @param {Set<string>} shown the ids to print
+ * @param {{slug: string|null, label: string}[]} threads the thread lines, in order; a null slug is the group of untied references
+ * @returns {{node: object|null, slug: string|null, label: string|null, depth: number}[]}
+ *   a thread's line with a null `node` and depth 0; a node with its
+ *   depth, 1 for a root, and a null `label`
+ */
+export function treeWalk(nodes, shown, threads) {
+  const steps = [];
+  const walk = (node, depth) => {
+    steps.push({ node, slug: null, label: null, depth });
+    for (const child of sortChildren(nodes, shown, node.children)) walk(child, depth + 1);
+  };
+  const roots = [...nodes.values()].filter((node) => !node.parent).map((node) => node.id);
+  for (const { slug, label } of threads) {
+    steps.push({ node: null, slug, label, depth: 0 });
+    for (const root of sortChildren(nodes, shown, roots)) if (root.thread === slug) walk(root, 1);
+  }
+  return steps;
+}
+
+/**
+ * The lines of a tree cut to `shown`, grouped by thread, as `treeWalk` orders them.
  *
  * @param {Map<string, object>} nodes the tree
  * @param {Set<string>} shown the ids to print
@@ -528,22 +580,7 @@ export function isOpen(node, cache) {
  * @returns {string[]}
  */
 export function renderTree(nodes, shown, threads, line) {
-  const out = [];
-  const sorted = (ids) => {
-    const list = ids.map((id) => nodes.get(id)).filter((node) => node && shown.has(node.id));
-    const orders = list.filter((node) => node.type === "order").sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
-    const short = list.filter((node) => node.type === "advance" || node.short);
-    const full = list.filter((node) => node.type !== "order" && !short.includes(node));
-    return [...orders, ...full, ...short];
-  };
-  const walk = (node, depth) => {
-    out.push(`${"  ".repeat(depth)}- ${line(node, depth - 1)}`);
-    for (const child of sorted(node.children)) walk(child, depth + 1);
-  };
-  const roots = [...nodes.values()].filter((node) => !node.parent).map((node) => node.id);
-  for (const { slug, label } of threads) {
-    out.push(`- ${label}`);
-    for (const root of sorted(roots)) if (root.thread === slug) walk(root, 1);
-  }
-  return out;
+  return treeWalk(nodes, shown, threads).map(({ node, label, depth }) =>
+    node ? `${"  ".repeat(depth)}- ${line(node, depth - 1)}` : `- ${label}`,
+  );
 }

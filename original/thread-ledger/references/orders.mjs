@@ -140,3 +140,104 @@ export function readOrders(waybill) {
   });
   return { orders, note: null };
 }
+
+/** Where the waybill keeps its disposition files: the branch every session pushes them to. */
+const DISPOSITIONS_REF = "refs/remotes/origin/main";
+
+/**
+ * The findings a disposition file answers (skills#392).
+ *
+ * DECISION:SCOPE — a line reader, as for the order file: the waybill's
+ * `dispositions/README.md` holds each entry to `- finding: <n>` with
+ * its `status:` below it, and a status other than `open` answers the
+ * finding: `fixed <commit>` or `no-commit: <why>`.
+ *
+ * @param {string} text the disposition file
+ * @returns {Set<number>} the indexes of the findings whose status is not `open`
+ */
+export function answeredFindings(text) {
+  const answered = new Set();
+  let finding = null;
+  for (const line of String(text).split("\n")) {
+    const entry = /^\s*-\s*finding:\s*(\d+)\s*$/.exec(line);
+    if (entry) {
+      finding = Number(entry[1]);
+      continue;
+    }
+    const status = /^\s+status:\s*["']?(.*?)["']?\s*$/.exec(line);
+    if (status && finding !== null && status[1] && !/^open\b/.test(status[1])) answered.add(finding);
+  }
+  return answered;
+}
+
+/** Where the session copies a review's result before it closes the review's order (skills#421). */
+const COPIED_RESULTS = "dispositions/findings/results";
+
+/**
+ * The answered findings of reviews, from their disposition files
+ * `dispositions/<name>.yml` on the waybill's `origin/main` (skills#392);
+ * and for a closed review, the findings of its result as copied to
+ * `dispositions/findings/results/<name>.json` there (skills#421).
+ *
+ * @param {string} waybill the waybill clone
+ * @param {string[]} names the reviews' order names
+ * @param {string[]} [closed] those of `names` whose order is closed
+ * @returns {{answered: Map<string, Set<number>>, copied: Map<string, number|null>, note: string|null}}
+ *   each name's answered findings, for a name with a disposition file
+ *   only; each closed name's number of findings in its copied result,
+ *   for a name with a copy only, null when the copy holds no list; and
+ *   why a review's findings do not count as answered: the clone has no
+ *   `origin/main`, or a closed review's result has no copy
+ * @throws {LedgerError} when a copied result does not parse
+ */
+export function readDispositions(waybill, names, closed = []) {
+  if (!names.length) return { answered: new Map(), copied: new Map(), note: null };
+  if (gitOrNull(waybill, "rev-parse", "--verify", "-q", DISPOSITIONS_REF) === null) {
+    // DECISION:FALLBACK: the waybill clone has no `origin/main`.
+    // Missing: the disposition files that answer a review's findings.
+    // In their place: no finding counts as answered, so no pull request whose review found something is ready for approval.
+    // Told: `note`, which `ledger references` prints to stderr and the response check puts in its detail.
+    // Test: "counts no review as answered when the waybill clone has no origin/main, and says so on stderr"
+    // in test_reference_sections.mjs.
+    return {
+      answered: new Map(),
+      copied: new Map(),
+      note: `the waybill clone ${waybill} has no origin/main, so no review's findings count as answered`,
+    };
+  }
+  const specs = [
+    ...names.map((name) => `${DISPOSITIONS_REF}:dispositions/${name}.yml`),
+    ...closed.map((name) => `${DISPOSITIONS_REF}:${COPIED_RESULTS}/${name}.json`),
+  ];
+  const contents = batch(waybill, specs);
+  const answered = new Map();
+  names.forEach((name, at) => {
+    if (contents[at] !== null) answered.set(name, answeredFindings(contents[at]));
+  });
+  const copied = new Map();
+  const uncopied = [];
+  closed.forEach((name, at) => {
+    const text = contents[names.length + at];
+    if (text === null) {
+      uncopied.push(name);
+      return;
+    }
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (error) {
+      throw new LedgerError(`the copied result ${COPIED_RESULTS}/${name}.json on ${DISPOSITIONS_REF} in ${waybill} does not parse: ${error}`);
+    }
+    copied.set(name, Array.isArray(data.findings) ? data.findings.length : null);
+  });
+  // DECISION:FALLBACK: a closed review's result has no copy on the waybill's `origin/main` (skills#421).
+  // Missing: the copied result, whose findings a closed review's disposition file must answer.
+  // In its place: the review's findings do not count as answered, so its pull request is not ready for approval.
+  // Told: `note`, which `ledger references` prints to stderr and the response check puts in its detail.
+  // Test: "counts a closed review whose result was not copied to the waybill's main as not answered,
+  // and says so on stderr" in test_reference_sections.mjs.
+  const note = uncopied.length
+    ? `the closed review${uncopied.length > 1 ? "s" : ""} ${uncopied.join(", ")} ha${uncopied.length > 1 ? "ve" : "s"} no result in ${COPIED_RESULTS}/ on the waybill's origin/main, so ${uncopied.length > 1 ? "their" : "its"} findings do not count as answered`
+    : null;
+  return { answered, copied, note };
+}

@@ -12,7 +12,7 @@ const FLAGS = [
   "root", "session", "transcript", "session-url", "ev", "thread", "title",
   "ticket", "parent", "deps", "urgency", "importance", "pct", "note", "on",
   "what", "trigger", "out", "format", "by", "range", "branch", "pr", "repos",
-  "threads", "tickets", "reviews", "rulings", "summary-path",
+  "threads", "tickets", "reviews", "rulings", "summary-path", "subject",
 ];
 
 const BOOLS = ["conversation-only", "no-push", "no-pull"];
@@ -70,6 +70,7 @@ export function eventFrom(opts) {
   copyIf("ticket");
   copyIf("parent");
   copyIf("note");
+  copyIf("subject");
   copyIf("on");
   copyIf("what");
   copyIf("trigger");
@@ -168,6 +169,7 @@ export const USAGE = `ledger — a session's open-work record
   ledger append --ev <kind> --thread <slug> [--title …] [--ticket owner/repo#1]
                 [--conversation-only] [--deps a,b] [--urgency high]
                 [--pct 40] [--note …] [--on internal] [--what …] [--trigger …]
+                [--subject owner/repo#1|owner/repo!2|<order id>]   # blocked, unblocked
                 [--by bot] [--no-push]
                 [--branch <name>] [--pr owner/repo#2]
   ledger declare --reviews <none|read|persisted|nothing-to-persist>

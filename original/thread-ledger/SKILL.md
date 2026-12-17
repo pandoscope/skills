@@ -50,6 +50,9 @@ measured insufficient here.
 | Abandoned | `dropped` with why |
 | Finished thing needs more work | `reopened` |
 
+`blocked` and `unblocked` take `--subject`: a ticket, a pull request `o/r!n` or an order id
+([skills#392](https://github.com/pandoscope/skills/issues/392)), as in `--subject o/r#2 --on o/r#1 --what "needs #1"`.
+
 `sealed` is the one kind you never write: `heartbeat.mjs` appends it
 when a turn's checks are green. It describes the log rather than any
 thread, so it carries no thread at all.
@@ -485,26 +488,8 @@ while fenced blocks stay quoted material, exempt as everywhere else.
 
 ## Reconciling against the world
 
-The checks are turn-local by design; nothing in the hook queries the
-tracker, and a merge usually happens outside any turn. Reconciliation
-therefore lives in two report-only tools, and neither can write:
-
-- **`merged-report --repos <dir>`** — the SessionStart twin of the
-  clone report. A thread that records its `--branch` beside its ticket
-  makes "is this work merged" a pure git question; live threads whose
-  branch is an ancestor of the default branch are named on stdout.
-  Reports, never gates: a missing clone, an unknown ref or a network
-  failure is silence, and the exit is always 0.
-- **`reconcile`** — the API-priced half, on demand where `gh` is
-  authenticated. Prints both directions of divergence: a live thread
-  whose ticket is closed, and a completed thread whose `--pr` never
-  merged. Deliberately forge-specific: it is `gh`-bound by declaration
-  and refuses without it, unlike the render path, which builds every
-  ticket link through the waybill's `shortcodes.json` forge
-  config and names no vendor (skills#102).
-
-Deciding what event to append stays with the reader — a reconciler
-that wrote events would be a second author of the log it audits.
+The checks are turn-local; two report-only tools, `merged-report` and `reconcile`,
+compare the ledger with the forge, as [reconciling.md](reconciling.md) describes.
 
 ## Ordering
 

@@ -17,6 +17,7 @@ import {
   CREATED,
   appendRecords,
   ghCalls,
+  isSectionRead,
   issue,
   openTree,
   opened,
@@ -113,12 +114,13 @@ describe("ReferenceTree, a listed ticket's open pull requests (skills#384)", () 
 
   it("makes one list request for the repository, reaching back to when the ticket was opened", () => {
     const { runs } = laterTurns([[pull(60, "Unnamed fix", { body: "CLOSES #12" })]]);
-    const targets = runs[0].calls.map((args) => args[args.length - 1]);
     // Besides the issue list, the one open pull request list of the clone (skills#402).
-    assert.equal(targets.length, 2, `requests: ${JSON.stringify(targets)}`);
+    // The open file's section reads are counted in test_reference_sections.mjs (skills#392).
+    const targets = runs[0].calls.map((args) => args[args.length - 1]).filter((target) => !isSectionRead(target) || target.startsWith(PULLS));
     const lists = targets.filter((target) => target.startsWith(LIST));
     assert.equal(lists.length, 1, `requests: ${JSON.stringify(targets)}`);
     assert.equal(targets.filter((target) => target.startsWith(PULLS)).length, 1, `requests: ${JSON.stringify(targets)}`);
+    assert.equal(targets.length, 2, `requests: ${JSON.stringify(targets)}`);
     const since = new URLSearchParams(lists[0].slice(LIST.length)).get("since");
     assert.ok(since && new Date(since) <= new Date(CREATED), `the list starts at ${since}, after the ticket was opened at ${CREATED}`);
   });

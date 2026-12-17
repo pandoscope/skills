@@ -97,6 +97,45 @@ export const TICKET_RE = /\b([\w.-]+\/[\w.-]+#\d+)\b/g;
 export const TICKET_SHAPE = new RegExp(`^(?:${TICKET_RE.source})$`);
 
 
+// A pull request as a field: `owner/repo!123` (skills#392).
+export const PULL_SHAPE = /^[\w.-]+\/[\w.-]+!\d+$/;
+
+
+// A waybill order's id as a field (skills#392): parts joined by `_`, a
+// hyphen only inside a part, as the waybill's README names its orders.
+// A thread's slug holds no `_`, so the two never read as each other.
+export const ORDER_SHAPE = /^[a-z][a-z0-9-]*(?:_[a-z0-9-]+){2,}$/;
+
+
+/**
+ * What a reference field names (skills#392): a `blocked` event's
+ * `subject`, and its `on` when that is not one of BLOCKED_ON.
+ *
+ * @param {unknown} value the field's value
+ * @returns {"ticket"|"pull"|"order"|null} null for anything else
+ */
+export function referenceKind(value) {
+  const text = String(value);
+  if (TICKET_SHAPE.test(text)) return "ticket";
+  if (PULL_SHAPE.test(text)) return "pull";
+  if (ORDER_SHAPE.test(text)) return "order";
+  return null;
+}
+
+
+/**
+ * How a view shows what a thread is blocked on: the kind itself, and
+ * a reference as `internal` (skills#392), since the wait is the
+ * session's own work.
+ *
+ * @param {string} on a `blocked` event's `on`
+ * @returns {string} one of BLOCKED_ON
+ */
+export function blockKind(on) {
+  return BLOCKED_ON.includes(on) ? on : "internal";
+}
+
+
 /** The one refusal for a malformed forge reference, shared by every field. */
 export function requireTicketShape(field, value) {
   if (!TICKET_SHAPE.test(String(value))) {

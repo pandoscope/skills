@@ -16,6 +16,7 @@ import { SKILL } from "./helpers.mjs";
 import {
   appendRecords,
   ghCalls,
+  isSectionRead,
   issue,
   openTree,
   opened,
@@ -132,9 +133,13 @@ describe("ReferenceTree, a pull request under the tickets it advances (skills#38
         "",
       ].join("\n"),
     );
+    // The open file's check-runs reads are counted in test_reference_sections.mjs (skills#392);
+    // the clone's open pull request list serves the sections too, so it is asked once.
     const paths = ghCalls(s)
       .slice(before)
-      .map((args) => args[args.length - 1].replace(/\?.*$/, ""))
+      .map((args) => args[args.length - 1])
+      .filter((target) => !isSectionRead(target) || target.startsWith("repos/pandoscope/skills/pulls?"))
+      .map((target) => target.replace(/\?.*$/, ""))
       .sort();
     // Besides one issue list per repository, the open pull request list of the session's clone (skills#402).
     assert.deepEqual(paths, ["repos/pandoscope/pandoscope/issues", "repos/pandoscope/skills/issues", "repos/pandoscope/skills/pulls"]);
