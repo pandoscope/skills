@@ -52,6 +52,15 @@ In mode repo, a session ends in five steps, in order:
    (named `extract-preferences` in stores built from the same template) on the session's branch.
    The sub-agent sees the records, not the conversation.
    It records nothing, and the recording agent extracts nothing.
+   The sub-agent commits only: it pushes nothing and writes no description.
+   The gate of pandoscope/meta#251 refuses both to a sub-agent,
+   and keeps pushes and forge writes with the session that started it.
+   The session pushes the sub-agent's commits, without asking the principal,
+   and writes the session's pull request description from the `pref-extract:` commit body,
+   below the hit rates that Record wrote.
+   The store's extraction skill still has whoever runs it write the description
+   (pandoscope/agentic-engineering-template#422):
+   until that is fixed, the session tells the sub-agent that it commits only.
    If the store has no extraction skill, say so and stop:
    grilling proposes no preference rules of its own.
 3. **Ask.**

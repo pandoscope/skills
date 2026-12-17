@@ -296,7 +296,7 @@ test("promoting.md writes one pref-promote commit per promoted rule, not per ver
 // pandoscope/meta#251 keeps pushes and forge writes with the session, so the
 // sub-agent commits only and the session pushes and writes the description.
 for (const name of ["SKILL.md", "recording.md"]) {
-  red.fails(`${name} has the session push the extraction sub-agent's commits`, () => {
+  test(`${name} has the session push the extraction sub-agent's commits`, () => {
     const text = skillFile(name);
     assert.match(text, /sub-agent commits only/, `${name} must say the sub-agent only commits`);
     assert.match(text, /pushes nothing and writes no (pull request )?description/, `${name} must say the sub-agent pushes nothing and writes no description`);
@@ -309,7 +309,7 @@ for (const name of ["SKILL.md", "recording.md"]) {
   });
 }
 
-red.fails("recording.md names the gate that refuses a sub-agent's push and the store ticket for its skill", () => {
+test("recording.md names the gate that refuses a sub-agent's push and the store ticket for its skill", () => {
   const recording = skillFile("recording.md");
   assert.match(recording, /meta#251/, "must name the gate that keeps pushes and forge writes with the session");
   assert.match(recording, /agentic-engineering-template#422/, "must name the store's ticket for the extraction skill's own push and description");
