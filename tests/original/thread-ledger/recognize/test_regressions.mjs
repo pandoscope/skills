@@ -173,6 +173,16 @@ const CASES = [
     refs: [{ text: "#12", repo: DM, n: 12, sigil: "#", rule: RULES.guessQuoted }],
   },
   {
+    name: "a shortcode alone in inline code is no name near, only a guess's candidate (finding 1 of review_spec-fidelity_opus_sk413_18)",
+    text: "In `dm`, #12 is open.",
+    refs: [{ text: "#12", repo: DM, n: 12, sigil: "#", rule: RULES.guessQuoted }],
+  },
+  {
+    name: "a shortcode with other words in inline code is no guess's candidate",
+    text: "In `dm notes`, #12 is open.",
+    refs: [{ text: "#12", repo: null, n: 12, sigil: "#", rule: RULES.none }],
+  },
+  {
     name: "inline code that holds two references names neither",
     text: "ran `git log sk#12 sk#13` today",
     refs: [],
@@ -409,6 +419,7 @@ describe("ProseCheck", () => {
       "See evidence-memory#48. #50 is unrelated.",
       "Ran `pandoscope/decision-memory 12` and #13.",
       "In `decision-memory`, #12 is open.",
+      "In `dm`, #12 is open.",
       "See [the decision-memory notes](https://example.com/notes) and #13.",
       "Then #50 is next.",
       "Read the dm notes. Open PRs are 12 and 13.",

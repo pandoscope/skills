@@ -41,16 +41,24 @@ function nameNear(hints, token) {
   return hints.find((hint) => hint.start >= token.end)?.hint ?? null;
 }
 
+/** The shortcode that inline code `span` holds alone, as a list of zero or one name token. */
+function aloneShortcode(span) {
+  const [only, ...rest] = span.inner;
+  const alone = only?.kind === "name" && only.shortcode && rest.length === 0 && only.start === span.start + 1 && only.end === span.end - 1;
+  return alone ? [only] : [];
+}
+
 /**
  * The repository names inside inline code or a link label of a segment,
- * and the repository of each link of it, inside inline code too: the
- * second candidate of a guess.
+ * a shortcode alone in inline code, and the repository of each link of
+ * it, inside inline code too: the second candidate of a guess.
  *
- * DECISION:SCOPE — the Spec's second candidate is "a repository name",
- * where its first is "the shortcode or repository name" (skills#411): a
- * shortcode inside code or a label is no candidate. A repository name is
- * written as the last part of a repository of the map or as its
- * `owner/repo`, alone or with a sigil.
+ * DECISION:SCOPE — the Spec's second candidate names "a repository name
+ * inside inline code, a shortcode alone in inline code, or a link's
+ * repository" (skills#411): a shortcode with other text in inline code,
+ * or in a link label, is no candidate. A repository name is written as
+ * the last part of a repository of the map or as its `owner/repo`, alone
+ * or with a sigil.
  *
  * @param {object[]} tokens the tokens of one segment
  * @returns {{start: number, end: number, hint: string}[]} in the order of the text
@@ -60,8 +68,9 @@ function quotedNames(tokens) {
     .filter((token) => token.kind === "code" || token.kind === "label")
     .flatMap((token) => token.inner)
     .filter((token) => token.hint && (token.url || token.kind === "full" || token.kind === "repo-name" || (token.kind === "name" && !token.shortcode)));
+  const shortcodes = tokens.filter((token) => token.kind === "code").flatMap(aloneShortcode);
   const links = tokens.filter((token) => token.hint && token.url);
-  return [...quoted, ...links].sort((a, b) => a.start - b.start);
+  return [...quoted, ...shortcodes, ...links].sort((a, b) => a.start - b.start);
 }
 
 /**
@@ -156,8 +165,8 @@ function countOf(tokens) {
 function codeSpan(span, outerHints, record) {
   const hints = [...outerHints, ...span.inner.filter((token) => token.hint)].sort((a, b) => a.start - b.start);
   const resolved = resolveAll(span.inner, hints, record);
-  // A repository name alone in inline code is no name near a number,
-  // only a guess's candidate (skills#411): `quotedNames` reads it.
+  // A repository name or a shortcode alone in inline code is no name near
+  // a number, only a guess's candidate (skills#411): `quotedNames` reads it.
   if (resolved.length === 0) return { refs: [], hints: [] };
   const commits = resolved.filter((token) => token.kind === "commit");
   // A number no form catches counts toward no reference (skills#411).
@@ -188,8 +197,8 @@ function codeSpan(span, outerHints, record) {
  *   none of the forms above takes the first candidate that exists:
  *   `guess-reply-name`, the shortcode or repository name in plain text
  *   last before it in the reply; `guess-quoted-name`, a repository name
- *   inside inline code or a link label of the segment, or a link's
- *   repository there, chosen as a name
+ *   inside inline code or a link label of the segment, a shortcode alone
+ *   in inline code there, or a link's repository there, chosen as a name
  *   near it is; `guess-earlier`, the item that earlier replies named
  *   most recently with its number, outside the map too.
  * - `none`: anything else names no repository.
@@ -202,7 +211,7 @@ function codeSpan(span, outerHints, record) {
  * or pull request reference it holds, and then serves as its name unless
  * that reference is a link, whose repository stays a guess's candidate; a
  * span that holds no reference serves as no name, and its repository
- * names stay a guess's candidates; a span that holds more than one
+ * names, or the shortcode it holds alone, stay a guess's candidates; a span that holds more than one
  * ticket or pull request reference stands for none of them.
  *
  * @param {object[]} tokens the tokens of one segment, as `select` returns
