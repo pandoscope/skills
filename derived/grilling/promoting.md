@@ -80,8 +80,13 @@ No question type is added to the session contract.
   Name the earlier verdict and carry its wording over.
 - A wording the principal gives in free text is confirmed word for word in chat before the commit is written.
 - **leave as proposal** promotes nothing and holds back nothing:
-  the session's pull request is still approved with its records.
+  the session's pull request still goes ready with its records.
 
 The session writes one `pref-promote:` commit per promoted rule on the session's pull request,
 in the form the store's conventions give it.
 A verdict that promotes more than one rule, such as a **split**, gets one commit for each rule.
+
+When the Promote step is through, the session marks its pull request ready for review,
+also when no rule was promoted, per [recording.md](recording.md#session-end).
+The merge bot then merges it.
+The session itself never merges.

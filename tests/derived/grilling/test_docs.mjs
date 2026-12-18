@@ -183,7 +183,7 @@ const FIVE_STEPS = [
   [/sees the records, (not|never) the conversation/, "2: the sub-agent sees records, not the conversation"],
   [/candidates[^.]*ordinary grilling questions[^.]*session of their own/, "3: candidates as ordinary questions, in a session of their own"],
   [/one `pref-promote:` commit per promoted rule/, "4: one pref-promote commit per promoted rule"],
-  [/approving review/, "5: wait for the principal's approving review"],
+  [/marks? (its|the session's) pull request ready for review/, "5: mark the pull request ready for review"],
   [/[Nn]ever merges?/, "5: the agent does not merge"],
 ];
 
@@ -352,7 +352,7 @@ test("recording.md opens the session's branch with the session id resolve-store.
 // marks its store pull request ready when its Promote step is through, and
 // the merge bot merges it. The pull request is a draft until then.
 for (const name of ["SKILL.md", "recording.md", "promoting.md"]) {
-  red.fails(`${name} has the session mark its store pull request ready for review`, () => {
+  test(`${name} has the session mark its store pull request ready for review`, () => {
     const text = skillFile(name);
     assert.match(text, /marks? (its|the session's) (store )?pull request ready for review/, `${name} must say the session marks its pull request ready`);
     assert.match(text, /merge bot (then )?merges it/, `${name} must say the merge bot merges it`);
@@ -365,16 +365,16 @@ for (const name of ["SKILL.md", "recording.md", "promoting.md"]) {
   });
 }
 
-red.fails("SKILL.md and recording.md name the Ready step as the fifth end-of-session step", () => {
+test("SKILL.md and recording.md name the Ready step as the fifth end-of-session step", () => {
   assert.match(skillStep(8), /\*\*Ready\*\*/, "step 8 must name the Ready step");
   assert.match(skillFile("recording.md"), /\*\*Ready\.\*\*/, "recording.md § Session end must name the Ready step");
 });
 
-red.fails("recording.md marks the pull request ready also when no rule was promoted", () => {
+test("recording.md marks the pull request ready also when no rule was promoted", () => {
   assert.match(skillFile("recording.md"), /also when no rule was promoted/);
 });
 
-red.fails("SKILL.md and recording.md keep the pull request a draft while the session-end steps run", () => {
+test("SKILL.md and recording.md keep the pull request a draft while the session-end steps run", () => {
   for (const name of ["SKILL.md", "recording.md"]) {
     const text = skillFile(name);
     assert.match(text, /pull request is a draft/, `${name} must say the session's pull request is a draft`);
@@ -382,24 +382,24 @@ red.fails("SKILL.md and recording.md keep the pull request a draft while the ses
   }
 });
 
-red.fails("recording.md names the platform routes of the two state changes for a cloud session", () => {
+test("recording.md names the platform routes of the two state changes for a cloud session", () => {
   const recording = skillFile("recording.md");
   assert.match(recording, /`pulls\/\{n\}\/ccr\/convert_to_draft`/);
   assert.match(recording, /`pulls\/\{n\}\/ccr\/ready_for_review`/);
 });
 
-red.fails("the non-goal holds no rule out of the active set without the principal's verdict in the Ask session", () => {
+test("the non-goal holds no rule out of the active set without the principal's verdict in the Ask session", () => {
   const skill = skillFile("SKILL.md");
   assert.match(skill, /No preference rule enters the active set without the principal's verdict in the Ask session/);
   assert.doesNotMatch(skill, /without the principal's approving review/);
 });
 
-red.fails("recording.md keeps the approving review until the store has the template change", () => {
+test("recording.md keeps the approving review until the store has the template change", () => {
   const recording = skillFile("recording.md");
   assert.match(recording, /agentic-engineering-template#446/, "ruling 4 of pandoscope/skills#452 names the store's ticket");
   assert.match(recording, /approving review/, "the approving review stays until that change has reached the store");
 });
 
-red.fails("no file of the skill says the pull request is approved with its records", () => {
+test("no file of the skill says the pull request is approved with its records", () => {
   assert.doesNotMatch(skillText(), /approves the pull request with the records|pull request is still approved/);
 });
