@@ -14,14 +14,13 @@ import {
   ticketOf,
   ticketWrites,
   turnEvents,
-  turnTexts,
   turnWork,
   isUserTurn,
 } from "../core.mjs";
 import { gitOrNull } from "../store/io.mjs";
 import { OPEN_LINE, TURN_HEADING } from "./headings.mjs";
 import { codesOf } from "../store/shortcodes.mjs";
-import { GUESSES, namesOf, readReferences } from "./recognize/index.mjs";
+import { readReferences } from "./recognize/index.mjs";
 
 /**
  * Resolve a commit hash across the session's clones.
@@ -188,27 +187,13 @@ export function openedIn(reading, { from, to }) {
 }
 
 /**
- * The text of the replies of one window: every text block of the
- * assistant, without the reference list a reply ends with.
- *
- * @param {string} transcriptText the transcript JSONL
- * @param {{from: Date|null, to: Date|null}} window the window; a null `from` reads from the top
- * @returns {string[]} the text blocks, in transcript order
- */
-export function repliesIn(transcriptText, { from, to }) {
-  return turnTexts(before(transcriptText, to), from, [OPEN_LINE, TURN_HEADING]);
-}
-
-/**
- * The item a resolved token names, or null for a token that names none.
+ * The item a resolved reference names.
  *
  * @param {object} reading what `sessionOf` returned
  * @param {object} env what `envOf` of `recognize/` returns
- * @param {object} token a token, as `readReferences` returns it
- * @returns {object|null} a `ref` item, which carries `guess` for a
- *   guessed repository; an `order` item; or a `leaf` item, which for a
- *   bare number or a number after a noun without any candidate is the
- *   number as written, unlinked
+ * @param {object} token a reference, as `readReferences` returns it
+ * @returns {object|null} a `ref` item, an `order` item, or a `leaf`
+ *   item for a commit or a comment; null for a commit no clone holds
  */
 function itemOf(reading, env, token) {
   const { ref, repoOf, base, codes } = reading;
@@ -220,19 +205,14 @@ function itemOf(reading, env, token) {
     const label = `${codes[found.fullName] ?? found.fullName}@${token.hash.slice(0, 7)}`;
     return { type: "leaf", key: null, url: link, line: `[${label}](${link})` };
   }
-  if (token.repo) {
-    const item = ref(repoOf(token.repo), token.sigil ?? "#", token.n);
-    if (GUESSES.has(token.rule)) return { ...item, guess: true };
-    if (token.kind !== "comment") return item;
-    return { type: "leaf", key: item.key, url: token.url, line: `[${item.label} comment](${token.url})` };
-  }
-  if (token.kind !== "bare" && !(token.kind === "number" && token.noun)) return null;
-  const written = `${token.sigil ?? ""}${token.n}`;
-  return { type: "leaf", key: null, url: written, line: `${written} (no repository named)` };
+  const item = ref(repoOf(token.repo), token.sigil ?? "#", token.n);
+  if (token.kind !== "comment") return item;
+  return { type: "leaf", key: item.key, url: token.url, line: `[${item.label} comment](${token.url})` };
 }
 
 /**
- * The references one window of the session named.
+ * The references one window of the session named, and the turn's
+ * unresolved numbers.
  *
  * DECISION:SCOPE — a window reads its WORK: the assistant's text up to
  * its last tool call, and the tickets its tool calls wrote to. The reply
@@ -244,9 +224,8 @@ function itemOf(reading, env, token) {
  * ticket or pull request it is; failing that, to the one thread active
  * in the window when there is only one; failing that, to none. Which
  * repository a number names, the resolver of `recognize/` decides
- * (skills#411); a guessed one is listed as a guess; a bare number or a
- * number after a noun that names none is listed unlinked, and any other
- * number that names none is not listed.
+ * (skills#411): a bare number that continues no reference is
+ * unresolved, and no item.
  *
  * @param {object} reading what `sessionOf` returned
  * @param {object} window
@@ -255,29 +234,32 @@ function itemOf(reading, env, token) {
  * @param {string} window.transcriptText the transcript JSONL
  * @param {object} window.env what `envOf` of `recognize/` returns, with the
  *   session's commit reader and the waybill clone's orders
- * @param {{keys: Set<string>, repos: Set<string>}} window.record what the replies of the
- *   session's earlier windows named
- * @returns {object[]} the items in the order named, each with `thread`
- *   (a slug or null): `ref` items for tickets and pull requests, `order`
- *   items by name, and `leaf` items for commits, comments and bare numbers
+ * @returns {{items: object[], unresolved: {written: string, n: number}[]}}
+ *   the items in the order named, each with `thread` (a slug or null):
+ *   `ref` items for tickets and pull requests, `order` items by name,
+ *   and `leaf` items for commits and comments; and each unresolved
+ *   number as written, once, in the order of the text
  */
-export function namedIn(reading, { from, to, transcriptText, env, record }) {
+export function namedIn(reading, { from, to, transcriptText, env }) {
   const { parse, owned, threads } = reading;
   const active = activeIn(reading, { from, to });
   const text = before(transcriptText, to);
 
   const named = [];
-  // The first candidate of a guess searches the turn's whole reply,
-  // across its text blocks (skills#411).
-  const names = [];
+  const unresolved = new Map();
   for (const block of turnWork(text, from, [OPEN_LINE, TURN_HEADING])) {
-    for (const token of readReferences(block, env, record, names)) named.push(itemOf(reading, env, token));
-    names.push(...namesOf(block, env));
+    const read = readReferences(block, env);
+    for (const token of read.references) named.push(itemOf(reading, env, token));
+    for (const token of read.unresolved) {
+      const written = `${token.sigil}${token.n}`;
+      if (!unresolved.has(written)) unresolved.set(written, { written, n: token.n });
+    }
   }
   for (const written of ticketWrites(text, from)) named.push(parse(written));
 
-  return named.filter(Boolean).map((item) => {
+  const items = named.filter(Boolean).map((item) => {
     const owner = item.key ? threads.find((slug) => owned.get(slug).some((own) => own.key === item.key)) : null;
     return { ...item, thread: owner ?? (active.length === 1 ? active[0] : null) };
   });
+  return { items, unresolved: [...unresolved.values()] };
 }

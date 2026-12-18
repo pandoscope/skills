@@ -25,12 +25,13 @@ const CASES = [
     kinds: [["ticket", "https://github.com/pandoscope/skills/issues/12"]],
   },
   { text: "run `git log sk#12 sk#13`", kinds: [["code", "`git log sk#12 sk#13`"]] },
-  { text: "`sk#12` and sk", kinds: [["code", "`sk#12`"], ["name", "sk"]] },
+  { text: "`sk#12` and sk", kinds: [["code", "`sk#12`"]] },
   { text: "implement_build_opus_sk411_1b", kinds: [["order", "implement_build_opus_sk411_1b"]] },
   { text: "claude/sk411-implement-1b", kinds: [["branch", "sk411"]] },
   { text: "abc1234", kinds: [["commit", "abc1234"]] },
-  { text: "PRs 12 and 34", kinds: [["number", "12"], ["number", "34"]] },
-  { text: "decision-memory pull requests #12", kinds: [["name", "decision-memory"], ["bare", "#12"]] },
+  { text: "PRs 12 and 34", kinds: [] },
+  { text: "decision-memory pull requests #12", kinds: [["bare", "#12"]] },
+  { text: "sk#5/#6", kinds: [["shortcode", "sk#5"], ["bare", "#6"]] },
   { text: "```\nsk#12\n```", kinds: [] },
 ];
 

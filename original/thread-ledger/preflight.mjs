@@ -23,10 +23,8 @@ import { context } from "./context.mjs";
 import { logCompliance } from "./compliance.mjs";
 import { commitOf, readersOf } from "./references.mjs";
 import { readCache } from "./references/cache.mjs";
-import { repliesIn } from "./references/named.mjs";
 import { readOrders } from "./references/orders.mjs";
 import { refViolations } from "./references/prose.mjs";
-import { emptyRecord, recordOf } from "./references/recognize/index.mjs";
 import { readShortcodeMap, waybillOf } from "./store/shortcodes.mjs";
 
 /** A commit hash as a link to its repository's commit page, or why not. */
@@ -39,19 +37,15 @@ function resolveHash(clones, config, hash) {
 
 /**
  * What the reference list reads the draft with (skills#411): the
- * session's commit reader and the waybill clone's orders, and what the
- * replies of the session's earlier turns named. So the check reads the
- * draft as the list does.
+ * session's commit reader and the waybill clone's orders, so the check
+ * reads the draft as the list does.
  *
- * @returns {{env: object, record: {keys: Set<string>, repos: Set<string>}}} the record is
- *   empty before the first turn boundary
+ * @returns {object} what `readersOf` returns
  */
 function listReading(ctx, config) {
   const cache = readCache(ctx.root);
   const { orders } = readOrders(waybillOf(ctx.root));
-  const env = readersOf(config, ctx.clones, orders, cache);
-  if (!ctx.turnStart) return { env, record: emptyRecord() };
-  return { env, record: recordOf(repliesIn(ctx.transcriptText, { from: null, to: ctx.turnStart }), env, cache) };
+  return readersOf(config, ctx.clones, orders, cache);
 }
 
 /**
@@ -68,8 +62,8 @@ function listReading(ctx, config) {
  */
 function lintDraft(text, ctx, config, fix) {
   const findings = [];
-  const { env, record } = listReading(ctx, config);
-  const violations = refViolations(text, config, knownPrs(ctx.events), record, env).filter(
+  const env = listReading(ctx, config);
+  const violations = refViolations(text, config, knownPrs(ctx.events), env).filter(
     (violation) => violation.canonical && !violation.link,
   );
   let fixed = text;

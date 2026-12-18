@@ -39,7 +39,8 @@ export function cacheFile(root) {
  *
  * @param {string} root the store
  * @returns {{refs: object, orders: object, pulls: object, lists: object}} `refs` by `owner/repo#n`,
- *   an entry that only guesses put there marked `guessed` (skills#411),
+ *   without an entry an earlier version marked `guessed`, which an
+ *   unresolved number put there (skills#411),
  *   `orders` maps an order's name to its waybill pull request's key,
  *   `pulls` an open pull request's key to its branches and its checks
  *   for the open file's sections (skills#392),
@@ -57,7 +58,8 @@ export function readCache(root) {
     throw new LedgerError(`cannot read the reference cache ${file}: ${error}`);
   }
   if (data?.version !== VERSION) return { refs: {}, orders: {}, pulls: {}, lists: {} };
-  return { refs: data.refs ?? {}, orders: data.orders ?? {}, pulls: data.pulls ?? {}, lists: data.lists ?? {} };
+  const refs = Object.fromEntries(Object.entries(data.refs ?? {}).filter(([, entry]) => !entry?.guessed));
+  return { refs, orders: data.orders ?? {}, pulls: data.pulls ?? {}, lists: data.lists ?? {} };
 }
 
 /**

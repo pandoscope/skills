@@ -127,7 +127,7 @@ describe("preflight", () => {
     assert.doesNotMatch(fixed, /(?<!\[)skills#97(?!\])/);
   });
 
-  it("--fix links a bare number by the name near it, and leaves one with no name near it (skills#411)", () => {
+  it("--fix links a continuation, and leaves an unresolved number as written (skills#411)", () => {
     const dir = stage();
     const draft = "Merged skills#97 and #98.\n\nLater, #98 stays as it is.\n";
     const result = preflight(dir, draft, ["--fix"]);
@@ -150,22 +150,17 @@ describe("preflight", () => {
     );
   });
 
-  it("--fix reads a commit in inline code as the reference list does (skills#411, review finding 0 of sk413)", () => {
-    // A commit ID in inline code counts toward no ticket or pull request
-    // reference, so the span holds one, skills!12, and serves as its name:
-    // #13 links to skills#13.
+  it("--fix leaves a bare number after inline code as written, as the reference list reads it (skills#411)", () => {
+    // A backtick ends a run of continuations, so #13 continues neither
+    // skills!12 nor the commit in the span: it is unresolved, and passes.
     const dir = stage();
     const full = spawnSync("git", ["-C", path.join(dir, "repos", "skills"), "rev-parse", "HEAD"], {
       encoding: "utf8",
     }).stdout.trim();
-    // The full hash: a short one of digits only is no commit ID to the recognizer.
-    const draft = `Rebased \`skills!12 onto ${full}\` and #13.\n`;
+    const draft = `Rebased \`skills!12 onto ${full}\`, #13.\n`;
     const result = preflight(dir, draft, ["--fix"]);
     assert.equal(result.status, 0, `expected clean after fix:\n${result.stdout}${result.stderr}`);
-    assert.equal(
-      fs.readFileSync(result.draft, "utf8"),
-      `Rebased \`skills!12 onto ${full}\` and [skills#13](https://github.com/pandoscope/skills/issues/13).\n`,
-    );
+    assert.equal(fs.readFileSync(result.draft, "utf8"), draft);
   });
 
   it("--fix beside a second shortcode map stops, names the file and leaves the draft", () => {

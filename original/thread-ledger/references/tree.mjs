@@ -124,9 +124,6 @@ function orderRank(order) {
  * @param {object} input
  * @param {object} input.reading what `sessionOf` returned
  * @param {object[]} input.items every item the session named or owns, in order, each with `thread`
- * @param {Set<string>} [input.guessed] the keys of the items the turn
- *   guessed and named in no other form, whose nodes carry `guess`,
- *   the short line under a ticket the item only advances too
  * @param {{refs: object, orders: object}} input.cache titles and states, updated in place when `read` is given
  * @param {((apiPath: string) => any) | null} input.read the forge reader, or null to read nothing
  * @param {Map<string, object>} input.orders the waybill clone's orders by name
@@ -142,7 +139,7 @@ function orderRank(order) {
  *   `advance` of its own; a pull request that closes no ticket carries
  *   `short`, and its `parent` names the first ticket it advances
  */
-export function buildTree({ reading, items, guessed = new Set(), cache, read, orders, waybill, now, lookup }) {
+export function buildTree({ reading, items, cache, read, orders, waybill, now, lookup }) {
   const { repos, ref, repoOf } = reading;
   const inMap = new Set(Object.values(repos));
   const nodes = new Map();
@@ -313,9 +310,6 @@ export function buildTree({ reading, items, guessed = new Set(), cache, read, or
       if (subject && nodes.has(subject)) place(orderNode(order.name, nodes.get(subject).thread));
     }
   }
-  // A guessed pull request keeps its mark on its short line under a
-  // ticket it only advances too (skills#411).
-  for (const node of nodes.values()) if (node.key && guessed.has(node.key)) node.guess = true;
   /**
    * Whether an open or merged pull request comes from the work branch of
    * a build order whose result stays incomplete (skills#278, skills#391).
@@ -491,21 +485,18 @@ export function cutTitle(title, room) {
  * @param {number} [level] the node's level, 0 for the tree's top
  * @returns {string} `STATE: [label](url) - title` for a ticket or pull
  *   request, without `OPEN: ` for an open ticket in the open file;
- *   `[label](url) (advances)` for a pull request in the short form;
- *   `STATE: [name](url) -> [session](link)` for an order, which a
+ *   `[label](url) (advances)` for a pull request in the short
+ *   form, `STATE: [name](url) -> [session](link)` for an order, which a
  *   finished review ends with ` - <finding count>`, `CLOSED: [name](url)`
  *   for a closed order, `STATE: name - no pull request` for an order
- *   without a waybill pull request, and the item's own line for a commit,
- *   a comment or a number without a repository; a ticket or pull request
- *   without a cached state has no state, and one the turn only guessed
- *   ends with ` (guess)`, in the short form too (skills#411)
+ *   without a waybill pull request, and the item's own line for a commit
+ *   or a comment; a ticket or pull request without a cached state has
+ *   no state
  * @throws {LedgerError} when an order's result file names no state
  */
 export function lineOf(node, { cache, url, sessionLink, whole = false }, level = 0) {
   if (node.type === "leaf") return node.line;
-  // The open file's line has no mark: only the turn's list marks a guess (skills#411).
-  const mark = node.guess && !whole ? " (guess)" : "";
-  if (node.type === "advance" || node.short) return `[${node.label}](${node.url}) (advances)${mark}`;
+  if (node.type === "advance" || node.short) return `[${node.label}](${node.url}) (advances)`;
   if (node.type === "order") {
     const repo = node.pr?.replace(/#\d+$/, "");
     const named = node.pr
@@ -521,11 +512,11 @@ export function lineOf(node, { cache, url, sessionLink, whole = false }, level =
   const unstated = !entry || (whole && node.type === "issue" && entry.state === "open");
   const stated = (text) => (unstated ? text : `${STATE[entry.state]}: ${text}`);
   const linked = stated(`[${node.label}](${node.url})`);
-  if (!entry?.title) return `${linked}${mark}`;
+  if (!entry?.title) return linked;
   if (whole) return `${linked} - ${entry.title}`;
   // The visible text before the title: the state, the label and ` - `.
-  const room = BUDGET - STEP * level - stated(node.label).length - 3 - mark.length;
-  return `${linked} - ${cutTitle(entry.title, room)}${mark}`;
+  const room = BUDGET - STEP * level - stated(node.label).length - 3;
+  return `${linked} - ${cutTitle(entry.title, room)}`;
 }
 
 /**

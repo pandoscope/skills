@@ -5,18 +5,17 @@
 // item a number names. Header contract: `../ledger.mjs`.
 
 import { forgeOf } from "../core/forge.mjs";
-import { GUESSES, RULES, emptyRecord, envOf, prepare, readReferences } from "./recognize/index.mjs";
+import { envOf, prepare, readReferences } from "./recognize/index.mjs";
 
 /** The kinds the check holds to the linked shortcode form; links are checked apart. */
-const UNLINKED = new Set(["full", "shortcode", "repo-name", "bare", "number"]);
+const UNLINKED = new Set(["full", "shortcode", "repo-name", "bare"]);
 
 /** Why the check names a token of each kind whose repository the map holds. */
 const WHY = {
   full: "prose uses the linked shortcode form",
   shortcode: "shortcode refs are markdown links",
   "repo-name": "prose uses the shortcode, not the repository name",
-  bare: "the number takes its repository from the reply — prose uses the linked shortcode form",
-  number: "the number takes its repository from the reply — prose uses the linked shortcode form",
+  bare: "the number continues the reference before it — prose uses the linked shortcode form",
 };
 
 /** `text` with fenced blocks and inline code as spaces, every position and line kept. */
@@ -31,16 +30,15 @@ function blankCode(text) {
  * The style: tickets and PRs appear as shortcode refs — `XXX#n` for
  * tickets, `XXX!n` for PRs — each a markdown link to the forge page
  * its sigil implies, built by `forgeOf` from the same config that
- * defines the shortcodes. A number the resolver gives a repository is
- * held to that form; a number that names no repository, or whose
- * repository is a guess, passes (skills#411). Pure text in, plain data out; the heartbeat owns
- * blocking and the exercise.
+ * defines the shortcodes. A resolved reference is held to that form, a
+ * continuation included; an unresolved number passes, and a fix leaves
+ * it as written (skills#411). Pure text in, plain data out; the
+ * heartbeat owns blocking and the exercise.
  *
  * @param {string} prose the reply's text; code the caller blanks stays
  *   out, and every position of a violation is one of `prose`
  * @param {object} config the waybill's shortcode map
  * @param {Set<string>} [prs] `owner/repo#n` keys the ledger knows as pull requests
- * @param {{keys: Set<string>, repos: Set<string>}} [record] what earlier replies named
  * @param {object} [env] what `envOf` returns, with the readers the
  *   reference list reads with, so a commit or an order counts in the
  *   check as it counts in the list; without it none counts
@@ -49,7 +47,7 @@ function blankCode(text) {
  *   where it starts, and whether it is a markdown link; links first,
  *   then the rest in the order of the text
  */
-export function refViolations(prose, config, prs = new Set(), record = emptyRecord(), env = envOf(config)) {
+export function refViolations(prose, config, prs = new Set(), env = envOf(config)) {
   const found = [];
   const { repos: shortcodes, url: forgeUrl } = forgeOf(config);
   const codeOf = new Map(Object.entries(shortcodes).map(([short, repo]) => [repo, short]));
@@ -114,11 +112,10 @@ export function refViolations(prose, config, prs = new Set(), record = emptyReco
   }
 
   const text = prepare(prose);
-  for (const token of readReferences(prose, env, record)) {
-    if (!UNLINKED.has(token.kind) || token.rule === RULES.none || GUESSES.has(token.rule)) continue;
-    const written = text.slice(token.start, token.end);
+  for (const token of readReferences(prose, env).references) {
     // Inline code is quoted material: its reference names an item, and its style is its own.
-    if (written.startsWith("`")) continue;
+    if (!UNLINKED.has(token.kind) || token.inCode) continue;
+    const written = text.slice(token.start, token.end);
     if (!codeOf.has(token.repo)) {
       found.push({
         token: written,

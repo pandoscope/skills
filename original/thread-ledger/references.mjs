@@ -12,11 +12,12 @@ import path from "node:path";
 
 import { LedgerError, TERMINAL, currentStates } from "./core.mjs";
 import { refreshOpen } from "./references/cache.mjs";
-import { TURN_HEADING } from "./references/headings.mjs";
-import { activeIn, commitOf, namedIn, openedIn, recordedIn, repliesIn, sessionOf, turnWindows } from "./references/named.mjs";
+import { TURN_HEADING, UNRESOLVED } from "./references/headings.mjs";
+import { activeIn, commitOf, namedIn, openedIn, recordedIn, sessionOf, turnWindows } from "./references/named.mjs";
 import { reconcileLabels } from "./references/labels.mjs";
 import { readOrders } from "./references/orders.mjs";
-import { envOf, recordOf } from "./references/recognize/index.mjs";
+import { envOf } from "./references/recognize/index.mjs";
+import { candidatesOf, knownItems } from "./references/recognize/known.mjs";
 import { SECTION_LEVEL, openSections } from "./references/sections.mjs";
 import { buildTree, headLookup, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
 
@@ -62,18 +63,10 @@ function withFamily(nodes, ids) {
   return shown;
 }
 
-/**
- * Every node that is open or has an open descendant.
- *
- * @param {Map<string, object>} nodes the tree
- * @param {{refs: object}} cache the reference cache
- * @param {Set<string>} [skip] the keys of the items that stay out, with everything beneath them
- * @returns {Set<string>} the ids of the nodes
- */
-function openNodes(nodes, cache, skip = new Set()) {
+/** Every node that is open or has an open descendant. */
+function openNodes(nodes, cache) {
   const shown = new Set();
   const visit = (node) => {
-    if (skip.has(node.key)) return false;
     let open = isOpen(node, cache);
     for (const child of node.children) if (visit(nodes.get(child))) open = true;
     if (open) shown.add(node.id);
@@ -96,40 +89,6 @@ function clonedRepos(clones, repos) {
   const known = Object.values(repos);
   const found = clones.map((clone) => known.find((name) => name.split("/").pop() === clone.name)).filter(Boolean);
   return [...new Set(found)];
-}
-
-/**
- * The ticket or pull request an item names, as a key of the tree.
- *
- * @param {object} item an item, as `namedIn` returns it
- * @param {Map<string, {subject: string|null}>} orders the waybill clone's orders
- * @param {(name: string) => string} repoOf a repository's `owner/repo` from its shortcode or name
- * @returns {string|null} a `ref` item's key; an `order` item's subject,
- *   when its order file names one; null for any other item
- */
-function namedKey(item, orders, repoOf) {
-  if (item.type === "ref") return item.key;
-  if (item.type !== "order") return null;
-  const at = /^(.+)#(\d+)$/.exec(orders.get(item.name)?.subject ?? "");
-  return at ? `${repoOf(at[1])}#${at[2]}` : null;
-}
-
-/**
- * The keys of every ancestor of the nodes `ids`.
- *
- * @param {Map<string, object>} nodes the tree
- * @param {string[]} ids the ids of the nodes
- * @returns {Set<string>} the key of each ancestor that has one
- */
-function ancestorKeys(nodes, ids) {
-  const keys = new Set();
-  for (const id of ids) {
-    for (let up = nodes.get(id)?.parent; up; up = nodes.get(up)?.parent) {
-      const key = nodes.get(up)?.key;
-      if (key) keys.add(key);
-    }
-  }
-  return keys;
 }
 
 /** The thread of each shown root, so empty groups stay out. */
@@ -160,25 +119,29 @@ export function readersOf(config, clones, orders, cache) {
 }
 
 /**
- * Mark the cache entry of each item that only guesses put in the tree
- * `guessed`, and clear the mark of each item another form reaches.
+ * The lines of the section of unresolved numbers (skills#411): each
+ * number as written, a colon, and its candidates, each a link with its
+ * title and state when the cache holds them.
  *
- * An item the cache holds as found counts as named for later replies,
- * unless only guesses put it there (skills#411): the record leaves a
- * marked entry out, so one guess does not produce the next.
- *
- * @param {{refs: object}} cache updated in place
- * @param {Map<string, object>} nodes the tree of every item, guesses too
- * @param {Map<string, object>} kept the tree of what any form but a guess named
+ * @param {{written: string, n: number}[]} unresolved the turn's unresolved numbers, as `namedIn` returns them
+ * @param {Map<string, boolean>} known what `knownItems` returns
+ * @param {object} reading what `sessionOf` returned
+ * @param {{refs: object}} cache the reference cache; read, never written
+ * @param {object} context what `lineOf` takes
+ * @returns {string[]} one line per number, «(no repository named)» in
+ *   place of the candidates of a number without any
  */
-function markGuessed(cache, nodes, kept) {
-  const plain = new Set([...kept.values()].map((node) => node.key).filter(Boolean));
-  for (const key of new Set([...nodes.values()].map((node) => node.key).filter(Boolean))) {
-    const entry = cache.refs[key];
-    if (!entry || entry.missing || Boolean(entry.guessed) === !plain.has(key)) continue;
-    const { guessed, ...rest } = entry;
-    cache.refs[key] = plain.has(key) ? rest : { ...rest, guessed: true };
-  }
+function unresolvedLines(unresolved, known, reading, cache, context) {
+  return unresolved.map(({ written, n }) => {
+    const candidates = candidatesOf(known, n).map(({ key, repo, pull }) => {
+      const entry = cache.refs[key];
+      const isPull = pull || entry?.kind === "pull";
+      const item = reading.ref(repo, isPull ? "!" : "#", n);
+      if (!entry || entry.missing) return `[${item.label}](${item.url})`;
+      return lineOf({ ...item, type: isPull ? "pull" : "issue" }, context);
+    });
+    return `- ${written}: ${candidates.length ? candidates.join(", ") : "(no repository named)"}`;
+  });
 }
 
 /**
@@ -189,8 +152,7 @@ function markGuessed(cache, nodes, kept) {
  * open: a ticket or pull request whose state is open or not yet known,
  * an order whose waybill pull request is, and anything with an open
  * reference beneath it. Commits and comments are not open things, so
- * they appear in the second part only, and so does an item that only
- * guesses named (skills#411), unless it heads an item another form named.
+ * they appear in the second part only.
  *
  * DECISION:SCOPE — the second part shows what the turn named whatever
  * its state: a named reference with everything beneath it, under the
@@ -239,8 +201,9 @@ function markGuessed(cache, nodes, kept) {
  *   without a trailing newline, "Nothing open in the session." when the
  *   tree is empty;
  *   how many tickets it holds; the second part in markdown with its
- *   heading and without a trailing newline, empty for a session with
- *   nothing to list; whether the turn owes the second part, because it
+ *   heading and without a trailing newline, which ends with the
+ *   section of unresolved numbers when the turn holds any (skills#411),
+ *   empty for a session with nothing to list; whether the turn owes the second part, because it
  *   wrote to a thread or named a reference; why no order was read, when
  *   none could be; the references the forge answered this run it
  *   cannot find; how the run's build-state lookup went; a line for
@@ -259,49 +222,22 @@ export function referenceList(turn) {
 
   const env = readersOf(config, clones, orders, cache);
   const windows = turnWindows(transcriptText, turnStart);
-  // Each window reads with the record of the replies of the windows
-  // before it and of the cache (skills#411), the first one too, as the
-  // prose check reads.
-  let record = recordOf([], env, cache);
-  const perWindow = windows.map((window) => {
-    const items = namedIn(reading, { ...window, transcriptText, env, record });
-    record = recordOf(repliesIn(transcriptText, window), env, cache, record);
-    return items;
-  });
+  const perWindow = windows.map((window) => namedIn(reading, { ...window, transcriptText, env }));
   const current = windows[windows.length - 1];
-  const turnItems = perWindow[perWindow.length - 1];
+  const { items: turnItems, unresolved } = perWindow[perWindow.length - 1];
   const active = activeIn(reading, current);
   const owned = reading.threads.flatMap((slug) => reading.owned.get(slug).map((item) => ({ ...item, thread: slug })));
-  const items = [...owned, ...perWindow.flat()];
-  // The turn's guess keeps its mark, however earlier replies or a thread
-  // named the item; the turn's own naming in another form clears it, an
-  // order name's naming of its subject too (skills#411).
-  const plain = new Set(turnItems.filter((item) => !item.guess).map((item) => namedKey(item, orders, reading.repoOf)));
-  const guessed = new Set(turnItems.filter((item) => item.guess && !plain.has(item.key)).map((item) => item.key));
+  const items = [...owned, ...perWindow.flatMap((window) => window.items)];
 
-  // A guess never enters the open list (skills#411): the open part is the
-  // tree of what any form but a guess named, and an item only guesses
-  // named stays out of it, also where the cache puts it under a ticket.
-  const plainItems = items.filter((item) => !item.guess);
-  const anyNamed = new Set(plainItems.map((item) => namedKey(item, orders, reading.repoOf)));
-  const onlyGuessed = new Set(items.filter((item) => item.guess && !anyNamed.has(item.key)).map((item) => item.key));
-
-  const missedKeys = new Set();
+  const missed = [];
   const build = () => {
-    const tree = buildTree({ reading, items, guessed, cache, read, orders, waybill, now, lookup });
-    const kept = onlyGuessed.size ? buildTree({ reading, items: plainItems, cache, read, orders, waybill, now, lookup }) : tree;
-    for (const key of [...tree.missed, ...kept.missed]) missedKeys.add(key);
-    return { nodes: tree.nodes, idOf: tree.idOf, openTree: kept.nodes, keptIdOf: kept.idOf };
+    const tree = buildTree({ reading, items, cache, read, orders, waybill, now, lookup });
+    missed.push(...tree.missed);
+    return tree;
   };
-  let { nodes, idOf, openTree, keptIdOf } = build();
+  let { nodes, idOf } = build();
   const cloned = clonedRepos(clones, reading.repos);
-  if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill, cloned)) ({ nodes, idOf, openTree, keptIdOf } = build());
-  // An item only guesses named that heads an item another form named
-  // stays in, as that item's ticket (finding 0 of review_spec-fidelity_opus_sk413_12).
-  markGuessed(cache, nodes, openTree);
-  const heads = ancestorKeys(openTree, plainItems.map(keptIdOf));
-  const leftOut = new Set([...onlyGuessed].filter((key) => !heads.has(key)));
-  const missed = [...missedKeys];
+  if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill, cloned)) ({ nodes, idOf } = build());
 
   const context = { cache, url: reading.url, sessionLink: sessionLinker(turn.root, turn.sessionUrl) };
   const line = (node, level) => lineOf(node, context, level);
@@ -311,10 +247,10 @@ export function referenceList(turn) {
   const fileLine = (node, level) => lineOf(node, { ...context, whole: true }, level);
 
   const states = currentStates(events);
-  const open = openNodes(openTree, cache, leftOut);
+  const open = openNodes(nodes, cache);
   const openThreads = reading.threads.filter((slug) => !TERMINAL.includes(states[slug]));
   const openGroups = openThreads.map((slug) => ({ slug, label: slug }));
-  if (rootThreads(openTree, open).has(null)) openGroups.push({ slug: null, label: UNTIED });
+  if (rootThreads(nodes, open).has(null)) openGroups.push({ slug: null, label: UNTIED });
 
   const named = [...turnItems, ...recordedIn(reading, current)].map(idOf);
   const focus = withFamily(nodes, named);
@@ -337,9 +273,9 @@ export function referenceList(turn) {
   let labels = [];
   if (openGroups.length) {
     cache.pulls ??= {};
-    const tree = renderTree(openTree, open, openGroups, openLine, SECTION_LEVEL + 1).join("\n");
+    const tree = renderTree(nodes, open, openGroups, openLine, SECTION_LEVEL + 1).join("\n");
     const sections = openSections({
-      nodes: openTree, open, groups: openGroups, tree, line: fileLine, reading, events, cache, read, waybill, waybillRoot: turn.waybillRoot, now, turnStart,
+      nodes, open, groups: openGroups, tree, line: fileLine, reading, events, cache, read, waybill, waybillRoot: turn.waybillRoot, now, turnStart,
     });
     openText = sections.text;
     let labelNote = null;
@@ -356,9 +292,16 @@ export function referenceList(turn) {
     failed = sections.failed;
     notes = [note, sections.note, labelNote].filter(Boolean).join("; ") || null;
   }
-  if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note: notes, missed, lookup, failed, labels };
+  if (!openGroups.length && !turnGroups.length && !unresolved.length) {
+    return { open: openText, tickets: 0, turn: "", owed, note: notes, missed, lookup, failed, labels };
+  }
   const lines = [TURN_HEADING, ""];
   lines.push(...(turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."]));
+  if (unresolved.length) {
+    // Read after the tree, which fills the cache, so two runs in one turn print the same.
+    const known = knownItems({ transcriptText, env, listed: treeKeys(nodes) });
+    lines.push("", UNRESOLVED, "", ...unresolvedLines(unresolved, known, reading, cache, context));
+  }
   return { open: openText, tickets: tickets.size, turn: lines.join("\n"), owed, note: notes, missed, lookup, failed, labels };
 }
 
@@ -373,6 +316,8 @@ export function referenceList(turn) {
 export function listedReferences(list) {
   const found = [];
   for (const line of list.split("\n")) {
+    // The section of unresolved numbers names no reference (skills#411).
+    if (line === UNRESOLVED) break;
     const item = /^\s+- (?:[A-Z]+: )?(.*)$/.exec(line);
     if (!item) continue;
     const link = /\[[^\]\n]*\]\(([^()\s]+)\)/.exec(item[1]);

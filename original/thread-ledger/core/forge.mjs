@@ -305,7 +305,7 @@ function issueNumbersIn(text, repo) {
 
 
 /** The text of a tool_result block, whichever shape the harness used. */
-function resultText(content) {
+export function resultText(content) {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content.map((b) => (typeof b === "string" ? b : (b?.text ?? ""))).join("\n");

@@ -3,7 +3,7 @@
 // A shortcode map, a commit reader that knows one commit, and one order
 // with its subject, so every recognizer runs without a clone or a forge.
 
-import { envOf, prepare, readReferences, recordOf } from "../../../../original/thread-ledger/references/recognize/index.mjs";
+import { envOf, prepare, readReferences } from "../../../../original/thread-ledger/references/recognize/index.mjs";
 
 export const MAP = {
   repos: {
@@ -36,7 +36,7 @@ export function testEnv() {
 }
 
 /** The fields a table compares, as `text` holds the token. */
-const FIELDS = ["kind", "n", "sigil", "repo", "noun", "name", "subject", "hash", "rule"];
+const FIELDS = ["kind", "n", "sigil", "repo", "name", "subject", "hash", "outcome"];
 
 /**
  * A token as a table writes it: its kind, the text it covers, each
@@ -54,24 +54,21 @@ export function project(text, token) {
 }
 
 /**
- * A cache that holds `found` as found, `missing` as a miss, and
- * `guessed` as found where only guesses put it, as the list marks it.
+ * The references of `text` and its unresolved numbers, each as a table row.
+ *
+ * @param {string} text a reply's text
+ * @returns {{references: object[], unresolved: string[]}} each reference
+ *   as its text, repository, number, sigil and outcome, and each
+ *   unresolved number as written
  */
-export function cacheOf(found = [], missing = [], guessed = []) {
-  const refs = {};
-  for (const key of found) refs[key] = { kind: "issue", title: "t", state: "open" };
-  for (const key of guessed) refs[key] = { kind: "issue", title: "t", state: "open", guessed: true };
-  for (const key of missing) refs[key] = { missing: true, checked: "2026-12-01T00:00:00Z" };
-  return { refs, orders: {} };
-}
-
-/** The references of `text` after the earlier replies `earlier`, each as a table row. */
-export function read(text, earlier = [], cache = cacheOf()) {
-  const env = testEnv();
-  const record = recordOf(earlier, env, cache);
+export function read(text) {
   const prepared = prepare(text);
-  return readReferences(text, env, record).map((token) => {
-    const row = project(prepared, token);
-    return { text: row.text, repo: row.repo ?? null, n: row.n, sigil: row.sigil, rule: row.rule };
-  });
+  const { references, unresolved } = readReferences(text, testEnv());
+  return {
+    references: references.map((token) => {
+      const row = project(prepared, token);
+      return { text: row.text, repo: row.repo ?? null, n: row.n, sigil: row.sigil, outcome: row.outcome };
+    }),
+    unresolved: unresolved.map((token) => prepared.slice(token.start, token.end)),
+  };
 }
