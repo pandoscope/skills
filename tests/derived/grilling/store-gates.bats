@@ -709,3 +709,32 @@ own_session_open() { session_open_by "\"$THIS_SESSION\""; }
   [ "$status" -eq 1 ]
   [[ "$output" == *"--override BELONGS TO MODE"* ]]
 }
+
+# The store report names the session end of pandoscope/skills#452 (the
+# principal's ruling on finding 1 of review_spec-fidelity_sonnet_sk453_1):
+# the session marks its pull request ready and the merge bot merges it,
+# with no review and merge left to the principal.
+NEW_END="the session marks its pull request ready, and the merge bot merges it once the store's checks pass"
+
+@test "mode: a settled store's report has the session mark its pull request ready and the bot merge it" {
+  run "$RESOLVE" mode
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$NEW_END"* ]]
+  [[ "$output" != *"review"* ]]
+}
+
+@test "mode --override: the report has the session mark its pull request ready and the bot merge it" {
+  unmerged_record session/1 20260815T000000Z-x.json
+  run "$RESOLVE" mode --override "$OVERRIDE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$NEW_END"* ]]
+  [[ "$output" != *"review"* ]]
+}
+
+@test "mode: the backlog's report clears it by the earlier session's ready pull request and the bot's merge" {
+  unmerged_record session/1 20260815T000000Z-x.json
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"clear the backlog (the earlier session marks its pull request ready, and the merge bot merges it once the store's checks pass)"* ]]
+  [[ "$output" != *"review"* ]]
+}

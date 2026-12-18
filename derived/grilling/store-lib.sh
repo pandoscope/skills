@@ -167,14 +167,14 @@ store_mode() {
     unmerged=$(unmerged_records)
     if [ -z "$unmerged" ]; then
         echo "store mode: repo"
-        echo "recorded: each ruling as a record in the decision store at $dir, on this session's branch, for the principal to review and merge; rejection reasons also in the session's target artifact."
+        echo "recorded: each ruling as a record in the decision store at $dir, on this session's branch, where the session marks its pull request ready, and the merge bot merges it once the store's checks pass; rejection reasons also in the session's target artifact."
         echo "predictions: from the store's active preference set."
         echo "unmerged records: none, so nothing blocks recording."
         return 0
     fi
     if [ -n "$override" ]; then
         echo "store mode: repo, recording at once (one session at a time is overridden)"
-        echo "recorded: each ruling as a record in the decision store at $dir, at once, on this session's own branch from $(default_ref "$dir" | sed 's|^origin/||'), for the principal to review; rejection reasons also in the session's target artifact."
+        echo "recorded: each ruling as a record in the decision store at $dir, at once, on this session's own branch from $(default_ref "$dir" | sed 's|^origin/||'), where the session marks its pull request ready, and the merge bot merges it once the store's checks pass; rejection reasons also in the session's target artifact."
         echo "predictions: from the store's active preference set."
         echo "unmerged records of the open sessions, which this session's pull request lists beside the override sentence:"
         while IFS= read -r record; do
@@ -189,7 +189,7 @@ store_mode() {
     while IFS= read -r record; do
         echo "  $record"
     done <<<"$unmerged"
-    echo "decide before the first question: clear the backlog (review and merge the earlier session's records)," \
+    echo "decide before the first question: clear the backlog (the earlier session marks its pull request ready, and the merge bot merges it once the store's checks pass)," \
         "go on (this session's records wait until the backlog merges, and check.sh fails until then)," \
         "or override one session at a time with a sentence in chat" \
         "(run 'mode --override <sentence>'; this session then records at once on its own branch)."
