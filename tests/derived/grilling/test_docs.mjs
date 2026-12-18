@@ -426,3 +426,19 @@ test("only recording.md notes the store that still demands the approving review"
     assert.doesNotMatch(text, /agentic-engineering-template#446/, `${name} must carry no note on the transition`);
   }
 });
+
+// A session is finished at the merge (the principal's ruling on finding 2
+// of review_spec-fidelity_sonnet_sk453_1, pandoscope/skills#452): after it
+// marked its pull request ready, the session waits for the merge bot's
+// merge and then runs check.sh; a merge that does not come is the
+// principal's to hear about, with the check that is unmet.
+test("SKILL.md step 8 and recording.md have the session wait for the bot's merge, then run check.sh", () => {
+  for (const [name, text] of [["SKILL.md step 8", skillStep(8)], ["recording.md", skillFile("recording.md")]]) {
+    assert.match(text, /[Ww]ait(s)? for the merge bot's merge, then run(s)? `check\.sh`/, `${name} must name the wait for the merge`);
+    assert.match(text, /tells? the principal which check is unmet,? and stops? there/, `${name} must stop on a merge that does not come`);
+  }
+});
+
+test("recording.md keeps the session unfinished until its pull request merges", () => {
+  assert.match(skillFile("recording.md"), /the session is not finished when the PR opens, but when it merges/);
+});

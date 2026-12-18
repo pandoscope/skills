@@ -33,7 +33,7 @@ Naming: question `S«s»Q«q»`, answer `S«s»Q«q»A«n»`.
    - **Extract** in one sub-agent: it runs the store's extraction skill on the session's branch and sees the records, never the conversation. It records nothing; you extract nothing. The sub-agent commits only: it pushes nothing and writes no description, and you tell it so. The session pushes the sub-agent's commits, without asking the principal, and writes the pull request description from the `pref-extract:` commit body, per [recording.md](recording.md#session-end).
    - **Ask** the candidates as ordinary grilling questions, in a session of their own with its own number, per [promoting.md](promoting.md).
    - **Promote**: one `pref-promote:` commit per promoted rule, on the session's pull request.
-   - **Ready**: mark the session's pull request ready for review, also when no rule was promoted. The merge bot merges it once the store's checks pass. The session itself never merges.
+   - **Ready**: mark the session's pull request ready for review, also when no rule was promoted. The merge bot merges it once the store's checks pass. The session itself never merges. Wait for the merge bot's merge, then run `check.sh` (step 9). No merge, because a check is red or unmet → tell the principal which check is unmet, and stop there.
 
    Every mode: put output of `render.ts <session.json> --ticket` into session's target artifact, per [recording.md](recording.md).
 9. `check.sh <session.json> [--override "<sentence>"]` — re-validates session, verifies every cited rule id is in store, fails while records stay unmerged unless the principal's override is passed, prints residue to verify by hand.

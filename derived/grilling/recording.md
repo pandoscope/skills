@@ -81,6 +81,9 @@ In mode repo, a session ends in five steps, in order:
    also when no rule was promoted.
    The merge bot merges it once the store's checks pass.
    The session itself never merges.
+   It waits for the merge bot's merge, then runs `check.sh`.
+   When the merge does not come, for a red check or a missing approving review,
+   the session tells the principal which check is unmet, and stops there.
 
 The principal's answers in the Ask session are the promotion.
 A store that the template change of pandoscope/agentic-engineering-template#446 has reached
