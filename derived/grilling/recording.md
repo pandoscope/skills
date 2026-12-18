@@ -79,14 +79,15 @@ In mode repo, a session ends in five steps, in order:
 5. **Ready.**
    When the Promote step is through, the session marks its pull request ready for review,
    also when no rule was promoted.
-   The merge bot then merges it.
+   The merge bot merges it once the store's checks pass.
    The session itself never merges.
 
-The principal's answers in the Ask session are the promotion,
-and the session's pull request needs no approving review.
-A store that the template change of pandoscope/agentic-engineering-template#446 has not reached
-still requires the principal's approving review before the bot merges;
-the session's steps stay the same.
+The principal's answers in the Ask session are the promotion.
+A store that the template change of pandoscope/agentic-engineering-template#446 has reached
+asks no approving review of the session's pull request.
+A store that the change has not reached still requires the principal's approving review,
+and that review is among the store's checks:
+the bot merges once the principal approves, and the session's steps stay the same.
 
 In a cloud session, the two state changes go through the platform's routes
 `pulls/{n}/ccr/convert_to_draft` and `pulls/{n}/ccr/ready_for_review`.

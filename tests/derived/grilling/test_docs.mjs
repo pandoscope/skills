@@ -403,3 +403,26 @@ test("recording.md keeps the approving review until the store has the template c
 test("no file of the skill says the pull request is approved with its records", () => {
   assert.doesNotMatch(skillText(), /approves the pull request with the records|pull request is still approved/);
 });
+
+// One wording for every store (the principal's ruling on finding 0 of
+// review_spec-fidelity_sonnet_sk453_1, pandoscope/skills#452): the merge
+// bot merges once the store's checks pass. Where a store still demands
+// the approving review, that review is among those checks, and only
+// recording.md says so.
+test("SKILL.md step 8, recording.md and promoting.md have the bot merge once the store's checks pass", () => {
+  for (const [name, text] of [["SKILL.md step 8", skillStep(8)], ["recording.md", skillFile("recording.md")], ["promoting.md", skillFile("promoting.md")]]) {
+    assert.match(text, /merge bot merges it once the store's checks pass/, `${name} must have the bot merge once the store's checks pass`);
+  }
+});
+
+test("only recording.md notes the store that still demands the approving review", () => {
+  assert.match(
+    skillFile("recording.md"),
+    /still (requires|demands) the principal's approving review[^.]*among (the store's|its) checks/,
+    "recording.md must count the approving review among the checks of a store that still demands it",
+  );
+  assert.doesNotMatch(skillFile("recording.md"), /pull request needs no approving review\./, "recording.md must not drop the approving review for every store");
+  for (const [name, text] of [["SKILL.md", skillFile("SKILL.md")], ["promoting.md", skillFile("promoting.md")]]) {
+    assert.doesNotMatch(text, /agentic-engineering-template#446/, `${name} must carry no note on the transition`);
+  }
+});

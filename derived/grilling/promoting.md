@@ -88,5 +88,5 @@ A verdict that promotes more than one rule, such as a **split**, gets one commit
 
 When the Promote step is through, the session marks its pull request ready for review,
 also when no rule was promoted, per [recording.md](recording.md#session-end).
-The merge bot then merges it.
+The merge bot merges it once the store's checks pass.
 The session itself never merges.
