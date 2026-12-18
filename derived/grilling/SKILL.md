@@ -29,11 +29,11 @@ Naming: question `S«s»Q«q»`, answer `S«s»Q«q»A«n»`.
 6. Publish `session.html` as artifact, redeploying same URL as session grows; unavailable → print `session.md` into chat verbatim — never as file attachment, never as timed dialog (dialogs close while user still typing).
 7. Answers arrive as page's copied JSON pasted into chat, or as chat replies: answer id ("S1Q2A1" or "1"), correction via "N, but actually because …" — shorthand "N, BAB …". Paste carries only answers new or changed since the last copy (whole session when principal copies it) — merge into session JSON per [reading.md](reading.md). No live page-to-agent channel yet (pandoscope/skills#139). What answers mean: [reading.md](reading.md). Follow-ups: append new questions plus answers received, re-render; user may revisit earlier answers.
 8. Session end, mode repo — five steps in order, per [recording.md](recording.md#session-end):
-   - **Record**: record every ruling on a branch from `main`; open the session's pull request. Principal went on over an unmerged backlog without the override → keep session JSON, records wait until the backlog merges, then record.
+   - **Record**: record every ruling on a branch from `main`; open the session's pull request. The pull request is a draft while these steps run: convert it when it is not. Principal went on over an unmerged backlog without the override → keep session JSON, records wait until the backlog merges, then record.
    - **Extract** in one sub-agent: it runs the store's extraction skill on the session's branch and sees the records, never the conversation. It records nothing; you extract nothing. The sub-agent commits only: it pushes nothing and writes no description, and you tell it so. The session pushes the sub-agent's commits, without asking the principal, and writes the pull request description from the `pref-extract:` commit body, per [recording.md](recording.md#session-end).
    - **Ask** the candidates as ordinary grilling questions, in a session of their own with its own number, per [promoting.md](promoting.md).
    - **Promote**: one `pref-promote:` commit per promoted rule, on the session's pull request.
-   - **Wait** for the principal's approving review. Never merge.
+   - **Ready**: mark the session's pull request ready for review, also when no rule was promoted. The merge bot merges it once the store's checks pass. The session itself never merges. Wait for the merge bot's merge, then run `check.sh` (step 9). No merge, because a check is red or unmet → tell the principal which check is unmet, and stop there.
 
    Every mode: put output of `render.ts <session.json> --ticket` into session's target artifact, per [recording.md](recording.md).
 9. `check.sh <session.json> [--override "<sentence>"]` — re-validates session, verifies every cited rule id is in store, fails while records stay unmerged unless the principal's override is passed, prints residue to verify by hand.
@@ -50,4 +50,4 @@ Naming: question `S«s»Q«q»`, answer `S«s»Q«q»A«n»`.
 
 ## Non-goals
 
-No preference rule enters the active set without the principal's approving review. No embedding/RAG tooling. No upstream sync.
+No preference rule enters the active set without the principal's verdict in the Ask session. No embedding/RAG tooling. No upstream sync.

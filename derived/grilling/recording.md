@@ -50,6 +50,10 @@ In mode repo, a session ends in five steps, in order:
    so the branch names the session as `resolve-store.sh mode` names it,
    and the Ask step's mode report leaves the branch's records out.
    The pull request states the hit rates, as above.
+   The pull request is a draft from its opening on, and stays one while the session-end steps run.
+   When the session-end steps start, the session makes sure its pull request is a draft,
+   and converts it when it is not:
+   a pull request that an older tool opened is not a draft.
 2. **Extract.**
    The session spawns one sub-agent that runs the store's extraction skill
    (named `extract-preferences` in stores built from the same template) on the session's branch.
@@ -72,24 +76,38 @@ In mode repo, a session ends in five steps, in order:
 4. **Promote.**
    The session writes one `pref-promote:` commit per promoted rule on the session's pull request.
    The store's conventions own the commit's form.
-5. **Wait.**
-   The session waits for the principal's approving review, which is the promotion.
-   It never merges.
+5. **Ready.**
+   When the Promote step is through, the session marks its pull request ready for review,
+   also when no rule was promoted.
+   The merge bot merges it once the store's checks pass.
+   The session itself never merges.
+   It waits for the merge bot's merge, then runs `check.sh`.
+   When the merge does not come, for a red check or a missing approving review,
+   the session tells the principal which check is unmet, and stops there.
+
+The principal's answers in the Ask session are the promotion.
+A store that the template change of pandoscope/agentic-engineering-template#446 has reached
+asks no approving review of the session's pull request.
+A store that the change has not reached still requires the principal's approving review,
+and that review is among the store's checks:
+the bot merges once the principal approves, and the session's steps stay the same.
+
+In a cloud session, the two state changes go through the platform's routes
+`pulls/{n}/ccr/convert_to_draft` and `pulls/{n}/ccr/ready_for_review`.
 
 A candidate left as a proposal holds back nothing:
-the principal approves the pull request with the records and with the promotions that were ruled.
+the pull request goes ready with the records and with the promotions that were ruled.
 
 ## One session at a time
 
-Records land unmerged, and stay unmerged until the principal reviews
-them.
+Records land unmerged, and stay unmerged until the session's pull request merges.
 `resolve-store.sh mode` names an earlier session's unmerged records before the first question,
 and the principal decides there: clear the backlog first, or go on.
 Going on takes one of two forms.
 
 - Going on without the override, this session's rulings wait until the backlog merges, and record after it:
-  records on top of an unmerged session make that session un-reviewable in isolation,
-  and the principal's review is the only gate the whole pipeline has.
+  records on top of an unmerged session would merge with this session's pull request,
+  before that session marked its own ready.
 - Going on with the override, the principal's sentence in chat sets the rule aside for this session.
   Pass the sentence word for word as `--override "<sentence>"` to `resolve-store.sh mode` and to `check.sh`;
   both print that the rule was overridden.
