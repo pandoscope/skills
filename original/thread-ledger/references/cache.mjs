@@ -114,25 +114,58 @@ const RATE_LIMITED = /rate limit|\(HTTP 429\)/i;
 export function ghReader(base) {
   const host = new URL(base).host;
   return (apiPath) => {
-    const run = spawnSync("gh", ["api", "--hostname", host, apiPath], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    if (run.error) {
-      throw new LedgerError(
-        `references reads titles and states with \`gh api\`, and gh did not run (${run.error.message}); ` +
-          "put gh on PATH, signed in to the forge",
-      );
-    }
-    if (run.status !== 0) {
-      const message = `gh api --hostname ${host} ${apiPath} failed (exit ${run.status}): ${run.stderr.trim()}`;
-      if (NOT_FOUND.test(run.stderr)) throw new ForgeNotFound(apiPath, message);
-      if (RATE_LIMITED.test(run.stderr)) throw new ForgeRateLimited(message);
-      throw new LedgerError(message);
-    }
+    const stdout = runGh(host, [], apiPath);
     try {
-      return JSON.parse(run.stdout);
+      return JSON.parse(stdout);
     } catch (error) {
       throw new LedgerError(`gh api --hostname ${host} ${apiPath} did not return JSON: ${error}`);
     }
   };
+}
+
+/**
+ * A forge writer through `gh api` (skills#435).
+ *
+ * @param {string} base the forge's web base, such as https://github.com
+ * @returns {(method: string, apiPath: string, fields?: string[]) => void}
+ *   sends one request with `method` to `apiPath`, each of `fields` as a
+ *   `-f key=value` argument
+ * @throws {ForgeNotFound} when the forge answers that the path names nothing
+ * @throws {ForgeRateLimited} when the forge answers that the rate limit is reached
+ * @throws {LedgerError} when gh does not run or fails otherwise
+ */
+export function ghWriter(base) {
+  const host = new URL(base).host;
+  return (method, apiPath, fields = []) => {
+    runGh(host, ["--method", method, ...fields.flatMap((field) => ["-f", field])], apiPath);
+  };
+}
+
+/**
+ * Run `gh api` against one path, the path last.
+ *
+ * @param {string} host the forge's host
+ * @param {string[]} args the arguments between the host and the path
+ * @param {string} apiPath the API path
+ * @returns {string} what gh printed
+ * @throws {ForgeNotFound|ForgeRateLimited|LedgerError} as `ghReader` says
+ */
+function runGh(host, args, apiPath) {
+  const run = spawnSync("gh", ["api", "--hostname", host, ...args, apiPath], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (run.error) {
+    throw new LedgerError(
+      `references reads titles and states with \`gh api\`, and gh did not run (${run.error.message}); ` +
+        "put gh on PATH, signed in to the forge",
+    );
+  }
+  if (run.status !== 0) {
+    const shown = [...args, apiPath].join(" ");
+    const message = `gh api --hostname ${host} ${shown} failed (exit ${run.status}): ${run.stderr.trim()}`;
+    if (NOT_FOUND.test(run.stderr)) throw new ForgeNotFound(apiPath, message);
+    if (RATE_LIMITED.test(run.stderr)) throw new ForgeRateLimited(message);
+    throw new LedgerError(message);
+  }
+  return run.stdout;
 }
 
 /**
@@ -358,7 +391,8 @@ export function listedSince(cache, repo, turnStart) {
 /**
  * Keep a repository's open pull request list for the open file's
  * sections (skills#392): each one's head and base branch, and when the
- * list was read.
+ * list was read; and for the awaits-principal label (skills#435),
+ * whether it is a draft and the names of its labels.
  *
  * The refresh's list of a clone (skills#402) and the sections' list ask
  * the same path; whichever reads it first in a turn records it here, and
@@ -366,7 +400,8 @@ export function listedSince(cache, repo, turnStart) {
  *
  * @param {{pulls?: object, lists?: object}} cache the cache, updated in place
  * @param {string} repo the repository, `owner/repo`
- * @param {{number: number, head?: {ref?: string}, base?: {ref?: string}}[]} items every open pull request of the repository
+ * @param {{number: number, head?: {ref?: string}, base?: {ref?: string}, draft?: boolean, labels?: {name: string}[]}[]} items
+ *   every open pull request of the repository
  * @param {string} now the time of the read
  */
 export function recordPullList(cache, repo, items, now) {
@@ -374,7 +409,13 @@ export function recordPullList(cache, repo, items, now) {
   cache.lists ??= {};
   for (const key of Object.keys(cache.pulls)) if (key.startsWith(`${repo}#`)) delete cache.pulls[key];
   for (const item of items) {
-    cache.pulls[`${repo}#${item.number}`] = { head: item.head?.ref ?? null, base: item.base?.ref ?? null, checked: now };
+    cache.pulls[`${repo}#${item.number}`] = {
+      head: item.head?.ref ?? null,
+      base: item.base?.ref ?? null,
+      draft: item.draft === true,
+      labels: (item.labels ?? []).map((label) => label.name),
+      checked: now,
+    };
   }
   cache.lists[repo] = now;
 }

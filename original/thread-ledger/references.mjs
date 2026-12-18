@@ -14,6 +14,7 @@ import { LedgerError, TERMINAL, currentStates } from "./core.mjs";
 import { refreshOpen } from "./references/cache.mjs";
 import { TURN_HEADING } from "./references/headings.mjs";
 import { activeIn, namedIn, openedIn, recordedIn, sessionOf, turnWindows } from "./references/named.mjs";
+import { reconcileLabels } from "./references/labels.mjs";
 import { readOrders } from "./references/orders.mjs";
 import { SECTION_LEVEL, openSections } from "./references/sections.mjs";
 import { buildTree, headLookup, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
@@ -132,13 +133,20 @@ function rootThreads(nodes, shown) {
  * @param {string} [turn.now] the time of a read
  * @param {boolean} [turn.buildLookup] false to read no head branch for a build's state
  *   (skills#395); the Stop hook, which reads nothing, leaves it out
+ * @param {((method: string, apiPath: string, fields?: string[]) => void) | null} [turn.write]
+ *   the forge writer that reconciles the awaits-principal label (skills#435),
+ *   used only with `read`; the Stop hook leaves it out and writes nothing
  * DECISION:SCOPE — a reference the forge cannot find stands nowhere,
  * and the list goes on without it (skills#391).
  *
  * DECISION:SCOPE — the first part is the open file's sections, by who
  * has to act, with the tree among them (skills#392): `openSections`.
  *
- * @returns {{open: string, tickets: number, turn: string, owed: boolean, note: string|null, missed: string[], lookup: ReturnType<typeof headLookup>, failed: string[]}}
+ * DECISION:SCOPE — the awaits-principal label is reconciled on the
+ * open tree's pull requests under a ticket of a thread (skills#435):
+ * `reconcileLabels`.
+ *
+ * @returns {{open: string, tickets: number, turn: string, owed: boolean, note: string|null, missed: string[], lookup: ReturnType<typeof headLookup>, failed: string[], labels: string[]}}
  *   the first part's sections in markdown without the file's heading and
  *   without a trailing newline, "Nothing open in the session." when the
  *   tree is empty;
@@ -147,13 +155,14 @@ function rootThreads(nodes, shown) {
  *   nothing to list; whether the turn owes the second part, because it
  *   wrote to a thread or named a reference; why no order was read, when
  *   none could be; the references the forge answered this run it
- *   cannot find; how the run's build-state lookup went; and a line for
- *   each forge read of the sections that failed
+ *   cannot find; how the run's build-state lookup went; a line for
+ *   each forge read of the sections or the label that failed; and a line
+ *   for each label added or removed
  */
 export function referenceList(turn) {
   const { events, session, turnStart, transcriptText, clones, config, cache, read } = turn;
   const lookup = headLookup(turn.buildLookup !== false);
-  if (!turnStart) return { open: NOTHING_OPEN, tickets: 0, turn: "", owed: false, note: null, missed: [], lookup, failed: [] };
+  if (!turnStart) return { open: NOTHING_OPEN, tickets: 0, turn: "", owed: false, note: null, missed: [], lookup, failed: [], labels: [] };
   const now = turn.now ?? new Date().toISOString();
   const reading = sessionOf({ events, session, config });
   const { orders, note } = readOrders(turn.waybillRoot);
@@ -210,6 +219,7 @@ export function referenceList(turn) {
   let openText = NOTHING_OPEN;
   let failed = [];
   let notes = note;
+  let labels = [];
   if (openGroups.length) {
     cache.pulls ??= {};
     const tree = renderTree(nodes, open, openGroups, openLine, SECTION_LEVEL + 1).join("\n");
@@ -217,13 +227,24 @@ export function referenceList(turn) {
       nodes, open, groups: openGroups, tree, line: fileLine, reading, events, cache, read, waybill, waybillRoot: turn.waybillRoot, now, turnStart,
     });
     openText = sections.text;
+    let labelNote = null;
+    if (sections.reader && turn.write) {
+      const inMap = new Set(Object.values(reading.repos));
+      const reconciled = reconcileLabels({
+        nodes, open, groups: openGroups, cache, reader: sections.reader, read, write: turn.write,
+        owned: (repo) => inMap.has(repo), waybillRoot: turn.waybillRoot, waybill, now, turnStart,
+      });
+      labels = reconciled.changes;
+      labelNote = reconciled.note;
+      sections.failed.push(...reconciled.failed);
+    }
     failed = sections.failed;
-    notes = [note, sections.note].filter(Boolean).join("; ") || null;
+    notes = [note, sections.note, labelNote].filter(Boolean).join("; ") || null;
   }
-  if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note: notes, missed, lookup, failed };
+  if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note: notes, missed, lookup, failed, labels };
   const lines = [TURN_HEADING, ""];
   lines.push(...(turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."]));
-  return { open: openText, tickets: tickets.size, turn: lines.join("\n"), owed, note: notes, missed, lookup, failed };
+  return { open: openText, tickets: tickets.size, turn: lines.join("\n"), owed, note: notes, missed, lookup, failed, labels };
 }
 
 /**

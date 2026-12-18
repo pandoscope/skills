@@ -71,6 +71,8 @@ export function checkVerdict(runs) {
  * @param {string[]} failed the run's failure lines, appended to
  * @param {Date} turnStart where the turn began: a repository listed since is not asked again
  * @returns {{list: (repo: string) => void, checks: (repo: string, key: string) => void}}
+ *   `checks` stamps the entry's `checksAt` with `now`, so a later caller
+ *   in the same run reads its verdict without asking again (skills#435)
  */
 export function readPulls(read, cache, now, failed, turnStart) {
   let limited = false;
@@ -119,7 +121,7 @@ export function readPulls(read, cache, now, failed, turnStart) {
         listOf("check_runs"),
         `${key} stays out of "Ready for your approval"`,
       );
-      cache.pulls[key] = { ...entry, checks: runs ? checkVerdict(runs) : null };
+      cache.pulls[key] = { ...entry, checks: runs ? checkVerdict(runs) : null, checksAt: now };
     },
   };
 }

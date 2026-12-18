@@ -366,3 +366,83 @@ export function pullFrom(n, title, head, { state = "open", merged = false, body 
     head: { ref: head },
   };
 }
+
+/** The repository of the review fixtures below. */
+const REVIEWED = "pandoscope/skills";
+
+/** Check runs as the forge answers them: each `[name, conclusion]`, a null conclusion still running. */
+export function checkRuns(runs) {
+  return {
+    total_count: runs.length,
+    check_runs: runs.map(([name, conclusion], at) => ({
+      id: at + 1,
+      name,
+      status: conclusion === null ? "in_progress" : "completed",
+      conclusion,
+    })),
+  };
+}
+
+/** Checks that pass apart from the approval gate, which fails, and the aggregate that waits on it. */
+export const PASSING = checkRuns([
+  ["prek (all hooks, all files)", "success"],
+  ["merge approval", "failure"],
+  ["ci-ok", "failure"],
+]);
+
+/** The forge's answers for orders' waybill pull requests, `[name, n, state]` each. */
+export function orderReplies(list) {
+  const replies = {};
+  for (const [name, n, state = "open"] of list) {
+    replies[`repos/pandoscope/waybill/pulls?state=all&head=pandoscope:order/${name}`] = [orderPull(n, name, state)];
+  }
+  return replies;
+}
+
+/** A complete spec-fidelity review of pandoscope/skills pull request `pr` with `findings` findings, for `waybillOrders`. */
+export function review(name, pr, findings = 0) {
+  return {
+    name,
+    subject: `${REVIEWED}#${pr}`,
+    tickets: [`${REVIEWED}#12`],
+    result: { state: "complete", findings: Array.from({ length: findings }, (_, at) => ({ at: `a.mjs:${at + 1}` })) },
+  };
+}
+
+/**
+ * Commit disposition files on the waybill's main, and leave main as a fetch leaves `origin/main`.
+ *
+ * A file states `review: complete` unless its value says otherwise
+ * (skills#449): a list gives the status of each finding, and an object
+ * `{review, statuses}` also how the review ended, a null `review` for a
+ * file without the field. A file without entries reads `entries: []`.
+ *
+ * @param {{base: string}} s the session root
+ * @param {Record<string, string[] | {review: string|null, statuses: string[]}>} files an order's name → its file
+ */
+export function dispositions(s, files) {
+  const waybill = path.join(s.base, "waybill");
+  fs.mkdirSync(path.join(waybill, "dispositions"), { recursive: true });
+  for (const [name, file] of Object.entries(files)) {
+    const { review = "complete", statuses } = Array.isArray(file) ? { statuses: file } : file;
+    const entries = statuses.flatMap((status, at) => [
+      `  - finding: ${at}`,
+      `    at: "a.mjs:${at + 1}"`,
+      `    owner: [${REVIEWED}#40]`,
+      `    status: "${status}"`,
+    ]);
+    const text = [
+      `order: ${name}`,
+      ...(review === null ? [] : [`review: ${review}`]),
+      `findings: results/${name}.json`,
+      `reviewed_head: ${REVIEWED}@abc`,
+      entries.length ? "entries:" : "entries: []",
+      ...entries,
+      "",
+    ];
+    fs.writeFileSync(path.join(waybill, "dispositions", `${name}.yml`), text.join("\n"));
+  }
+  git(waybill, "add", "-A");
+  git(waybill, "commit", "-q", "-m", "dispositions");
+  git(waybill, "update-ref", "refs/remotes/origin/main", "HEAD");
+}

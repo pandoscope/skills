@@ -418,7 +418,7 @@ function readState(file) {
 }
 
 /**
- * The session's review run and where it came from (SKILL.md, "Review sessions").
+ * The session's review run and where it came from (review-sessions.md).
  * @param {HookInput} input
  */
 function session(input) {

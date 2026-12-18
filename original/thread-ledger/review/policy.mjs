@@ -32,7 +32,7 @@ import { schemaProblems } from "./schema.mjs";
 
 // ------------------------------------------------------------- order
 
-// The order that fired the session, read as a review run (SKILL.md, "Review sessions").
+// The order that fired the session, read as a review run (review-sessions.md).
 const NAME = /^[a-z0-9-]+$/;
 
 /**

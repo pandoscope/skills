@@ -53,11 +53,12 @@ const ACTIVE = ["PLACED", "RUNNING"];
  * @param {string} input.waybillRoot the waybill clone
  * @param {string} input.now the time of a read
  * @param {Date} input.turnStart where the turn began
- * @returns {{text: string, failed: string[], note: string|null}} the
+ * @returns {{text: string, failed: string[], note: string|null, reader: ReturnType<typeof readPulls>|null}} the
  *   sections in markdown without a trailing newline; a line for each
- *   forge read that failed; and why a review's findings do not count as
- *   answered: no disposition file was read, or a closed review's result
- *   has no copy
+ *   forge read that failed, which a later read through `reader` appends
+ *   to; why a review's findings do not count as answered: no disposition
+ *   file was read, or a closed review's result has no copy; and the
+ *   run's section reader, null when `read` is
  */
 export function openSections({ nodes, open, groups, tree, line, reading, events, cache, read, waybill, waybillRoot, now, turnStart }) {
   const steps = treeWalk(nodes, open, groups);
@@ -285,5 +286,5 @@ export function openSections({ nodes, open, groups, tree, line, reading, events,
   section(BLOCKED, lines(blocked, (item) => ` - waits for ${item.waits.join("; ")}`));
   section(TREE, tree.split("\n"));
   section(ADVANCE, advanceLines);
-  return { text: parts.join("\n").trimEnd(), failed, note };
+  return { text: parts.join("\n").trimEnd(), failed, note, reader };
 }
