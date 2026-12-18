@@ -3,53 +3,74 @@
 The reference list and the preflight's prose check read a reply's references in the forms below
 ([skills#411](https://github.com/pandoscope/skills/issues/411)).
 Both read through the same recognizers and resolver, in `references/recognize/`,
-so the check links a number the list links, and passes one that names no repository.
+so the check holds a reference to the linked shortcode form exactly where the list resolves it.
 
-"Near" means in the same sentence or list item.
-A sentence ends at a period, question mark or exclamation mark,
-also when a closing parenthesis, an emphasis marker or a closing quote follows it.
-Of several names near a number, the last one before it wins.
-A repository name inside a link label, a link's repository, or a repository name alone in inline code is no name near a number;
-only a guess takes it.
+A sigil is `#` or `!`.
+A reply's number is either a resolved reference or an unresolved number.
 
-- A link to a ticket, pull request, comment or commit; `owner/repo#n`; a shortcode reference;
-  a commit ID found in the session's clones.
-- A repository name of the shortcode map with a sigil, such as `evidence-memory#48`.
-- A bare `#n` or `!n` with a shortcode or repository name near it:
-  "decision-memory pull requests #12, #34 and #56".
-- Numbers after one of the nouns pull request, PR, ticket or issue, with a name near them.
-  Nothing stands between noun and number but a colon or the words is, are, was, were, number and numbered:
-  "Open decision-memory PRs are 12, 34, 56." and "The decision-memory PR number 12 is open."
-- A number with a name near it, when an earlier reply of the session named that repository's item.
-- A bare `#n` or `!n` with no name near it, when earlier replies named exactly one item numbered so.
-- Inline code that holds exactly one ticket or pull request reference of these forms.
-  Each commit ID in inline code is a reference, however many the code holds,
-  and none counts toward that one ticket or pull request reference.
-- A branch `claude/<code><n>-<desc>`: each `<code><n>` token names a ticket,
-  and a token without a code names no repository.
-- An order's name, which names its order pull request and its subject.
+## Resolved references
 
-An earlier reply named an item when it qualified the number with a repository,
-or when the store's reference cache holds the item as found.
-An item of a repository outside the shortcode map counts too,
-so items numbered alike in two repositories are two items;
-a number without a repository written resolves inside the map only, except through a guess.
-A miss in the cache never counts, and neither does a guess.
+The list resolves a reference in each of these forms, and in no other:
 
-A bare `#n` or `!n`, or a number after one of the nouns, that fits no form gets a guess
-from the first of these candidates that exists:
-the shortcode or repository name in plain text last before it in the reply, across its text blocks;
-a repository name inside inline code or a link label, or a link's repository, in the same sentence or list item;
-the item that earlier replies named most recently with that number.
-The list links the guessed item with its title and state and ends its line with `(guess)`,
-even when earlier replies named it or a thread of the session tracks it,
-and the prose check passes it.
-When the turn also names the item in another form, its line has no mark.
-An item that only guesses named stays out of the open file,
-unless it is the ticket of an item another form named,
-and the open file marks no guess.
-A number without any candidate stands unlinked as `#n (no repository named)`,
+- A link to a ticket, pull request, comment or commit.
+- `owner/repo#n`, with either sigil.
+- A shortcode reference, such as `sk#411`.
+- A repository name with a sigil, such as `evidence-memory#48`.
+  The name is the last part of a repository that the shortcode map holds.
+- A commit ID found in the session's clones.
+- A branch `claude/<code><n>-<desc>`.
+  Each `<code><n>` token names a ticket; a token without a code names nothing.
+- An order's name.
+  It names its order pull request, and the order's subject, which the order's file gives.
+- A continuation: a bare `#n` or `!n` that directly follows a reference in one of the first four forms,
+  or another continuation.
+  Exactly one separator stands between the two, with or without whitespace around it:
+  a comma, "and", "or", "&", "/", a comma with "and", a comma with "or".
+  Whitespace alone is no separator.
+  The number takes the repository of the reference before it,
+  so in "decision-memory#12, #34 and #56" all three are items of decision-memory.
+  A backtick ends a run of continuations, so no continuation crosses the edge of inline code.
+
+Inside inline code, these forms count too.
+The code stands for each commit ID it holds, and for the one ticket or pull request reference it holds;
+code that holds several of them stands for none.
+The prose check leaves inline code alone.
+
+## Unresolved numbers
+
+Every other bare `#n` or `!n` outside code is an unresolved number.
+A bare number inside inline code or a fenced block is quoted material and gets no line.
+A number without a sigil is never read.
+
+An unresolved number is no item.
+It enters neither the list's tree, nor the reference cache, nor the open file,
 and the forge is not asked about it.
+
+The list's part on this turn ends with a section under the line «Unresolved numbers».
+The open file has no such section.
+Each number as written has one line there, so `#7` and `!7` have two.
+The line holds the number, a colon and its candidates, as in «- #476: » followed by one link.
+A candidate is a ticket or pull request with that number that the session knows, whatever its sigil.
+The session knows one when:
+
+- a reply of the session resolved a reference to it, the current turn's reply included;
+- a message the principal typed holds a reference to it in one of the forms above;
+- it is an item of the turn's list or of the open file, as the same run builds them;
+- a tool call of the session touched it: the call's input or result holds its forge path,
+  `repos/<owner>/<repo>/issues/<n>` or `repos/<owner>/<repo>/pulls/<n>`, or its link,
+  with no digit after the number, or the call created it and its result gives the number.
+  A call of the ledger's own commands counts for nothing.
+
+Each candidate is a link, with its title and state when the cache holds them.
+Several candidates stand in the order of their `owner/repo`, separated by commas.
+A number without any candidate has `(no repository named)` in their place.
+
+The Stop hook asks a reply for the list's items, and for no line of this section.
+An unresolved number alone makes no turn owe the list.
+The prose check passes an unresolved number, and `--fix` leaves it as written.
+
+## Adding a form
 
 A new form adds one recognizer to the registry in `references/recognize/recognizers.mjs`
 and one fixture table under `tests/original/thread-ledger/recognize/fixtures/`.
+Where two recognizers match overlapping text, the one earlier in the registry wins.
