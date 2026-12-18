@@ -12,10 +12,12 @@ import path from "node:path";
 
 import { LedgerError, TERMINAL, currentStates } from "./core.mjs";
 import { refreshOpen } from "./references/cache.mjs";
-import { TURN_HEADING } from "./references/headings.mjs";
-import { activeIn, namedIn, openedIn, recordedIn, sessionOf, turnWindows } from "./references/named.mjs";
+import { TURN_HEADING, UNRESOLVED } from "./references/headings.mjs";
+import { activeIn, commitOf, namedIn, openedIn, recordedIn, sessionOf, turnWindows } from "./references/named.mjs";
 import { reconcileLabels } from "./references/labels.mjs";
 import { readOrders } from "./references/orders.mjs";
+import { envOf } from "./references/recognize/index.mjs";
+import { candidatesOf, knownItems } from "./references/recognize/known.mjs";
 import { SECTION_LEVEL, openSections } from "./references/sections.mjs";
 import { buildTree, headLookup, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
 
@@ -95,6 +97,54 @@ function rootThreads(nodes, shown) {
 }
 
 /**
+ * What the recognizers read with: the shortcode map, the session's
+ * clones for commit IDs, and the waybill clone's orders with their
+ * subjects, and the orders the cache knows by name alone.
+ *
+ * @param {object} config the waybill's shortcode map
+ * @param {{name: string, path: string}[]} clones the session's clones
+ * @param {Map<string, {subject: string|null}>} orders the waybill clone's orders
+ * @param {{orders: object}} cache the reference cache
+ * @returns {object} what `envOf` returns; each commit ID is looked up once
+ */
+export function readersOf(config, clones, orders, cache) {
+  const subjects = new Map([...orders].map(([name, order]) => [name, order.subject]));
+  for (const name of Object.keys(cache.orders)) if (!subjects.has(name)) subjects.set(name, null);
+  const commits = new Map();
+  const lookup = (hash) => {
+    if (!commits.has(hash)) commits.set(hash, commitOf(clones, config, hash));
+    return commits.get(hash);
+  };
+  return envOf(config, { commitOf: lookup, orders: subjects });
+}
+
+/**
+ * The lines of the section of unresolved numbers (skills#411): each
+ * number as written, a colon, and its candidates, each a link with its
+ * title and state when the cache holds them.
+ *
+ * @param {{written: string, n: number}[]} unresolved the turn's unresolved numbers, as `namedIn` returns them
+ * @param {Map<string, boolean>} known what `knownItems` returns
+ * @param {object} reading what `sessionOf` returned
+ * @param {{refs: object}} cache the reference cache; read, never written
+ * @param {object} context what `lineOf` takes
+ * @returns {string[]} one line per number, «(no repository named)» in
+ *   place of the candidates of a number without any
+ */
+function unresolvedLines(unresolved, known, reading, cache, context) {
+  return unresolved.map(({ written, n }) => {
+    const candidates = candidatesOf(known, n).map(({ key, repo, pull }) => {
+      const entry = cache.refs[key];
+      const isPull = pull || entry?.kind === "pull";
+      const item = reading.ref(repo, isPull ? "!" : "#", n);
+      if (!entry || entry.missing) return `[${item.label}](${item.url})`;
+      return lineOf({ ...item, type: isPull ? "pull" : "issue" }, context);
+    });
+    return `- ${written}: ${candidates.length ? candidates.join(", ") : "(no repository named)"}`;
+  });
+}
+
+/**
  * Build the reference list.
  *
  * DECISION:SCOPE — the first part holds every thread this session wrote
@@ -151,8 +201,9 @@ function rootThreads(nodes, shown) {
  *   without a trailing newline, "Nothing open in the session." when the
  *   tree is empty;
  *   how many tickets it holds; the second part in markdown with its
- *   heading and without a trailing newline, empty for a session with
- *   nothing to list; whether the turn owes the second part, because it
+ *   heading and without a trailing newline, which ends with the
+ *   section of unresolved numbers when the turn holds any (skills#411),
+ *   empty for a session with nothing to list; whether the turn owes the second part, because it
  *   wrote to a thread or named a reference; why no order was read, when
  *   none could be; the references the forge answered this run it
  *   cannot find; how the run's build-state lookup went; a line for
@@ -166,17 +217,17 @@ export function referenceList(turn) {
   const now = turn.now ?? new Date().toISOString();
   const reading = sessionOf({ events, session, config });
   const { orders, note } = readOrders(turn.waybillRoot);
-  const orderNames = new Set([...orders.keys(), ...Object.keys(cache.orders)]);
   const waybillName = path.basename(path.resolve(turn.waybillRoot));
   const waybill = Object.values(reading.repos).find((repo) => repo.split("/").pop() === waybillName) ?? null;
 
+  const env = readersOf(config, clones, orders, cache);
   const windows = turnWindows(transcriptText, turnStart);
-  const perWindow = windows.map((window) => namedIn(reading, { ...window, transcriptText, clones, config, orderNames }));
+  const perWindow = windows.map((window) => namedIn(reading, { ...window, transcriptText, env }));
   const current = windows[windows.length - 1];
-  const turnItems = perWindow[perWindow.length - 1];
+  const { items: turnItems, unresolved } = perWindow[perWindow.length - 1];
   const active = activeIn(reading, current);
   const owned = reading.threads.flatMap((slug) => reading.owned.get(slug).map((item) => ({ ...item, thread: slug })));
-  const items = [...owned, ...perWindow.flat()];
+  const items = [...owned, ...perWindow.flatMap((window) => window.items)];
 
   const missed = [];
   const build = () => {
@@ -241,9 +292,16 @@ export function referenceList(turn) {
     failed = sections.failed;
     notes = [note, sections.note, labelNote].filter(Boolean).join("; ") || null;
   }
-  if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note: notes, missed, lookup, failed, labels };
+  if (!openGroups.length && !turnGroups.length && !unresolved.length) {
+    return { open: openText, tickets: 0, turn: "", owed, note: notes, missed, lookup, failed, labels };
+  }
   const lines = [TURN_HEADING, ""];
   lines.push(...(turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."]));
+  if (unresolved.length) {
+    // Read after the tree, which fills the cache, so two runs in one turn print the same.
+    const known = knownItems({ transcriptText, env, listed: treeKeys(nodes) });
+    lines.push("", UNRESOLVED, "", ...unresolvedLines(unresolved, known, reading, cache, context));
+  }
   return { open: openText, tickets: tickets.size, turn: lines.join("\n"), owed, note: notes, missed, lookup, failed, labels };
 }
 
@@ -258,6 +316,8 @@ export function referenceList(turn) {
 export function listedReferences(list) {
   const found = [];
   for (const line of list.split("\n")) {
+    // The section of unresolved numbers names no reference (skills#411).
+    if (line === UNRESOLVED) break;
     const item = /^\s+- (?:[A-Z]+: )?(.*)$/.exec(line);
     if (!item) continue;
     const link = /\[[^\]\n]*\]\(([^()\s]+)\)/.exec(item[1]);

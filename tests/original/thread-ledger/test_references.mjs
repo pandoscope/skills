@@ -66,7 +66,7 @@ describe("ReferenceList", () => {
     const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { replies: REPLIES });
     const short = s.hash.slice(0, 7);
     const transcript = transcriptOf(s.base, [
-      text("2026-12-10T10:01:00.000Z", `Picked up sk#12; #34 blocks it, and ${short} is the fix.`),
+      text("2026-12-10T10:01:00.000Z", `Picked up sk#12 and #34, which blocks it, and ${short} is the fix.`),
       toolUse("2026-12-10T10:01:01.000Z", "t1"),
       toolResult("2026-12-10T10:01:02.000Z", "t1"),
     ]);
@@ -128,7 +128,7 @@ describe("ReferenceList", () => {
     const s = sessionRoot([opened("2026-12-10T10:00:05+00:00")], { replies: REPLIES });
     const short = s.hash.slice(0, 7);
     const transcript = transcriptOf(s.base, [
-      text("2026-12-10T10:01:00.000Z", `Picked up sk#12; #34 blocks it, and ${short} is the fix.`),
+      text("2026-12-10T10:01:00.000Z", `Picked up sk#12 and #34, which blocks it, and ${short} is the fix.`),
       toolUse("2026-12-10T10:01:01.000Z", "t1"),
       toolResult("2026-12-10T10:01:02.000Z", "t1"),
       text("2026-12-10T10:02:00.000Z", "Done."),

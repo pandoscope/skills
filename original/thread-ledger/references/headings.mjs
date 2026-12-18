@@ -14,3 +14,6 @@ export const OPEN_LINE = new RegExp(`^${OPEN_TITLE}: `);
 
 /** The second part's heading, so a reader and the hook can find the list in a reply. */
 export const TURN_HEADING = "**This turn**";
+
+/** The line that opens the second part's section of unresolved numbers, which names no reference (skills#411). */
+export const UNRESOLVED = "Unresolved numbers";

@@ -489,9 +489,9 @@ export function cutTitle(title, room) {
  *   form, `STATE: [name](url) -> [session](link)` for an order, which a
  *   finished review ends with ` - <finding count>`, `CLOSED: [name](url)`
  *   for a closed order, `STATE: name - no pull request` for an order
- *   without a waybill pull request, and the item's own line for a commit,
- *   a comment or a bare number; a ticket or pull request without a
- *   cached state has no state
+ *   without a waybill pull request, and the item's own line for a commit
+ *   or a comment; a ticket or pull request without a cached state has
+ *   no state
  * @throws {LedgerError} when an order's result file names no state
  */
 export function lineOf(node, { cache, url, sessionLink, whole = false }, level = 0) {

@@ -17,16 +17,15 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
-import { knownPrs, refViolations, stripCode } from "./core.mjs";
+import { knownPrs } from "./core.mjs";
 import { runChecks } from "./checks/index.mjs";
 import { context } from "./context.mjs";
 import { logCompliance } from "./compliance.mjs";
-import { commitOf } from "./references.mjs";
-import { readShortcodeMap } from "./store/shortcodes.mjs";
-
-function escapeRe(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+import { commitOf, readersOf } from "./references.mjs";
+import { readCache } from "./references/cache.mjs";
+import { readOrders } from "./references/orders.mjs";
+import { refViolations } from "./references/prose.mjs";
+import { readShortcodeMap, waybillOf } from "./store/shortcodes.mjs";
 
 /** A commit hash as a link to its repository's commit page, or why not. */
 function resolveHash(clones, config, hash) {
@@ -37,6 +36,19 @@ function resolveHash(clones, config, hash) {
 }
 
 /**
+ * What the reference list reads the draft with (skills#411): the
+ * session's commit reader and the waybill clone's orders, so the check
+ * reads the draft as the list does.
+ *
+ * @returns {object} what `readersOf` returns
+ */
+function listReading(ctx, config) {
+  const cache = readCache(ctx.root);
+  const { orders } = readOrders(waybillOf(ctx.root));
+  return readersOf(config, ctx.clones, orders, cache);
+}
+
+/**
  * Lint the draft's notation, optionally repairing it.
  *
  * Fenced blocks are quoted material and stay untouched; existing
@@ -44,23 +56,22 @@ function resolveHash(clones, config, hash) {
  * commit hashes ONLY — prose habitually backticks a hash, so for this
  * one rule the code-span exemption would be the escape hatch rather
  * than the protection (skills#126, 2026-08-20 incident) — while ref
- * style inside inline code stays exempt as everywhere else.
+ * style inside inline code stays exempt as everywhere else. A fix
+ * rewrites each reference where it stands, so one number written twice
+ * with two meanings gets two repairs (skills#411).
  */
 function lintDraft(text, ctx, config, fix) {
   const findings = [];
-  const violations = refViolations(stripCode(text), config, knownPrs(ctx.events)).filter(
-    (violation) => violation.canonical,
+  const env = listReading(ctx, config);
+  const violations = refViolations(text, config, knownPrs(ctx.events), env).filter(
+    (violation) => violation.canonical && !violation.link,
   );
-  const fixRefs = (piece) => {
-    let out = piece;
-    for (const violation of violations) {
-      out = out.replace(
-        new RegExp(`(?<![\\w\\[/])${escapeRe(violation.token)}(?![\\w\\]])`, "g"),
-        violation.canonical,
-      );
+  let fixed = text;
+  if (fix) {
+    for (const violation of [...violations].sort((a, b) => b.at - a.at)) {
+      fixed = fixed.slice(0, violation.at) + violation.canonical + fixed.slice(violation.at + violation.token.length);
     }
-    return out;
-  };
+  }
   const scanHashes = (piece) =>
     piece.replace(/(`?)\b([0-9a-f]{7,40})\b(`?)/g, (whole, open, hash, close) => {
       if (!/[a-f]/.test(hash) || open !== close) return whole;
@@ -75,16 +86,13 @@ function lintDraft(text, ctx, config, fix) {
       }
       return resolved.link;
     });
-  const out = text
+  const out = fixed
     .split(/(```[\s\S]*?```)/)
     .map((block, fence) => {
       if (fence % 2) return block;
       return block
         .split(/(\[[^\]\n]*\]\([^()\s]*\))/)
-        .map((part, link) => {
-          if (link % 2) return part;
-          return scanHashes(fix ? fixRefs(part) : part);
-        })
+        .map((part, link) => (link % 2 ? part : scanHashes(part)))
         .join("");
     })
     .join("");

@@ -2,7 +2,9 @@
 //
 // Reads the transcript's work and the ledger's events, and returns the
 // references named in one window of the session, each tied to a thread
-// when one claims it. Pure apart from the commit lookup in the clones.
+// when one claims it. The reply's text is read through the recognizers
+// and the resolver of `recognize/` (skills#411). Pure apart from the
+// commit lookup in the clones.
 // Header contract: `../ledger.mjs`.
 
 import {
@@ -18,44 +20,7 @@ import {
 import { gitOrNull } from "../store/io.mjs";
 import { OPEN_LINE, TURN_HEADING } from "./headings.mjs";
 import { codesOf } from "../store/shortcodes.mjs";
-
-const COMMENT_FRAGMENT = /^(?:issuecomment-|discussion_r|pullrequestreview-)\d+$/;
-
-// One pass over prose, in order: a URL, a full `owner/repo#n`, a
-// shortcode ref, a bare `#n`. Order matters, because a bare number
-// takes its repository from the reference before it.
-const TOKEN = new RegExp(
-  [
-    String.raw`(?<url>https?:\/\/[^\s<>()[\]]+)`,
-    String.raw`(?<![\w.\/-])(?<full>[\w.-]+\/[\w.-]+)(?<fsig>[#!])(?<fnum>\d+)\b`,
-    String.raw`(?<![\w\/#!])(?<short>[A-Za-z][\w-]*)(?<ssig>[#!])(?<snum>\d+)\b`,
-    String.raw`(?<![\w#!\/&])#(?<bare>\d+)\b`,
-  ].join("|"),
-  "g",
-);
-
-const HASH = /(?<![\w\/@.-])[0-9a-f]{7,40}(?![\w-])/g;
-
-// An order's name: lowercase parts joined by underscores (waybill README).
-const ORDER_NAME = /(?<![\w\/-])[a-z][\w-]*(?:_[\w-]+)+(?![\w\/-])/g;
-
-function escapeRe(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** `text` with every match of `re` replaced by as many spaces. */
-function blank(text, re) {
-  return text.replace(re, (match) => " ".repeat(match.length));
-}
-
-/** A forge URL pattern as a regex with named `repo` and `n` groups. */
-function urlShape(pattern, base) {
-  const body = escapeRe(pattern)
-    .replace(escapeRe("{base}"), escapeRe(base))
-    .replace(escapeRe("{repo}"), String.raw`(?<repo>[\w.-]+\/[\w.-]+)`)
-    .replace(escapeRe("{n}"), String.raw`(?<n>\d+)`);
-  return new RegExp(`^${body}(?:#(?<fragment>[^\\s]*))?$`);
-}
+import { readReferences } from "./recognize/index.mjs";
 
 /**
  * Resolve a commit hash across the session's clones.
@@ -222,7 +187,32 @@ export function openedIn(reading, { from, to }) {
 }
 
 /**
- * The references one window of the session named.
+ * The item a resolved reference names.
+ *
+ * @param {object} reading what `sessionOf` returned
+ * @param {object} env what `envOf` of `recognize/` returns
+ * @param {object} token a reference, as `readReferences` returns it
+ * @returns {object|null} a `ref` item, an `order` item, or a `leaf`
+ *   item for a commit or a comment; null for a commit no clone holds
+ */
+function itemOf(reading, env, token) {
+  const { ref, repoOf, base, codes } = reading;
+  if (token.kind === "order") return { type: "order", name: token.name };
+  if (token.kind === "commit") {
+    const found = token.full ? { fullName: token.repo, full: token.full } : env.commitOf?.(token.hash);
+    if (!found || !("full" in found)) return null;
+    const link = `${base}/${found.fullName}/commit/${found.full}`;
+    const label = `${codes[found.fullName] ?? found.fullName}@${token.hash.slice(0, 7)}`;
+    return { type: "leaf", key: null, url: link, line: `[${label}](${link})` };
+  }
+  const item = ref(repoOf(token.repo), token.sigil ?? "#", token.n);
+  if (token.kind !== "comment") return item;
+  return { type: "leaf", key: item.key, url: token.url, line: `[${item.label} comment](${token.url})` };
+}
+
+/**
+ * The references one window of the session named, and the turn's
+ * unresolved numbers.
  *
  * DECISION:SCOPE — a window reads its WORK: the assistant's text up to
  * its last tool call, and the tickets its tool calls wrote to. The reply
@@ -232,98 +222,44 @@ export function openedIn(reading, { from, to }) {
  *
  * DECISION:SCOPE — a reference belongs to the session thread whose
  * ticket or pull request it is; failing that, to the one thread active
- * in the window when there is only one; failing that, to none. A bare
- * `#n` takes its repository from the reference written before it in the
- * same block of text, else from the owned tickets when they name one
- * repository; a bare number with neither is listed unlinked.
+ * in the window when there is only one; failing that, to none. Which
+ * repository a number names, the resolver of `recognize/` decides
+ * (skills#411): a bare number that continues no reference is
+ * unresolved, and no item.
  *
  * @param {object} reading what `sessionOf` returned
  * @param {object} window
  * @param {Date} window.from where the window begins
  * @param {Date|null} window.to where it ends, null for the current turn
  * @param {string} window.transcriptText the transcript JSONL
- * @param {{name: string, path: string}[]} window.clones where commits are looked up
- * @param {object} window.config the waybill's shortcode map
- * @param {Set<string>} window.orderNames the orders the waybill clone holds
- * @returns {object[]} the items in the order named, each with `thread`
- *   (a slug or null): `ref` items for tickets and pull requests, `order`
- *   items by name, and `leaf` items for commits, comments and bare numbers
+ * @param {object} window.env what `envOf` of `recognize/` returns, with the
+ *   session's commit reader and the waybill clone's orders
+ * @returns {{items: object[], unresolved: {written: string, n: number}[]}}
+ *   the items in the order named, each with `thread` (a slug or null):
+ *   `ref` items for tickets and pull requests, `order` items by name,
+ *   and `leaf` items for commits and comments; and each unresolved
+ *   number as written, once, in the order of the text
  */
-export function namedIn(reading, { from, to, transcriptText, clones, config, orderNames }) {
-  const { repos, base, patterns, repoOf, ref, parse, owned, threads } = reading;
+export function namedIn(reading, { from, to, transcriptText, env }) {
+  const { parse, owned, threads } = reading;
   const active = activeIn(reading, { from, to });
-  const ownedRepos = new Set([...owned.values()].flat().map((item) => item.repo));
-  const fallbackRepo = ownedRepos.size === 1 ? [...ownedRepos][0] : null;
-  const ticketShape = urlShape(patterns.ticket, base);
-  const prShape = urlShape(patterns.pr, base);
-  const commitShape = new RegExp(`^${escapeRe(base)}/(?<repo>[\\w.-]+/[\\w.-]+)/commit/(?<sha>[0-9a-f]{7,40})$`);
   const text = before(transcriptText, to);
 
   const named = [];
+  const unresolved = new Map();
   for (const block of turnWork(text, from, [OPEN_LINE, TURN_HEADING])) {
-    // Fenced blocks are quoted material; a link's label repeats its URL.
-    const prose = blank(block, /```[\s\S]*?```/g).replace(
-      /\[([^\]\n]*)\]\(([^()\s]+)\)/g,
-      (whole, label, target) => `${" ".repeat(label.length + 2)}(${target})`,
-    );
-    const items = [];
-    let context = null;
-    for (const match of blank(prose, /`[^`\n]*`/g).matchAll(TOKEN)) {
-      const g = match.groups ?? {};
-      if (g.url) {
-        const target = g.url.replace(/[.,;:!?'"]+$/, "");
-        const ticket = ticketShape.exec(target) ?? prShape.exec(target);
-        const commit = commitShape.exec(target);
-        if (ticket?.groups) {
-          const { repo, n, fragment } = ticket.groups;
-          const item = ref(repoOf(repo), prShape.test(target) ? "!" : "#", Number(n));
-          context = repoOf(repo);
-          if (fragment && COMMENT_FRAGMENT.test(fragment)) {
-            const line = `[${item.label} comment](${target})`;
-            items.push({ pos: match.index, type: "leaf", key: item.key, url: target, line });
-          } else {
-            items.push({ pos: match.index, ...item });
-          }
-        } else if (commit?.groups) {
-          items.push({ pos: match.index, hash: commit.groups.sha });
-        }
-      } else if (g.full) {
-        context = repoOf(g.full);
-        items.push({ pos: match.index, ...ref(context, g.fsig, Number(g.fnum)) });
-      } else if (g.short && repos[g.short]) {
-        context = repos[g.short];
-        items.push({ pos: match.index, ...ref(context, g.ssig, Number(g.snum)) });
-      } else if (g.bare) {
-        const repo = context ?? fallbackRepo;
-        items.push(
-          repo
-            ? { pos: match.index, ...ref(repo, "#", Number(g.bare)) }
-            : { pos: match.index, type: "leaf", key: null, url: `#${g.bare}`, line: `#${g.bare} (no repository named)` },
-        );
-      }
+    const read = readReferences(block, env);
+    for (const token of read.references) named.push(itemOf(reading, env, token));
+    for (const token of read.unresolved) {
+      const written = `${token.sigil}${token.n}`;
+      if (!unresolved.has(written)) unresolved.set(written, { written, n: token.n });
     }
-    // Inline code IS read for hashes and order names: prose habitually backticks both.
-    const unlinked = blank(prose, /https?:\/\/[^\s<>()[\]]+/g);
-    for (const match of unlinked.matchAll(HASH)) {
-      if (/[a-f]/.test(match[0])) items.push({ pos: match.index, hash: match[0] });
-    }
-    for (const match of unlinked.replace(/`/g, " ").matchAll(ORDER_NAME)) {
-      if (orderNames.has(match[0])) items.push({ pos: match.index, type: "order", name: match[0] });
-    }
-    named.push(...items.sort((a, b) => a.pos - b.pos));
   }
   for (const written of ticketWrites(text, from)) named.push(parse(written));
 
-  const resolved = named.filter(Boolean).flatMap((item) => {
-    if (!item.hash) return [item];
-    const commit = commitOf(clones, config, item.hash);
-    if (!("full" in commit)) return [];
-    const link = `${base}/${commit.fullName}/commit/${commit.full}`;
-    const label = `${reading.codes[commit.fullName] ?? commit.fullName}@${item.hash.slice(0, 7)}`;
-    return [{ type: "leaf", key: null, url: link, line: `[${label}](${link})` }];
-  });
-  return resolved.map((item) => {
+  const items = named.filter(Boolean).map((item) => {
     const owner = item.key ? threads.find((slug) => owned.get(slug).some((own) => own.key === item.key)) : null;
     return { ...item, thread: owner ?? (active.length === 1 ? active[0] : null) };
   });
+  return { items, unresolved: [...unresolved.values()] };
 }

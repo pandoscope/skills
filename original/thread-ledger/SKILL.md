@@ -102,8 +102,8 @@ instead of surfacing as a wrong page later.
   log — and priorities, which fold only on opening events, could never
   be corrected at all.
 - **`at` and `anchor` are recorder-owned.** Supply them and they are
-  overwritten — code determines them more accurately than an agent
-  estimating.
+  overwritten — code sets them more accurately than an agent
+  estimates.
 - **The store is worked on its default branch.** An append pushes
   `HEAD` there, so a clone left on any other branch would publish that
   branch's commits unreviewed the moment a routine append ran
@@ -355,7 +355,7 @@ and under a pull request each order placed for it whose waybill pull request is 
 A ticket's open pull request stands under it when its body closes or advances it, though neither the ledger nor an order names it
 ([skills#384](https://github.com/pandoscope/skills/issues/384), [skills#387](https://github.com/pandoscope/skills/issues/387)).
 A pull request stands in full under every listed ticket it closes,
-and under every listed ticket it only advances in the short form `[XXX!n](url) (advances)`: the link and the word, without state and title.
+and under every listed ticket it only advances in the short form `[XXX!n](url) (advances)`: link and word, no state or title.
 Its orders stand under its full line, or, where it closes no ticket and stands only in the short form, under its first short line.
 Under a ticket, the build order comes first, then the pull requests in full, then those in the short form.
 Under a pull request, its review orders come first, then its fix orders, then any other.
@@ -396,12 +396,13 @@ pandoscope/agentic-engineering-template#431 defines the label.
 A read the verdict needs that fails, or a write the forge refuses, leaves the label as it is and is named on stderr.
 The waybill's result check of pandoscope/agentic-engineering-template#330 replaces this reconcile.
 
+[reference-forms.md](reference-forms.md) lists the forms of a reference.
+
 Each ticket and pull request gets a line with its state in capitals, its link in the shortcode form and its title:
 `XXX#n` for tickets, `XXX!n` for PRs, `XXX@<hash>` for commits.
 In the file a title stands whole, and an open ticket's line has no state; a closed ticket keeps `CLOSED`.
 In **This turn**, a line's text without the URL has a budget of 72 characters at the ticket's level and 4 fewer per level below;
-a longer title is cut at a word boundary and ends in "…"
-([skills#391](https://github.com/pandoscope/skills/issues/391)).
+a longer title is cut at a word boundary and ends in "…" (skills#391).
 An order's line links the order's name to its waybill pull request.
 It opens with `PLACED` while its branch holds no result file, `RUNNING` while the result file says `incomplete`,
 `DONE` once it says `complete`, and `CLOSED` once its waybill pull request is closed.
@@ -415,10 +416,9 @@ and only when it closes none to the first ticket it names with `ADVANCES`.
 That ticket's line holds the pull request's orders, and a turn that names the pull request shows it under that ticket alone.
 An order's `role` and `pass` say whether it is a review or a fix.
 
-Nobody merges an order, so a finished order stays open until a session closes it
-([skills#384](https://github.com/pandoscope/skills/issues/384)).
+Nobody merges an order, so a finished order stays open until a session closes it (skills#384).
 When an order's work has merged or was folded into its parent pull request, or a review's result was read and answered, the session that placed the order closes its waybill pull request.
-A closed ticket that is listed only because of an open order is the sign of an order to close.
+A closed ticket listed only because of an open order signals an order to close.
 
 Titles and states come from the store's cache, `cache/references.json`, which no commit carries.
 The command reads a reference with `gh api` when it first appears,

@@ -305,7 +305,7 @@ function issueNumbersIn(text, repo) {
 
 
 /** The text of a tool_result block, whichever shape the harness used. */
-function resultText(content) {
+export function resultText(content) {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content.map((b) => (typeof b === "string" ? b : (b?.text ?? ""))).join("\n");
@@ -473,108 +473,4 @@ export function forgeOf(config) {
       .replaceAll("{repo}", repo)
       .replaceAll("{n}", String(num));
   return { repos, url, base, patterns };
-}
-
-
-/**
- * Style violations in `prose` under the response-hygiene rules (#99).
- *
- * The style: tickets and PRs appear as shortcode refs — `XXX#n` for
- * tickets, `XXX!n` for PRs — each a markdown link to the forge page
- * its sigil implies, built by `forgeOf` from the same config that
- * defines the shortcodes. Returned violations carry the offending
- * token, the canonical form when one is derivable, and why. Pure text
- * in, plain data out; the heartbeat owns blocking and the exercise.
- */
-export function refViolations(prose, config, prs = new Set()) {
-  const found = [];
-  const { repos: shortcodes, url: forgeUrl } = forgeOf(config);
-  const repoOf = new Map(Object.entries(shortcodes).map(([short, repo]) => [repo, short]));
-  const canonical = (short, sigil, num) =>
-    `[${short}${sigil}${num}](${forgeUrl(sigil, shortcodes[short], num)})`;
-  // The sigil a ref should carry: `!` when the ledger knows the number
-  // as a PR, otherwise whatever was written — the hook has no API, and
-  // guessing kinds it cannot verify would block on truths.
-  const rightSigil = (short, sigil, num) =>
-    prs.has(`${shortcodes[short]}#${num}`) ? "!" : sigil;
-
-  // Links first, validated and then blanked so the bare-token scan
-  // cannot re-flag their labels.
-  let rest = prose.replace(/\[([^\]\n]*)\]\(([^()\s]+)\)/g, (whole, label, url) => {
-    const ref = /^([A-Za-z][\w-]*)([#!])(\d+)$/.exec(label);
-    if (!ref) {
-      const long = /^([\w.-]+\/[\w.-]+)[#!](\d+)$/.exec(label);
-      if (long && repoOf.has(long[1])) {
-        const short = repoOf.get(long[1]);
-        const sigil = whole.includes("!") && !whole.includes("#") ? "!" : label.includes("!") ? "!" : "#";
-        found.push({
-          token: label,
-          canonical: canonical(short, rightSigil(short, sigil, long[2]), long[2]),
-          why: "prose uses the shortcode, not the full repository path",
-        });
-      }
-      return " ";
-    }
-    const [, short, sigil, num] = ref;
-    if (!shortcodes[short]) {
-      found.push({
-        token: label,
-        canonical: null,
-        why: `unknown shortcode — the map defines: ${Object.keys(shortcodes).join(", ")}`,
-      });
-      return " ";
-    }
-    const wanted = rightSigil(short, sigil, num);
-    if (wanted !== sigil) {
-      found.push({
-        token: label,
-        canonical: canonical(short, wanted, num),
-        why: "the ledger records this number as a pull request — the sigil is !",
-      });
-      return " ";
-    }
-    if (url !== forgeUrl(sigil, shortcodes[short], num)) {
-      found.push({
-        token: `[${label}](${url})`,
-        canonical: canonical(short, sigil, num),
-        why: `the link does not point at the ${sigil === "!" ? "pull request" : "ticket"} the label names`,
-      });
-    }
-    return " ";
-  });
-
-  // Bare full-path refs: the form PR bodies and ledger events use,
-  // where GitHub autolinks it. Prose gets the shortcode.
-  rest = rest.replace(/\b([\w.-]+\/[\w.-]+)([#!])(\d+)\b/g, (token, repo, sigil, num) => {
-    const short = repoOf.get(repo);
-    found.push({
-      token,
-      canonical: short ? canonical(short, rightSigil(short, sigil, num), num) : null,
-      why: short
-        ? "prose uses the linked shortcode form"
-        : `no shortcode maps to ${repo} — add one to the map or leave the ref out`,
-    });
-    return " ";
-  });
-
-  // Bare shortcode refs — right vocabulary, missing the link.
-  rest = rest.replace(/(?<![\w/[])([A-Za-z][A-Za-z-]*)([#!])(\d+)\b/g, (token, short, sigil, num) => {
-    if (!shortcodes[short]) return token;
-    found.push({
-      token,
-      canonical: canonical(short, rightSigil(short, sigil, num), num),
-      why: "shortcode refs are markdown links",
-    });
-    return " ";
-  });
-
-  // Repo-less refs. `#n` names nothing across eight repositories.
-  for (const bare of rest.matchAll(/(?<![\w#!/])#(\d+)\b/g)) {
-    found.push({
-      token: bare[0],
-      canonical: null,
-      why: "a bare number names no repository — use a shortcode ref",
-    });
-  }
-  return found;
 }
