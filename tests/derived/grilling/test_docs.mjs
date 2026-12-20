@@ -471,7 +471,7 @@ function skillSection(name, heading) {
 // pandoscope/decision-memory#102).
 const PROMOTION_MARK = /`"promotion_session": true`/;
 
-red.fails("promoting.md § Where it records marks each record of the promotion session", () => {
+test("promoting.md § Where it records marks each record of the promotion session", () => {
   const where = skillSection("promoting.md", "Where it records");
   assert.match(where, PROMOTION_MARK, "§ Where it records must name the mark");
   assert.match(where, /[Ee]ach record of the promotion session carries/, "every record of the promotion session carries it, a follow-up's too");
@@ -480,7 +480,7 @@ red.fails("promoting.md § Where it records marks each record of the promotion s
   assert.match(where, /agentic-engineering-template#445/, "must name the store's ticket for the guard's exemption");
 });
 
-red.fails("recording.md § Session end says the promotion session's records follow the pass and need no second pass", () => {
+test("recording.md § Session end says the promotion session's records follow the pass and need no second pass", () => {
   const end = skillSection("recording.md", "Session end");
   assert.match(end, PROMOTION_MARK, "§ Session end must name the mark");
   assert.match(end, /follow the `pref-extract:` commit/, "the promotion session's records come after the pass commit");
@@ -489,7 +489,7 @@ red.fails("recording.md § Session end says the promotion session's records foll
   assert.match(end, /`docs\/conventions\.md`/, "must name the store's conventions as the authority");
 });
 
-red.fails("no record of the session the promotion session follows carries the mark", () => {
+test("no record of the session the promotion session follows carries the mark", () => {
   assert.match(
     skillSection("promoting.md", "Where it records"),
     /[Nn]o record of the session it follows carries the mark/,

@@ -21,6 +21,14 @@ so the report leaves out that branch's records and names any other session's rec
 A branch an earlier session opened is backlog, though the clone is still on it.
 With only its own records unmerged, nothing blocks, and no backlog ruling is needed.
 
+Each record of the promotion session carries `"promotion_session": true`:
+put the field in each draft, a follow-up's too,
+and `record.py` keeps it, as it keeps every field the store does not mint.
+The records follow the `pref-extract:` commit of the pull request,
+and the store's preference guard exempts a record there only when it carries the mark
+(pandoscope/agentic-engineering-template#445).
+No record of the session it follows carries the mark.
+
 ## What the session shows
 
 - each proposal that the extraction pass wrote;

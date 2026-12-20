@@ -54,6 +54,7 @@ In mode repo, a session ends in five steps, in order:
    When the session-end steps start, the session makes sure its pull request is a draft,
    and converts it when it is not:
    a pull request that an older tool opened is not a draft.
+   None of its records carries `promotion_session`.
 2. **Extract.**
    The session spawns one sub-agent that runs the store's extraction skill
    (named `extract-preferences` in stores built from the same template) on the session's branch.
@@ -73,6 +74,9 @@ In mode repo, a session ends in five steps, in order:
 3. **Ask.**
    The session puts the candidates to the principal as ordinary grilling questions,
    in a session of their own with its own number, per [promoting.md](promoting.md).
+   Each record of the promotion session carries `"promotion_session": true`.
+   Those records follow the `pref-extract:` commit and need no second extraction pass,
+   as the store's `extract-preferences` skill and `docs/conventions.md` say.
 4. **Promote.**
    The session writes one `pref-promote:` commit per promoted rule on the session's pull request.
    The store's conventions own the commit's form.
