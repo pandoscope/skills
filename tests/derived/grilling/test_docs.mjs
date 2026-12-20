@@ -442,3 +442,63 @@ test("SKILL.md step 8 and recording.md have the session wait for the bot's merge
 test("recording.md keeps the session unfinished until its pull request merges", () => {
   assert.match(skillFile("recording.md"), /the session is not finished when the PR opens, but when it merges/);
 });
+
+/**
+ * One `##` section of a reference file of the skill, its line breaks
+ * folded to spaces as in skillFile.
+ *
+ * @param {string} name - File name inside derived/grilling/.
+ * @param {string} heading - The section's heading, without the `## `.
+ * @returns {string} The section's text on one line, up to the next `##` heading.
+ * @throws {Error} When the file has no section of that heading.
+ */
+function skillSection(name, heading) {
+  const lines = readFileSync(join(SKILL_DIR, name), "utf8").split("\n");
+  const start = lines.indexOf(`## ${heading}`);
+  if (start === -1) {
+    throw new Error(`${name} has no section "## ${heading}"`);
+  }
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => line.startsWith("## "));
+  const body = end === -1 ? rest : rest.slice(0, end);
+  return body.join("\n").replace(/\s*\n\s*/g, " ");
+}
+
+// The promotion session's records follow the pref-extract: commit of their
+// own pull request, and the store's preference guard exempts them only when
+// each carries "promotion_session": true (pandoscope/skills#455, after
+// pandoscope/agentic-engineering-template#445, ruled in
+// pandoscope/decision-memory#102).
+const PROMOTION_MARK = /`"promotion_session": true`/;
+
+test("promoting.md § Where it records marks each record of the promotion session", () => {
+  const where = skillSection("promoting.md", "Where it records");
+  assert.match(where, PROMOTION_MARK, "§ Where it records must name the mark");
+  assert.match(where, /[Ee]ach record of the promotion session carries/, "every record of the promotion session carries it, a follow-up's too");
+  assert.match(where, /draft/, "the field goes into each draft");
+  assert.match(where, /`record\.py`[^.]*keeps it/, "the recorder keeps the field from the draft into the record");
+  assert.match(where, /agentic-engineering-template#445/, "must name the store's ticket for the guard's exemption");
+});
+
+test("recording.md § Session end says the promotion session's records follow the pass and need no second pass", () => {
+  const end = skillSection("recording.md", "Session end");
+  assert.match(end, PROMOTION_MARK, "§ Session end must name the mark");
+  assert.match(end, /follow the `pref-extract:` commit/, "the promotion session's records come after the pass commit");
+  assert.match(end, /need no second extraction pass/, "the store asks no second pass for them");
+  assert.match(end, /`extract-preferences`/, "must name the store's extraction skill as the authority");
+  assert.match(end, /`docs\/conventions\.md`/, "must name the store's conventions as the authority");
+});
+
+test("no record of the session the promotion session follows carries the mark", () => {
+  assert.match(
+    skillSection("promoting.md", "Where it records"),
+    /[Nn]o record of the session it follows carries the mark/,
+    "promoting.md must keep the mark off the records of the session it follows",
+  );
+  const end = skillSection("recording.md", "Session end");
+  const record = end.slice(end.indexOf("1. **Record.**"), end.indexOf("2. **Extract.**"));
+  assert.ok(record.length > 0, "recording.md § Session end must hold the Record step");
+  assert.doesNotMatch(record, PROMOTION_MARK, "the Record step must not give its records the mark");
+  assert.match(record, /[Nn]one of (its|these) records carries `promotion_session`/, "the Record step must say its records go unmarked");
+  assert.doesNotMatch(skillStep(8).split("**Extract**")[0], /promotion_session/, "SKILL.md's Record bullet must not give its records the mark");
+});
