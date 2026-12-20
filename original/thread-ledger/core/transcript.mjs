@@ -200,8 +200,8 @@ export function lastAssistantText(text) {
 /**
  * The text the assistant wrote during the turn's work (skills#342).
  *
- * The turn starts at `since`; its work ends at the turn's last tool
- * call. Text after that call is the reply, which carries the turn's
+ * The caller cuts the records to the turn; its work ends at the
+ * turn's last tool call. Text after that call is the reply, which carries the turn's
  * reference list, so the list cannot be built from what it is attached
  * to. Run as a tool call, `ledger references` is that last call, and
  * sees the same text the Stop hook sees.
@@ -212,28 +212,11 @@ export function lastAssistantText(text) {
  * out (skills#391): it is the command's own output. A message the
  * transcript splits over several records ends where its `id` changes.
  *
- * @param {string} text the transcript JSONL
- * @param {string|Date|null} since the turn's start; null reads from the top
+ * @param {object[]} records the turn's records, in transcript order
  * @param {(string|RegExp)[]} [headings] the lines that open text to leave
  *   out: a string is the whole line, trimmed; a pattern tests the line
  * @returns {string[]} the text blocks, in transcript order; empty when
  *   the turn made no tool call
- */
-export function turnWork(text, since, headings = []) {
-  const boundary = since ? new Date(since).getTime() : null;
-  const records = transcriptReader(text)
-    .all()
-    .filter((record) => !(boundary && record?.timestamp && new Date(record.timestamp).getTime() < boundary));
-  return turnWorkIn(records, headings);
-}
-
-
-/**
- * `turnWork` over records already cut to the turn (skills#456).
- *
- * @param {object[]} records the turn's records, in transcript order
- * @param {(string|RegExp)[]} [headings] as `turnWork` takes them
- * @returns {string[]} as `turnWork` returns them
  */
 export function turnWorkIn(records, headings = []) {
   const blocks = [];

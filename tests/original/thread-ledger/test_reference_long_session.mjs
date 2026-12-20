@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { describe, it } from "node:test";
 
+import * as core from "../../../original/thread-ledger/core.mjs";
 import { referenceList } from "../../../original/thread-ledger/references.mjs";
 import { SESSION, URL, opened, sessionRoot, userTurn } from "./reference_fixtures.mjs";
 
@@ -214,5 +215,14 @@ describe("ReferenceListLongSession", () => {
     const seconds = (performance.now() - began) / 1000;
     assert.deepEqual(list, fresh);
     assert.ok(seconds < 5, `the run took ${seconds.toFixed(1)} seconds`);
+  });
+});
+
+describe("ReferenceListWholeTranscriptReads", () => {
+  // `ticketWrites` and `turnWork` cut the turn by parsing every record
+  // of the transcript, and the run no longer calls them (skills#456).
+  it("exports no entry point that parses the whole transcript to cut a turn", () => {
+    assert.equal("ticketWrites" in core, false);
+    assert.equal("turnWork" in core, false);
   });
 });

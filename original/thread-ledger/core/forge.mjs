@@ -7,7 +7,6 @@
 // so nothing here reaches the network. Pure and browser-safe.
 
 import { ghApiNumbers, ghApiWrites } from "./shell.mjs";
-import { transcriptReader } from "./transcript.mjs";
 
 /**
  * The attribution footer every Claude-authored forge post carries.
@@ -162,8 +161,8 @@ export const PR_BODY_REF = /\b(?:CLOSES|FIXES|ADVANCES)\s+(?:([\w.-]+\/[\w.-]+))
 
 
 /**
- * Tickets the transcript shows being written to since `since`, as
- * lowercase `owner/repo#n` strings.
+ * Tickets the turn's records show being written to, as lowercase
+ * `owner/repo#n` strings. The caller cuts the records to the turn.
  *
  * What the references command names as written this turn: an
  * issue-writing tool call names its owner, repo and issue number in its
@@ -183,21 +182,9 @@ export const PR_BODY_REF = /\b(?:CLOSES|FIXES|ADVANCES)\s+(?:([\w.-]+\/[\w.-]+))
  * its writes to a ticket's path and its comments path count the same
  * way, and a create through `gh api` completes from its output. One
  * call can hold several creates, and each counts (skills#367).
- */
-export function ticketWrites(text, since) {
-  const boundary = since ? new Date(since).getTime() : null;
-  const records = transcriptReader(text)
-    .all()
-    .filter((record) => !(boundary && record?.timestamp && new Date(record.timestamp).getTime() < boundary));
-  return ticketWritesIn(records);
-}
-
-
-/**
- * `ticketWrites` over records already cut to the turn (skills#456).
  *
  * @param {object[]} records the turn's records, in transcript order
- * @returns {Set<string>} as `ticketWrites` returns them
+ * @returns {Set<string>} the tickets written
  */
 export function ticketWritesIn(records) {
   const written = new Set();
