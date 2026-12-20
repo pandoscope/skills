@@ -24,7 +24,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { LedgerError, fold, forgeOf } from "./core.mjs";
+import { LedgerError, fold, forgeOf, transcriptReader } from "./core.mjs";
 import { turnBoundary } from "./compliance.mjs";
 import { localFile } from "./paths.mjs";
 import { renderBody, renderMarkdown } from "./views.mjs";
@@ -251,7 +251,10 @@ function references(root, transcript, opts) {
   // The hook's own boundary (skills#360): after a block, its feedback is
   // the newest user turn, and the turn still began where the blocking
   // Stop recorded it.
-  const since = turnBoundary(localFile("reminder-compliance.jsonl"), session, text);
+  // One reader for the run (skills#456): every pass shares its records,
+  // and a pass over the newest turns parses nothing before them.
+  const transcriptRecords = transcriptReader(text);
+  const since = turnBoundary(localFile("reminder-compliance.jsonl"), session, transcriptRecords);
   if (!since) throw new LedgerError(`the transcript ${transcript} holds no user turn, so there is no turn to list`);
   const cache = readCache(root);
   const now = new Date().toISOString();
@@ -266,7 +269,7 @@ function references(root, transcript, opts) {
     session,
     sessionUrl,
     turnStart: new Date(since),
-    transcriptText: text,
+    transcript: transcriptRecords,
     clones: clonesUnder(repos),
     config: map.config,
     root,

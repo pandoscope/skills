@@ -27,45 +27,101 @@ export function isUserTurn(record) {
 
 
 /**
- * The stamp of the newest user turn in `text` — where this turn began.
+ * A transcript's records, parsed from its end on demand (skills#456).
  *
- * Null when the transcript holds no user turn, so a caller distinguishes
- * "the turn started at T" from "there is no turn to bound".
+ * A run reads the transcript through one reader, so each line is
+ * parsed once whatever the passes over it, and a pass that reads only
+ * the newest turns parses no record before them: the records are in
+ * time order, so a read from the end stops at the first record stamped
+ * before the boundary. A line that does not parse is no record.
+ *
+ * @param {string} text the transcript JSONL
+ * @returns {{since: (at: Date|string|null) => object[], all: () => object[], last: (test: (record: object) => boolean) => object|null}}
+ *   `since` the records from the last one stamped before `at` on, in
+ *   transcript order, every record for a null `at`; `all` every record;
+ *   `last` the newest record that passes `test`, or null
  */
-export function lastUserTurnAt(text) {
-  let at = null;
-  for (const line of String(text).split("\n")) {
-    if (!line.trim()) continue;
+export function transcriptReader(text) {
+  const source = String(text);
+  let end = source.length;
+  /** The parsed records, newest first. */
+  const parsed = [];
+  /** The stamp of the oldest parsed record that carries one, in ms. */
+  let oldest = Infinity;
+  const readLine = () => {
+    if (end <= 0) return false;
+    const newline = source.lastIndexOf("\n", end - 1);
+    const line = source.slice(newline + 1, end);
+    end = Math.max(newline, 0);
+    if (!line.trim()) return true;
     try {
       const record = JSON.parse(line);
-      if (isUserTurn(record) && record.timestamp) at = record.timestamp;
+      parsed.push(record);
+      const at = record?.timestamp ? new Date(record.timestamp).getTime() : NaN;
+      if (!Number.isNaN(at)) oldest = at;
     } catch {
-      // A partial trailing line is not a turn.
+      // A partial trailing line is no record.
     }
-  }
-  return at;
+    return true;
+  };
+  const since = (at) => {
+    const bound = at === null || at === undefined ? -Infinity : new Date(at).getTime();
+    while (oldest >= bound && readLine());
+    let cut = parsed.length;
+    for (let i = 0; i < parsed.length; i += 1) {
+      const stamp = parsed[i]?.timestamp;
+      if (stamp && new Date(stamp).getTime() < bound) {
+        cut = i;
+        break;
+      }
+    }
+    return parsed.slice(0, cut).reverse();
+  };
+  const last = (test) => {
+    for (let i = 0; ; i += 1) {
+      while (i >= parsed.length && readLine());
+      if (i >= parsed.length) return null;
+      if (test(parsed[i])) return parsed[i];
+    }
+  };
+  return { since, all: () => since(null), last };
+}
+
+
+/** `source` as a reader: the reader itself, or one over the text. */
+function readerOf(source) {
+  return typeof source?.since === "function" ? source : transcriptReader(source);
 }
 
 
 /**
- * User turns in `text`, the JSONL a transcript path holds.
+ * The stamp of the newest user turn in `source` — where this turn began.
+ *
+ * Null when the transcript holds no user turn, so a caller distinguishes
+ * "the turn started at T" from "there is no turn to bound". Read from
+ * the end, so the records before that turn are not parsed.
+ *
+ * @param {string|ReturnType<typeof transcriptReader>} source the transcript JSONL, or a reader over it
+ * @returns {string|null}
+ */
+export function lastUserTurnAt(source) {
+  return readerOf(source).last((record) => isUserTurn(record) && Boolean(record.timestamp))?.timestamp ?? null;
+}
+
+
+/**
+ * User turns in `source`, the JSONL a transcript path holds.
  *
  * Takes the text rather than a path so this stays pure: the anchor
  * index, the heartbeat's turn boundary and the transcript renderer all
  * count the same way, and a second implementation would make one
  * reader's message 12 another reader's message 30.
+ *
+ * @param {string|ReturnType<typeof transcriptReader>} source the transcript JSONL, or a reader over it
+ * @returns {number}
  */
-export function countUserTurns(text) {
-  let count = 0;
-  for (const line of String(text).split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      if (isUserTurn(JSON.parse(line))) count += 1;
-    } catch {
-      // A partial trailing line is not a turn.
-    }
-  }
-  return count;
+export function countUserTurns(source) {
+  return readerOf(source).all().filter(isUserTurn).length;
 }
 
 
@@ -165,19 +221,26 @@ export function lastAssistantText(text) {
  */
 export function turnWork(text, since, headings = []) {
   const boundary = since ? new Date(since).getTime() : null;
+  const records = transcriptReader(text)
+    .all()
+    .filter((record) => !(boundary && record?.timestamp && new Date(record.timestamp).getTime() < boundary));
+  return turnWorkIn(records, headings);
+}
+
+
+/**
+ * `turnWork` over records already cut to the turn (skills#456).
+ *
+ * @param {object[]} records the turn's records, in transcript order
+ * @param {(string|RegExp)[]} [headings] as `turnWork` takes them
+ * @returns {string[]} as `turnWork` returns them
+ */
+export function turnWorkIn(records, headings = []) {
   const blocks = [];
   let worked = 0;
   let cutMessage = null;
-  for (const line of String(text).split("\n")) {
-    if (!line.trim()) continue;
-    let record;
-    try {
-      record = JSON.parse(line);
-    } catch {
-      continue;
-    }
+  for (const record of records) {
     if (record?.type !== "assistant") continue;
-    if (boundary && record.timestamp && new Date(record.timestamp).getTime() < boundary) continue;
     const content = record.message?.content;
     if (!Array.isArray(content)) continue;
     const id = record.message.id ?? null;

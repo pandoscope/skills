@@ -7,6 +7,7 @@
 // so nothing here reaches the network. Pure and browser-safe.
 
 import { ghApiNumbers, ghApiWrites } from "./shell.mjs";
+import { transcriptReader } from "./transcript.mjs";
 
 /**
  * The attribution footer every Claude-authored forge post carries.
@@ -185,19 +186,23 @@ export const PR_BODY_REF = /\b(?:CLOSES|FIXES|ADVANCES)\s+(?:([\w.-]+\/[\w.-]+))
  */
 export function ticketWrites(text, since) {
   const boundary = since ? new Date(since).getTime() : null;
+  const records = transcriptReader(text)
+    .all()
+    .filter((record) => !(boundary && record?.timestamp && new Date(record.timestamp).getTime() < boundary));
+  return ticketWritesIn(records);
+}
+
+
+/**
+ * `ticketWrites` over records already cut to the turn (skills#456).
+ *
+ * @param {object[]} records the turn's records, in transcript order
+ * @returns {Set<string>} as `ticketWrites` returns them
+ */
+export function ticketWritesIn(records) {
   const written = new Set();
   const pendingCreates = new Map();
-  for (const line of String(text).split("\n")) {
-    if (!line.trim()) continue;
-    let record;
-    try {
-      record = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (boundary && record?.timestamp && new Date(record.timestamp).getTime() < boundary) {
-      continue;
-    }
+  for (const record of records) {
     const content = record?.message?.content;
     if (!Array.isArray(content)) continue;
     if (record.type === "user") {

@@ -6,13 +6,14 @@
 // Header contract: `../ledger.mjs`.
 
 import {
+  LedgerError,
   OPENING,
   forgeOf,
   knownPrs,
   ticketOf,
-  ticketWrites,
+  ticketWritesIn,
   turnEvents,
-  turnWork,
+  turnWorkIn,
   isUserTurn,
 } from "../core.mjs";
 import { gitOrNull } from "../store/io.mjs";
@@ -86,51 +87,42 @@ export function commitOf(clones, config, hash) {
   return { fullName, full, clone: repo.name };
 }
 
-/** The transcript without the records stamped at or after `until`. */
-function before(text, until) {
-  if (!until) return text;
-  const end = until.getTime();
-  return String(text)
-    .split("\n")
-    .filter((line) => {
-      if (!line.trim()) return false;
-      try {
-        const stamp = JSON.parse(line)?.timestamp;
-        return !stamp || new Date(stamp).getTime() < end;
-      } catch {
-        return true;
-      }
-    })
-    .join("\n");
-}
-
 /**
- * The session's turns, as windows of time.
+ * The session's turns, as windows of time, each with its records, read
+ * in one pass (skills#456).
  *
  * Every user turn before `turnStart` opens a window; the turn itself is
  * the last, from `turnStart` on. The hook's feedback after a block is a
  * user turn inside the last window, so it opens none.
  *
- * @param {string} text the transcript JSONL
+ * DECISION:SCOPE — a window holds the records stamped from its start
+ * to the next window's. The records are in time order, so a record
+ * without a stamp belongs to the window its position puts it in, and
+ * a record before the first window to none.
+ *
+ * @param {object[]} records the transcript's records, in transcript order
  * @param {Date} turnStart where the current turn began
- * @returns {{from: Date, to: Date|null}[]} the windows, oldest first
+ * @returns {{from: Date, to: Date|null, records: object[]}[]} the windows, oldest first
  */
-export function turnWindows(text, turnStart) {
+export function windowsOf(records, turnStart) {
+  const bound = turnStart.getTime();
   const starts = [];
-  for (const line of String(text).split("\n")) {
-    if (!line.trim()) continue;
-    let record;
-    try {
-      record = JSON.parse(line);
-    } catch {
-      continue;
-    }
+  for (const record of records) {
     if (!isUserTurn(record) || !record.timestamp) continue;
     const at = new Date(record.timestamp);
-    if (at < turnStart) starts.push(at);
+    if (at.getTime() < bound) starts.push(at);
   }
   starts.push(turnStart);
-  return starts.map((from, i) => ({ from, to: starts[i + 1] ?? null }));
+  const windows = starts.map((from, i) => ({ from, to: starts[i + 1] ?? null, records: [] }));
+  let current = -1;
+  for (const record of records) {
+    if (record?.timestamp) {
+      const at = new Date(record.timestamp).getTime();
+      while (current + 1 < windows.length && windows[current + 1].from.getTime() <= at) current += 1;
+    }
+    if (current >= 0) windows[current].records.push(record);
+  }
+  return windows;
 }
 
 /**
@@ -222,7 +214,8 @@ export function openedIn(reading, { from, to }) {
 }
 
 /**
- * The references one window of the session named.
+ * What one window of the session wrote, as tokens the reference cache
+ * stores (skills#456): JSON, and read from the transcript alone.
  *
  * DECISION:SCOPE — a window reads its WORK: the assistant's text up to
  * its last tool call, and the tickets its tool calls wrote to. The reply
@@ -230,37 +223,27 @@ export function openedIn(reading, { from, to }) {
  * reference only the reply names is not listed, and its form fails
  * nothing (skills#342).
  *
- * DECISION:SCOPE — a reference belongs to the session thread whose
- * ticket or pull request it is; failing that, to the one thread active
- * in the window when there is only one; failing that, to none. A bare
- * `#n` takes its repository from the reference written before it in the
- * same block of text, else from the owned tickets when they name one
- * repository; a bare number with neither is listed unlinked.
+ * DECISION:SCOPE — a token holds what the text says, not what the
+ * session knows: a ticket's thread, a pull request's sigil, a bare
+ * number's fallback repository, a commit and an order's existence are
+ * read from the events, the clones and the waybill by `namedFrom` on
+ * every run, so a stored turn lists what a fresh read would.
  *
  * @param {object} reading what `sessionOf` returned
- * @param {object} window
- * @param {Date} window.from where the window begins
- * @param {Date|null} window.to where it ends, null for the current turn
- * @param {string} window.transcriptText the transcript JSONL
- * @param {{name: string, path: string}[]} window.clones where commits are looked up
- * @param {object} window.config the waybill's shortcode map
- * @param {Set<string>} window.orderNames the orders the waybill clone holds
- * @returns {object[]} the items in the order named, each with `thread`
- *   (a slug or null): `ref` items for tickets and pull requests, `order`
- *   items by name, and `leaf` items for commits, comments and bare numbers
+ * @param {object[]} records the window's records, in transcript order
+ * @returns {object[]} the tokens in the order written: `ref` and
+ *   `comment` with `repo`, `sigil` and `n`, `bare` with `n` and the
+ *   repository named before it or null, `hash`, `order` by name, and
+ *   `written` with the key of a ticket a tool call wrote to
  */
-export function namedIn(reading, { from, to, transcriptText, clones, config, orderNames }) {
-  const { repos, base, patterns, repoOf, ref, parse, owned, threads } = reading;
-  const active = activeIn(reading, { from, to });
-  const ownedRepos = new Set([...owned.values()].flat().map((item) => item.repo));
-  const fallbackRepo = ownedRepos.size === 1 ? [...ownedRepos][0] : null;
+export function scanWindow(reading, records) {
+  const { repos, base, patterns, repoOf } = reading;
   const ticketShape = urlShape(patterns.ticket, base);
   const prShape = urlShape(patterns.pr, base);
   const commitShape = new RegExp(`^${escapeRe(base)}/(?<repo>[\\w.-]+/[\\w.-]+)/commit/(?<sha>[0-9a-f]{7,40})$`);
-  const text = before(transcriptText, to);
 
-  const named = [];
-  for (const block of turnWork(text, from, [OPEN_LINE, TURN_HEADING])) {
+  const tokens = [];
+  for (const block of turnWorkIn(records, [OPEN_LINE, TURN_HEADING])) {
     // Fenced blocks are quoted material; a link's label repeats its URL.
     const prose = blank(block, /```[\s\S]*?```/g).replace(
       /\[([^\]\n]*)\]\(([^()\s]+)\)/g,
@@ -276,51 +259,106 @@ export function namedIn(reading, { from, to, transcriptText, clones, config, ord
         const commit = commitShape.exec(target);
         if (ticket?.groups) {
           const { repo, n, fragment } = ticket.groups;
-          const item = ref(repoOf(repo), prShape.test(target) ? "!" : "#", Number(n));
+          const shape = { repo: repoOf(repo), sigil: prShape.test(target) ? "!" : "#", n: Number(n) };
           context = repoOf(repo);
           if (fragment && COMMENT_FRAGMENT.test(fragment)) {
-            const line = `[${item.label} comment](${target})`;
-            items.push({ pos: match.index, type: "leaf", key: item.key, url: target, line });
+            items.push({ pos: match.index, t: "comment", ...shape, url: target });
           } else {
-            items.push({ pos: match.index, ...item });
+            items.push({ pos: match.index, t: "ref", ...shape });
           }
         } else if (commit?.groups) {
-          items.push({ pos: match.index, hash: commit.groups.sha });
+          items.push({ pos: match.index, t: "hash", hash: commit.groups.sha });
         }
       } else if (g.full) {
         context = repoOf(g.full);
-        items.push({ pos: match.index, ...ref(context, g.fsig, Number(g.fnum)) });
+        items.push({ pos: match.index, t: "ref", repo: context, sigil: g.fsig, n: Number(g.fnum) });
       } else if (g.short && repos[g.short]) {
         context = repos[g.short];
-        items.push({ pos: match.index, ...ref(context, g.ssig, Number(g.snum)) });
+        items.push({ pos: match.index, t: "ref", repo: context, sigil: g.ssig, n: Number(g.snum) });
       } else if (g.bare) {
-        const repo = context ?? fallbackRepo;
-        items.push(
-          repo
-            ? { pos: match.index, ...ref(repo, "#", Number(g.bare)) }
-            : { pos: match.index, type: "leaf", key: null, url: `#${g.bare}`, line: `#${g.bare} (no repository named)` },
-        );
+        items.push({ pos: match.index, t: "bare", n: Number(g.bare), repo: context });
       }
     }
     // Inline code IS read for hashes and order names: prose habitually backticks both.
     const unlinked = blank(prose, /https?:\/\/[^\s<>()[\]]+/g);
     for (const match of unlinked.matchAll(HASH)) {
-      if (/[a-f]/.test(match[0])) items.push({ pos: match.index, hash: match[0] });
+      if (/[a-f]/.test(match[0])) items.push({ pos: match.index, t: "hash", hash: match[0] });
     }
     for (const match of unlinked.replace(/`/g, " ").matchAll(ORDER_NAME)) {
-      if (orderNames.has(match[0])) items.push({ pos: match.index, type: "order", name: match[0] });
+      items.push({ pos: match.index, t: "order", name: match[0] });
     }
-    named.push(...items.sort((a, b) => a.pos - b.pos));
+    tokens.push(...items.sort((a, b) => a.pos - b.pos).map(({ pos, ...token }) => token));
   }
-  for (const written of ticketWrites(text, from)) named.push(parse(written));
+  for (const written of ticketWritesIn(records)) tokens.push({ t: "written", key: written });
+  return tokens;
+}
 
-  const resolved = named.filter(Boolean).flatMap((item) => {
-    if (!item.hash) return [item];
-    const commit = commitOf(clones, config, item.hash);
-    if (!("full" in commit)) return [];
-    const link = `${base}/${commit.fullName}/commit/${commit.full}`;
-    const label = `${reading.codes[commit.fullName] ?? commit.fullName}@${item.hash.slice(0, 7)}`;
-    return [{ type: "leaf", key: null, url: link, line: `[${label}](${link})` }];
+/**
+ * The references one window of the session named, from its tokens.
+ *
+ * DECISION:SCOPE — a reference belongs to the session thread whose
+ * ticket or pull request it is; failing that, to the one thread active
+ * in the window when there is only one; failing that, to none. A bare
+ * `#n` takes its repository from the reference written before it in the
+ * same block of text, else from the owned tickets when they name one
+ * repository; a bare number with neither is listed unlinked.
+ *
+ * @param {object} reading what `sessionOf` returned
+ * @param {object[]} tokens what `scanWindow` read from the window
+ * @param {object} window
+ * @param {Date} window.from where the window begins
+ * @param {Date|null} window.to where it ends, null for the current turn
+ * @param {{name: string, path: string}[]} window.clones where commits are looked up
+ * @param {object} window.config the waybill's shortcode map
+ * @param {Set<string>} window.orderNames the orders the waybill clone holds
+ * @param {Map<string, object>} [window.commits] what `commitOf` answered
+ *   this run, by hash, shared by the windows of one run
+ * @returns {object[]} the items in the order named, each with `thread`
+ *   (a slug or null): `ref` items for tickets and pull requests, `order`
+ *   items by name, and `leaf` items for commits, comments and bare numbers
+ */
+export function namedFrom(reading, tokens, { from, to, clones, config, orderNames, commits = new Map() }) {
+  const { base, ref, parse, owned, threads } = reading;
+  const active = activeIn(reading, { from, to });
+  const ownedRepos = new Set([...owned.values()].flat().map((item) => item.repo));
+  const fallbackRepo = ownedRepos.size === 1 ? [...ownedRepos][0] : null;
+  const resolveCommit = (hash) => {
+    if (!commits.has(hash)) commits.set(hash, commitOf(clones, config, hash));
+    return commits.get(hash);
+  };
+
+  const resolved = tokens.flatMap((token) => {
+    switch (token.t) {
+      case "ref":
+        return [ref(token.repo, token.sigil, token.n)];
+      case "comment": {
+        const item = ref(token.repo, token.sigil, token.n);
+        return [{ type: "leaf", key: item.key, url: token.url, line: `[${item.label} comment](${token.url})` }];
+      }
+      case "bare": {
+        const repo = token.repo ?? fallbackRepo;
+        return [
+          repo
+            ? ref(repo, "#", token.n)
+            : { type: "leaf", key: null, url: `#${token.n}`, line: `#${token.n} (no repository named)` },
+        ];
+      }
+      case "order":
+        return orderNames.has(token.name) ? [{ type: "order", name: token.name }] : [];
+      case "written": {
+        const item = parse(token.key);
+        return item ? [item] : [];
+      }
+      case "hash": {
+        const commit = resolveCommit(token.hash);
+        if (!("full" in commit)) return [];
+        const link = `${base}/${commit.fullName}/commit/${commit.full}`;
+        const label = `${reading.codes[commit.fullName] ?? commit.fullName}@${token.hash.slice(0, 7)}`;
+        return [{ type: "leaf", key: null, url: link, line: `[${label}](${link})` }];
+      }
+      default:
+        throw new LedgerError(`a stored turn holds a token of no known kind: ${JSON.stringify(token)}`);
+    }
   });
   return resolved.map((item) => {
     const owner = item.key ? threads.find((slug) => owned.get(slug).some((own) => own.key === item.key)) : null;
