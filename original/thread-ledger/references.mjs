@@ -10,10 +10,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { LedgerError, TERMINAL, currentStates } from "./core.mjs";
+import { LedgerError, TERMINAL, currentStates, transcriptReader } from "./core.mjs";
 import { refreshOpen } from "./references/cache.mjs";
 import { TURN_HEADING } from "./references/headings.mjs";
-import { activeIn, namedIn, openedIn, recordedIn, sessionOf, turnWindows } from "./references/named.mjs";
+import { activeIn, namedFrom, openedIn, recordedIn, sessionOf } from "./references/named.mjs";
+import { namedTurns } from "./references/turns.mjs";
 import { reconcileLabels } from "./references/labels.mjs";
 import { readOrders } from "./references/orders.mjs";
 import { SECTION_LEVEL, openSections } from "./references/sections.mjs";
@@ -123,12 +124,15 @@ function rootThreads(nodes, shown) {
  * @param {string} turn.session this conversation's log name
  * @param {string|null} turn.sessionUrl this conversation's URL, for links to other sessions
  * @param {Date|null} turn.turnStart where the turn began
- * @param {string} turn.transcriptText the transcript JSONL
+ * @param {string} [turn.transcriptText] the transcript JSONL, read when `transcript` is not given
+ * @param {ReturnType<typeof transcriptReader>} [turn.transcript] the run's reader over the
+ *   transcript, shared with the run's other passes (skills#456)
  * @param {{name: string, path: string}[]} turn.clones where commits are looked up
  * @param {object} turn.config the waybill's shortcode map
  * @param {string} turn.root the store
  * @param {string} turn.waybillRoot the waybill clone
- * @param {{refs: object, orders: object}} turn.cache titles and states, updated in place when `read` is given
+ * @param {{refs: object, orders: object, turns?: object}} turn.cache titles and states, updated in place
+ *   when `read` is given, and what the earlier turns named, updated in place (skills#456)
  * @param {((apiPath: string) => any) | null} turn.read the forge reader, or null to ask the forge nothing
  * @param {string} [turn.now] the time of a read
  * @param {boolean} [turn.buildLookup] false to read no head branch for a build's state
@@ -170,8 +174,10 @@ export function referenceList(turn) {
   const waybillName = path.basename(path.resolve(turn.waybillRoot));
   const waybill = Object.values(reading.repos).find((repo) => repo.split("/").pop() === waybillName) ?? null;
 
-  const windows = turnWindows(transcriptText, turnStart);
-  const perWindow = windows.map((window) => namedIn(reading, { ...window, transcriptText, clones, config, orderNames }));
+  const transcript = turn.transcript ?? transcriptReader(transcriptText);
+  const windows = namedTurns({ reading, transcript, turnStart, cache, config, session });
+  const commits = new Map();
+  const perWindow = windows.map((window) => namedFrom(reading, window.tokens, { ...window, clones, config, orderNames, commits }));
   const current = windows[windows.length - 1];
   const turnItems = perWindow[perWindow.length - 1];
   const active = activeIn(reading, current);

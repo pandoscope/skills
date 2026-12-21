@@ -161,8 +161,8 @@ export const PR_BODY_REF = /\b(?:CLOSES|FIXES|ADVANCES)\s+(?:([\w.-]+\/[\w.-]+))
 
 
 /**
- * Tickets the transcript shows being written to since `since`, as
- * lowercase `owner/repo#n` strings.
+ * Tickets the turn's records show being written to, as lowercase
+ * `owner/repo#n` strings. The caller cuts the records to the turn.
  *
  * What the references command names as written this turn: an
  * issue-writing tool call names its owner, repo and issue number in its
@@ -182,22 +182,14 @@ export const PR_BODY_REF = /\b(?:CLOSES|FIXES|ADVANCES)\s+(?:([\w.-]+\/[\w.-]+))
  * its writes to a ticket's path and its comments path count the same
  * way, and a create through `gh api` completes from its output. One
  * call can hold several creates, and each counts (skills#367).
+ *
+ * @param {object[]} records the turn's records, in transcript order
+ * @returns {Set<string>} the tickets written
  */
-export function ticketWrites(text, since) {
-  const boundary = since ? new Date(since).getTime() : null;
+export function ticketWritesIn(records) {
   const written = new Set();
   const pendingCreates = new Map();
-  for (const line of String(text).split("\n")) {
-    if (!line.trim()) continue;
-    let record;
-    try {
-      record = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (boundary && record?.timestamp && new Date(record.timestamp).getTime() < boundary) {
-      continue;
-    }
+  for (const record of records) {
     const content = record?.message?.content;
     if (!Array.isArray(content)) continue;
     if (record.type === "user") {

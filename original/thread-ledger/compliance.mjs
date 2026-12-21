@@ -63,7 +63,8 @@ function recordsFor(file, session) {
  *
  * @param {string} file the compliance log
  * @param {string|null} session the conversation's log name
- * @param {string} text the transcript
+ * @param {string|ReturnType<typeof import("./core.mjs").transcriptReader>} text the
+ *   transcript, or a reader over it that the caller's other passes share (skills#456)
  * @param {boolean|null} [guarded] the hook's `stop_hook_active`; null
  *   for a caller the platform does not tell, which the log answers for
  * @returns {string|null} the stamp the turn began at: the blocking

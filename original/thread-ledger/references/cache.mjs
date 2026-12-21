@@ -38,25 +38,26 @@ export function cacheFile(root) {
  * The cache, or an empty one when the store holds none yet.
  *
  * @param {string} root the store
- * @returns {{refs: object, orders: object, pulls: object, lists: object}} `refs` by `owner/repo#n`,
+ * @returns {{refs: object, orders: object, pulls: object, lists: object, turns: object}} `refs` by `owner/repo#n`,
  *   `orders` maps an order's name to its waybill pull request's key,
  *   `pulls` an open pull request's key to its branches and its checks
  *   for the open file's sections (skills#392),
- *   `lists` a repository to when its open pull requests were last listed;
+ *   `lists` a repository to when its open pull requests were last listed,
+ *   `turns` a session to what its ended turns named (skills#456);
  *   empty when the store holds no cache or one of another version
  * @throws {LedgerError} when the file does not parse
  */
 export function readCache(root) {
   const file = cacheFile(root);
-  if (!fs.existsSync(file)) return { refs: {}, orders: {}, pulls: {}, lists: {} };
+  if (!fs.existsSync(file)) return { refs: {}, orders: {}, pulls: {}, lists: {}, turns: {} };
   let data;
   try {
     data = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch (error) {
     throw new LedgerError(`cannot read the reference cache ${file}: ${error}`);
   }
-  if (data?.version !== VERSION) return { refs: {}, orders: {}, pulls: {}, lists: {} };
-  return { refs: data.refs ?? {}, orders: data.orders ?? {}, pulls: data.pulls ?? {}, lists: data.lists ?? {} };
+  if (data?.version !== VERSION) return { refs: {}, orders: {}, pulls: {}, lists: {}, turns: {} };
+  return { refs: data.refs ?? {}, orders: data.orders ?? {}, pulls: data.pulls ?? {}, lists: data.lists ?? {}, turns: data.turns ?? {} };
 }
 
 /**

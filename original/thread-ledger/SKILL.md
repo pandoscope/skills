@@ -431,6 +431,9 @@ The waybill's clone is not asked: its many open pull requests are orders, listed
 A pull request stays unlisted in a repository not cloned with nothing open in the list.
 A cache of an earlier layout is dropped once; its references are read again.
 A reference the forge cannot find is left out; the cache keeps the miss, so later runs do not ask.
+The cache also holds what each ended turn of the session named, so a run reads from the transcript only the turns since the last one stored
+([skills#456](https://github.com/pandoscope/skills/issues/456)).
+A new container has no cache: its first run reads the transcript whole, once, and stores the turns.
 A build order's work branch comes from one `pulls/<n>` read per candidate pull request, cached for good.
 `LEDGER_BUILD_LOOKUP=off` turns that read off; a cached head still counts, and an order without one stays `RUNNING`.
 A failed read leaves the order `RUNNING`, is named on stderr and is not cached; after a rate limit the run reads no further head
