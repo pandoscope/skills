@@ -47,6 +47,8 @@ import { fileURLToPath } from "node:url";
 import { LedgerError } from "./core.mjs";
 import { digestOf, readLog, stretchOf } from "./diligence.mjs";
 import { append, push } from "./ledger.mjs";
+import { storeSessionCache } from "./references/cache.mjs";
+import { pushSessionCache } from "./store/writes.mjs";
 import { runChecks } from "./checks/index.mjs";
 import { renderIfStale } from "./checks/render.mjs";
 import {
@@ -76,6 +78,37 @@ export { preflight };
 // claims (waivers, `nothing-to-persist`) make a false claim the cheapest
 // exit from a loop: pressure past this point buys lies, not bookkeeping.
 const MAX_BLOCKS = 3;
+
+/**
+ * What stderr says when the session's reference cache was not pushed.
+ *
+ * DECISION:FALLBACK: the store refuses the push at the turn's end (skills#459).
+ * Missing: the session's part of the reference cache on the store's remote.
+ * In its place: the file stays in this clone, and the next turn's end
+ * pushes it; a container lost before that starts its next run without
+ * this turn's titles.
+ * Told: this line on stderr; the turn ends.
+ * Test: "names a push that failed on stderr, and ends the turn" in
+ * test_session_cache_at_stop.mjs.
+ *
+ * @param {unknown} error what the push threw
+ * @returns {string} the line, ending in a newline
+ */
+function cacheNotPushed(error) {
+  const reason = String(/** @type {Error} */ (error).message ?? error).trim().replace(/\s*\n\s*/g, " ");
+  return `The session's reference cache is kept in the store's clone and did not reach the store's remote; the next turn's end pushes it: ${reason}\n`;
+}
+
+/** Keep the session's part of the reference cache on a turn that ends without a seal (skills#459). */
+function keepSessionCache(ctx) {
+  if (!storeSessionCache(ctx.root, ctx.session)) return;
+  try {
+    pushSessionCache(ctx.root, ctx.session);
+  } catch (error) {
+    if (!(error instanceof LedgerError)) throw error;
+    process.stderr.write(cacheNotPushed(error));
+  }
+}
 
 /**
  * Check the turn, then block it or seal it.
@@ -110,6 +143,8 @@ export function run(input) {
     // session's log — not a parameter, so not choosable flatteringly.
     const file = localFile("reminder-compliance.jsonl");
     const record = complianceRecord(file, ctx, reported, "sealed", null);
+    // Written before the seal, so the seal's push carries it (skills#459).
+    const cached = storeSessionCache(ctx.root, ctx.session);
     const { window, baseline } = stretchOf([...readLog(file), record], ctx.session);
     append(
       ctx.root,
@@ -136,8 +171,9 @@ export function run(input) {
     // and the store's CI tail guard are the observers for that gap.
     try {
       push(ctx.root, ctx.session, "sealed");
-    } catch {
+    } catch (error) {
       // Local seal stands; the next push carries it.
+      if (cached) process.stderr.write(cacheNotPushed(error));
     }
     writeCompliance(file, record);
     if (notices.length) process.stderr.write(`${notices.join("\n")}\n`);
@@ -154,6 +190,7 @@ export function run(input) {
   // wants no blocking should not install the hook.
   if (process.env.HEARTBEAT_OBSERVE) {
     logCompliance(ctx, reported, "observed", failed.check);
+    keepSessionCache(ctx);
     return 0;
   }
 
@@ -191,6 +228,7 @@ export function run(input) {
         `${failed.detail}. Not blocking again; the next turn begins with ` +
         `this outstanding, and the store's tail shows it.\n`,
     );
+    keepSessionCache(ctx);
     return 0;
   }
 

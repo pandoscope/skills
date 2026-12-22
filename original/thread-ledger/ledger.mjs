@@ -204,7 +204,9 @@ export function main(argv) {
  *
  * Reads titles and states through `gh api` and keeps them in the store's
  * cache: a reference the cache lacks is read once, and what it holds as
- * open is refreshed once per turn.
+ * open is refreshed once per turn. A new container starts from the
+ * session's part of the cache in the store, and a session without one
+ * reads titles in list pages (skills#459).
  *
  * Writes the first part, what is open in the session, to the file
  * `LEDGER_OPEN_PATH` names, else to `open-in-session.md` in the directory
@@ -256,7 +258,7 @@ function references(root, transcript, opts) {
   const transcriptRecords = transcriptReader(text);
   const since = turnBoundary(localFile("reminder-compliance.jsonl"), session, transcriptRecords);
   if (!since) throw new LedgerError(`the transcript ${transcript} holds no user turn, so there is no turn to list`);
-  const cache = readCache(root);
+  const cache = readCache(root, session);
   const now = new Date().toISOString();
   const buildLookup = buildLookupOn(process.env.LEDGER_BUILD_LOOKUP);
   const namesNotFound = notFoundNamed(process.env.LEDGER_BUILD_LOOKUP_NOT_FOUND);

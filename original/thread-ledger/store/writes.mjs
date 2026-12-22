@@ -10,6 +10,7 @@ import path from "node:path";
 import process from "node:process";
 
 import { LedgerError, mergeLogLines, stamp, validate } from "../core.mjs";
+import { sessionCachePath } from "../references/cache.mjs";
 import { git, ledgerDir, readAll } from "./io.mjs";
 import { checkSessionFile, countUserMessages } from "./identity.mjs";
 
@@ -141,6 +142,12 @@ export function push(root, session, summary, event = null) {
   if (fs.existsSync(path.join(root, "diligence", `${session}.jsonl`))) {
     git(root, "add", `diligence/${session}.jsonl`);
   }
+  // The session's part of the reference cache (skills#459), which the
+  // heartbeat writes beside the seal. Forced, because the `.gitignore`
+  // of the local cache covers its directory.
+  if (fs.existsSync(path.join(root, sessionCachePath(session)))) {
+    git(root, "add", "-f", sessionCachePath(session));
+  }
   git(
     root,
     "-c",
@@ -153,6 +160,40 @@ export function push(root, session, summary, event = null) {
     `ledger(${session}): ${summary}`,
   );
   pushWithRebase(root, session, event);
+}
+
+
+/**
+ * Commit and push the session's part of the reference cache alone
+ * (skills#459), for a turn that ends without a seal to carry it.
+ *
+ * The commit takes that one file, whatever else is staged in the clone.
+ * A file that did not change makes no commit.
+ *
+ * @param {string} root the store
+ * @param {string} session the conversation's log name
+ * @throws {LedgerError} when the store is not on its default branch, or
+ *   git refuses the commit or the push
+ */
+export function pushSessionCache(root, session) {
+  requireDefaultBranch(root);
+  const file = sessionCachePath(session);
+  git(root, "add", "-f", file);
+  if (!git(root, "status", "--porcelain", "--", file).trim()) return;
+  git(
+    root,
+    "-c",
+    "user.email=noreply@anthropic.com",
+    "-c",
+    "user.name=thread-ledger",
+    "commit",
+    "-q",
+    "-m",
+    `cache(${session}): references`,
+    "--",
+    file,
+  );
+  pushWithRebase(root, session);
 }
 
 

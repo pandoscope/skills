@@ -62,7 +62,7 @@ export function checkResponseHygiene(ctx) {
     config: map.config,
     root: ctx.root,
     waybillRoot: waybillOf(ctx.root),
-    cache: readCache(ctx.root),
+    cache: readCache(ctx.root, ctx.session),
     read: null,
     now,
   });
