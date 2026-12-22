@@ -75,6 +75,20 @@ export function writeCache(root, cache) {
 }
 
 /**
+ * Write the session's part of the cache to its own file in the store,
+ * `cache/sessions/<session>.json` (skills#459).
+ *
+ * @param {string} root the store
+ * @param {string} session the conversation's log name
+ * @returns {boolean} whether the file was written; false when the local
+ *   cache holds no turns of this session
+ * @throws {LedgerError} when the local cache does not parse
+ */
+export function storeSessionCache(root, session) {
+  throw new LedgerError(`storeSessionCache is not implemented (${root}, ${session})`);
+}
+
+/**
  * The forge's answer that the path it was asked names nothing: the
  * reference does not exist, was deleted, or lies in a repository the
  * session cannot read (skills#391).
