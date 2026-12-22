@@ -159,6 +159,30 @@ describe("The turn's end pushes the session's part of the reference cache (skill
     }
   });
 
+  it("pushes a refused file at the next turn's end, although the file did not change", () => {
+    const s = stagedStore(BLOCKING);
+    listReferences(s);
+    git(s.store, "remote", "set-url", "origin", path.join(s.dir, "gone.git"));
+    assert.equal(stop(s, { stop_hook_active: true }).status, 0);
+    const head = git(s.store, "rev-parse", "HEAD");
+    assert.ok(!pushedFiles(s).includes(partOf(SESSION)), pushedFiles(s).join("\n"));
+    git(s.store, "remote", "set-url", "origin", s.origin);
+    const result = stop(s, { stop_hook_active: true });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(pushedFiles(s).includes(partOf(SESSION)), pushedFiles(s).join("\n"));
+    assert.equal(git(s.origin, "rev-parse", "main"), head);
+  });
+
+  it("names the refused push again on stderr while the remote still lacks the file", () => {
+    const s = stagedStore(BLOCKING);
+    listReferences(s);
+    git(s.store, "remote", "set-url", "origin", path.join(s.dir, "gone.git"));
+    stop(s, { stop_hook_active: true });
+    const result = stop(s, { stop_hook_active: true });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /reference cache .* did not reach the store's remote/);
+  });
+
   it("pushes nothing from a store that is not on its default branch", () => {
     const s = stagedStore(BLOCKING);
     listReferences(s);

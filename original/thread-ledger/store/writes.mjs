@@ -11,7 +11,7 @@ import process from "node:process";
 
 import { LedgerError, mergeLogLines, stamp, validate } from "../core.mjs";
 import { sessionCachePath } from "../references/cache.mjs";
-import { git, ledgerDir, readAll } from "./io.mjs";
+import { git, gitOrNull, ledgerDir, readAll } from "./io.mjs";
 import { checkSessionFile, countUserMessages } from "./identity.mjs";
 
 // ------------------------------------------------------------- writes
@@ -168,7 +168,8 @@ export function push(root, session, summary, event = null) {
  * (skills#459), for a turn that ends without a seal to carry it.
  *
  * The commit takes that one file, whatever else is staged in the clone.
- * A file that did not change makes no commit.
+ * A file that did not change makes no commit, but an earlier commit of
+ * it that the remote still lacks is pushed: that turn's push failed.
  *
  * @param {string} root the store
  * @param {string} session the conversation's log name
@@ -179,21 +180,40 @@ export function pushSessionCache(root, session) {
   requireDefaultBranch(root);
   const file = sessionCachePath(session);
   git(root, "add", "-f", file);
-  if (!git(root, "status", "--porcelain", "--", file).trim()) return;
-  git(
-    root,
-    "-c",
-    "user.email=noreply@anthropic.com",
-    "-c",
-    "user.name=thread-ledger",
-    "commit",
-    "-q",
-    "-m",
-    `cache(${session}): references`,
-    "--",
-    file,
-  );
+  if (git(root, "status", "--porcelain", "--", file).trim()) {
+    git(
+      root,
+      "-c",
+      "user.email=noreply@anthropic.com",
+      "-c",
+      "user.name=thread-ledger",
+      "commit",
+      "-q",
+      "-m",
+      `cache(${session}): references`,
+      "--",
+      file,
+    );
+  } else if (!remoteLacks(root, file)) {
+    return;
+  }
   pushWithRebase(root, session);
+}
+
+
+/**
+ * Whether a commit of `file` in this clone has not reached the remote's
+ * `main`, as the clone last saw it.
+ *
+ * @param {string} root the store
+ * @param {string} file the path from the store's root
+ * @returns {boolean} true also when the clone has never seen the
+ *   remote's `main`: a push that has nothing to send changes nothing
+ */
+function remoteLacks(root, file) {
+  const remote = "refs/remotes/origin/main";
+  if (gitOrNull(root, "rev-parse", "--verify", "-q", remote) === null) return true;
+  return git(root, "rev-list", "-n", "1", `${remote}..HEAD`, "--", file).trim() !== "";
 }
 
 

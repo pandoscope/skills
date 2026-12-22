@@ -424,7 +424,7 @@ Titles and states come from the store's cache, `cache/references.json`, which no
 Each session's part of it is a file of its own in the store, `cache/sessions/<session>.json`, which only that session writes
 ([skills#459](https://github.com/pandoscope/skills/issues/459)).
 The Stop hook writes and pushes that file at every turn's end, sealed or released, closed and merged references included;
-a push the store refuses is named on stderr, and the next turn's end pushes the file.
+a push the store refuses is named on stderr, and the next turn's end pushes the file, changed or not.
 A new container starts from it.
 A session without a stored file reads titles from each repository's list pages, 100 a page, newest first,
 and no further than its oldest reference;
