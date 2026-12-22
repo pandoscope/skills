@@ -157,7 +157,7 @@ describe("ReferenceCache, entries from before skills#384", () => {
     const result = references(s, transcript);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(
-      ghCalls(s).some((args) => args[args.length - 1] === "repos/pandoscope/skills/issues/12"),
+      ghCalls(s).some((args) => args[args.length - 1].startsWith(`${LIST}state=all&sort=created&`)),
       `the ticket was not read again: ${JSON.stringify(ghCalls(s))}`,
     );
     assert.match(openPart(result), /^- \[sk#12\]\([^)]+\) - Fix it\n/m);

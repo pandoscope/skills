@@ -164,15 +164,15 @@ describe("ReferenceTree, the state of an order (skills#391)", () => {
     assert.ok(lines.includes(`      - CLOSED: ${named(CLOSED, 16)}`), lines.join("\n"));
   });
 
-  it("asks the forge for no order state: every request is a reference's own or an order's waybill pull request", () => {
+  it("asks the forge for no order state: every request is the list of a repository's references or of the waybill's pull requests", () => {
     const s = stateSession(REVIEWS, REVIEW_PULLS);
     oneTurn(s, "Looked at sk#12.");
     const paths = ghCalls(s).map((args) => args[args.length - 1]);
     // The open file's section reads ask for branches and checks, never an order's state (skills#392).
     const strays = paths.filter(
       (apiPath) =>
-        !/^repos\/pandoscope\/skills\/issues\/\d+$/.test(apiPath) &&
-        !/^repos\/pandoscope\/waybill\/pulls\?state=all&head=/.test(apiPath) &&
+        !/^repos\/pandoscope\/skills\/issues\?state=all&sort=created&/.test(apiPath) &&
+        !/^repos\/pandoscope\/waybill\/pulls\?state=all&sort=created&/.test(apiPath) &&
         !isSectionRead(apiPath),
     );
     assert.deepEqual(strays, []);

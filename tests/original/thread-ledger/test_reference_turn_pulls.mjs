@@ -81,7 +81,8 @@ describe("ReferenceCache, a pull request opened in the turn that first read its 
     });
     const { transcript } = firstTurn(s);
     const asked = ghCalls(s).map((args) => args[args.length - 1].replace(/\?.*$/, ""));
-    assert.deepEqual(asked.sort(), ["repos/pandoscope/pandoscope/issues/167", "repos/pandoscope/skills/pulls"].sort());
+    // The session's first run reads the ticket from the repository's list (skills#459).
+    assert.deepEqual(asked.sort(), ["repos/pandoscope/pandoscope/issues", "repos/pandoscope/skills/pulls"].sort());
     const before = ghCalls(s).length;
     const again = references(s, transcript);
     assert.equal(again.status, 0, again.stderr);

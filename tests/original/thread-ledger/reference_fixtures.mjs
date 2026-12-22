@@ -41,7 +41,10 @@ export function git(cwd, ...args) {
 // the forge answers an error or cannot be reached. A repository's list
 // of open pull requests and a pull request's check runs that the table
 // does not name are empty (skills#392), as a forge answers for a
-// repository with no open pull request and a head no check ran on.
+// repository with no open pull request and a head no check ran on. A
+// cold run's list of a repository (skills#459) that the table does not
+// name holds the single items the table answers for that repository,
+// newest first, one page of 100 at a time.
 const FAKE_GH = `#!/usr/bin/env node
 const fs = require("fs");
 const path = require("path");
@@ -49,6 +52,21 @@ const args = process.argv.slice(2);
 fs.appendFileSync(path.join(__dirname, "calls.log"), JSON.stringify(args) + "\\n");
 const target = args[args.length - 1];
 const replies = JSON.parse(fs.readFileSync(path.join(__dirname, "replies.json"), "utf8"));
+const cold = /^repos\\/([^/]+\\/[^/]+)\\/(issues|pulls)\\?state=all&sort=created&direction=desc&per_page=100&page=(\\d+)$/.exec(target);
+if (cold && !Object.prototype.hasOwnProperty.call(replies, target)) {
+  const [, repo, kind, page] = cold;
+  const items = new Map();
+  for (const [name, reply] of Object.entries(replies)) {
+    const single = name.startsWith("repos/" + repo + "/" + kind + "/") && /\\/\\d+$/.test(name);
+    const byHead = kind === "pulls" && name.startsWith("repos/" + repo + "/pulls?state=all&head=");
+    for (const item of single ? [reply] : byHead ? [].concat(reply) : []) {
+      if (item && item.number) items.set(item.number, item);
+    }
+  }
+  const newest = [...items.values()].sort((a, b) => b.number - a.number);
+  process.stdout.write(JSON.stringify(newest.slice((page - 1) * 100, page * 100)));
+  process.exit(0);
+}
 const key = Object.prototype.hasOwnProperty.call(replies, target)
   ? target
   : Object.keys(replies).find((k) => k.endsWith("*") && target.startsWith(k.slice(0, -1)));
