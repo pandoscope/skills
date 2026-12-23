@@ -84,6 +84,7 @@ No question type is added to the session contract.
 - A promoted rule needs an id.
   An option that promotes proposes the rule's id in the option's text,
   and the principal confirms it by choosing that option.
+- A promoted rule's text opens with a third-person verb, such as "Prefers" or "Splits", like the rules of the active set.
 - A candidate that already has a verdict from the principal is not asked again.
   Name the earlier verdict and carry its wording over.
 - A wording the principal gives in free text is confirmed word for word in chat before the commit is written.
