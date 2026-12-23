@@ -502,3 +502,27 @@ test("no record of the session the promotion session follows carries the mark", 
   assert.match(record, /[Nn]one of (its|these) records carries `promotion_session`/, "the Record step must say its records go unmarked");
   assert.doesNotMatch(skillStep(8).split("**Extract**")[0], /promotion_session/, "SKILL.md's Record bullet must not give its records the mark");
 });
+
+// A promoted rule reads like the active set's other rules, a free-text
+// wording included (pandoscope/skills#462).
+test("promoting.md § Rulings on a candidate has a promoted rule's text open with a third-person verb", () => {
+  const rulings = skillSection("promoting.md", "Rulings on a candidate");
+  assert.match(rulings, /promoted rule's text opens with a third-person verb/, "the form of a promoted rule");
+  assert.match(rulings, /third-person verb[^.]*active set/, "the active set is the model for the form");
+});
+
+test("promoting.md § Rulings on a candidate offers a free-text wording in the third-person form beside the verbatim text", () => {
+  const rulings = skillSection("promoting.md", "Rulings on a candidate");
+  assert.match(rulings, /free text is confirmed word for word in chat before the commit is written/, "every free-text wording is confirmed");
+  assert.match(rulings, /another form[^.]*third-person form beside the verbatim text/, "both wordings are offered");
+  assert.match(rulings, /principal confirms one of the two word for word in chat before the commit is written/, "the confirmation holds for the offered pair");
+});
+
+test("promoting.md § Rulings on a candidate has a promote-as-recommended option word the rule in the third-person form", () => {
+  const rulings = skillSection("promoting.md", "Rulings on a candidate");
+  assert.match(
+    rulings,
+    /third-person verb[^.]*\. An option that promotes a candidate as recommended already words the rule in that form\./,
+    "the option follows the form it refers to",
+  );
+});
