@@ -502,3 +502,11 @@ test("no record of the session the promotion session follows carries the mark", 
   assert.match(record, /[Nn]one of (its|these) records carries `promotion_session`/, "the Record step must say its records go unmarked");
   assert.doesNotMatch(skillStep(8).split("**Extract**")[0], /promotion_session/, "SKILL.md's Record bullet must not give its records the mark");
 });
+
+// A promoted rule reads like the active set's other rules, a free-text
+// wording included (pandoscope/skills#462).
+red.fails("promoting.md § Rulings on a candidate has a promoted rule's text open with a third-person verb", () => {
+  const rulings = skillSection("promoting.md", "Rulings on a candidate");
+  assert.match(rulings, /promoted rule's text opens with a third-person verb/, "the form of a promoted rule");
+  assert.match(rulings, /third-person verb[^.]*active set/, "the active set is the model for the form");
+});
