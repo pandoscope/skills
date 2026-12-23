@@ -517,3 +517,12 @@ test("promoting.md § Rulings on a candidate offers a free-text wording in the t
   assert.match(rulings, /another form[^.]*third-person form beside the verbatim text/, "both wordings are offered");
   assert.match(rulings, /principal confirms one of the two word for word in chat before the commit is written/, "the confirmation holds for the offered pair");
 });
+
+red.fails("promoting.md § Rulings on a candidate has a promote-as-recommended option word the rule in the third-person form", () => {
+  const rulings = skillSection("promoting.md", "Rulings on a candidate");
+  assert.match(
+    rulings,
+    /third-person verb[^.]*\. An option that promotes a candidate as recommended already words the rule in that form\./,
+    "the option follows the form it refers to",
+  );
+});
