@@ -29,10 +29,10 @@ function scanKey(config) {
  * DECISION:SCOPE — the cache holds the turns that ended before
  * `turnStart`, by session (skills#456, the principal's ruling of
  * 20 December 2026). A run reads the transcript from the end of the
- * last stored turn on, and stores the turns that ended since. The cache
- * is local to the store's clone, so a new container starts without it:
- * a run that finds no stored turns reads the transcript whole, once,
- * and stores them. A run whose transcript has no user turn where the
+ * last stored turn on, and stores the turns that ended since. A new
+ * container restores them with the session's part of the cache
+ * (skills#459); a run that finds no stored turns reads the transcript
+ * whole, once, and stores them. A run whose transcript has no user turn where the
  * stored turns end, as after a compaction, reads it whole too and
  * stores its turns in their place.
  *

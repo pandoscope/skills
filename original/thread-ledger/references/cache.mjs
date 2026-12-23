@@ -1,7 +1,12 @@
 // Titles and states of references, cached in the store (skills#365).
 //
+// The cache is a file local to the store's clone, and each session's
+// part of it a file the store keeps, pushed at every turn's end, which a
+// new container restores (skills#459).
+//
 // `ledger references` writes a reference's title and state when the
-// reference first appears, and once per turn refreshes what the cache
+// reference first appears, on a cold run in list pages (`lists.mjs`),
+// and once per turn refreshes what the cache
 // holds as open, with one list request per repository. That list also
 // brings every open pull request whose body closes a cached ticket
 // (skills#384) or advances one (skills#387). Once per turn, when the
@@ -29,15 +34,43 @@ import { LedgerError, PR_BODY_REF } from "../core.mjs";
  */
 const VERSION = 2;
 
-/** Where the cache lives in the store. */
+/** Where the local cache lives in the store's clone. */
 export function cacheFile(root) {
   return path.join(root, "cache", "references.json");
+}
+
+/** The path, from the store's root, of a session's part of the cache (skills#459). */
+export function sessionCachePath(session) {
+  return `cache/sessions/${session}.json`;
+}
+
+/** What a cache file holds, each part empty where it holds none, or null without a file of this version. */
+function readParts(file) {
+  if (!fs.existsSync(file)) return null;
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new LedgerError(`cannot read the reference cache ${file}: ${error}`);
+  }
+  if (data?.version !== VERSION) return null;
+  return { refs: data.refs ?? {}, orders: data.orders ?? {}, pulls: data.pulls ?? {}, lists: data.lists ?? {}, turns: data.turns ?? {} };
+}
+
+/** An empty cache. */
+function emptyParts() {
+  return { refs: {}, orders: {}, pulls: {}, lists: {}, turns: {} };
 }
 
 /**
  * The cache, or an empty one when the store holds none yet.
  *
+ * Where the local cache holds no turns of `session`, as in a new
+ * container, the session's part in the store is restored (skills#459).
+ * What the local cache already holds, from another session, stays.
+ *
  * @param {string} root the store
+ * @param {string|null} [session] the conversation's log name; without one, the local cache alone
  * @returns {{refs: object, orders: object, pulls: object, lists: object, turns: object}} `refs` by `owner/repo#n`,
  *   `orders` maps an order's name to its waybill pull request's key,
  *   `pulls` an open pull request's key to its branches and its checks
@@ -45,33 +78,68 @@ export function cacheFile(root) {
  *   `lists` a repository to when its open pull requests were last listed,
  *   `turns` a session to what its ended turns named (skills#456);
  *   empty when the store holds no cache or one of another version
- * @throws {LedgerError} when the file does not parse
+ * @throws {LedgerError} when a file it reads does not parse
  */
-export function readCache(root) {
-  const file = cacheFile(root);
-  if (!fs.existsSync(file)) return { refs: {}, orders: {}, pulls: {}, lists: {}, turns: {} };
-  let data;
-  try {
-    data = JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch (error) {
-    throw new LedgerError(`cannot read the reference cache ${file}: ${error}`);
-  }
-  if (data?.version !== VERSION) return { refs: {}, orders: {}, pulls: {}, lists: {}, turns: {} };
-  return { refs: data.refs ?? {}, orders: data.orders ?? {}, pulls: data.pulls ?? {}, lists: data.lists ?? {}, turns: data.turns ?? {} };
+export function readCache(root, session = null) {
+  const local = readParts(cacheFile(root)) ?? emptyParts();
+  if (!session || local.turns[session]) return local;
+  const stored = readParts(path.join(root, sessionCachePath(session)));
+  if (!stored) return local;
+  return {
+    refs: { ...stored.refs, ...local.refs },
+    orders: { ...stored.orders, ...local.orders },
+    pulls: { ...stored.pulls, ...local.pulls },
+    lists: { ...stored.lists, ...local.lists },
+    turns: { ...stored.turns, ...local.turns },
+  };
 }
 
 /**
- * Write the cache back to the store.
+ * Write the cache back to the store's clone.
  *
- * DECISION:SCOPE — the cache stays local to the store's clone: a
- * `.gitignore` of its own keeps it out of every commit, so two sessions
- * never race on it and an append never sweeps it up.
+ * DECISION:SCOPE — this file stays local to the clone: a `.gitignore`
+ * beside it keeps it out of every commit, so two sessions never race on
+ * it, an append never sweeps it up, and the clone's tree stays clean
+ * for a rebase between two turn ends. `storeSessionCache` writes the
+ * part that is committed.
  */
 export function writeCache(root, cache) {
   const file = cacheFile(root);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(path.join(path.dirname(file), ".gitignore"), "*\n");
   fs.writeFileSync(file, `${JSON.stringify({ version: VERSION, ...cache }, null, 2)}\n`);
+}
+
+/**
+ * Write the session's part of the cache to its own file in the store,
+ * `cache/sessions/<session>.json` (skills#459).
+ *
+ * The Stop hook calls it at the turn's end and pushes the file, so a
+ * new container starts with the cache the session had. Closed and
+ * merged references stay in it: they no longer change, and reading them
+ * again is most of a cold run's cost.
+ *
+ * DECISION:SCOPE — the part holds this session's turns alone, and every
+ * reference of the local cache: an entry does not say which session
+ * named it. A cloud session has its clone to itself; sessions that
+ * share a clone each store the clone's references, which costs size and
+ * changes no list.
+ *
+ * @param {string} root the store
+ * @param {string} session the conversation's log name
+ * @returns {boolean} whether the file was written; false when the local
+ *   cache holds no turns of this session, whose stored file then stays
+ *   as it is
+ * @throws {LedgerError} when the local cache does not parse
+ */
+export function storeSessionCache(root, session) {
+  const local = readParts(cacheFile(root));
+  if (!local?.turns[session]) return false;
+  const file = path.join(root, sessionCachePath(session));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const part = { version: VERSION, ...local, turns: { [session]: local.turns[session] } };
+  fs.writeFileSync(file, `${JSON.stringify(part, null, 2)}\n`);
+  return true;
 }
 
 /**

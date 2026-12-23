@@ -421,7 +421,15 @@ When an order's work has merged or was folded into its parent pull request, or a
 A closed ticket that is listed only because of an open order is the sign of an order to close.
 
 Titles and states come from the store's cache, `cache/references.json`, which no commit carries.
-The command reads a reference with `gh api` when it first appears,
+Each session's part of it is a file of its own in the store, `cache/sessions/<session>.json`, which only that session writes
+([skills#459](https://github.com/pandoscope/skills/issues/459)).
+The Stop hook writes and pushes that file at every turn's end, sealed or released, closed and merged references included;
+a push the store refuses is named on stderr, and the next turn's end pushes the file, changed or not.
+A new container starts from it.
+A session without a stored file reads titles from each repository's list pages, 100 a page, newest first,
+and no further than its oldest reference;
+it asks on its own only for a reference no list holds, or where the forge answers the list as not found, which stderr says.
+Any later run reads a reference with `gh api` when it first appears,
 and once per turn refreshes what the cache holds as open, with one list request per repository.
 That list reaches back to the opening of a ticket no list has covered yet,
 and brings each open pull request whose body closes or advances a cached ticket, of any repository.
@@ -433,7 +441,7 @@ A cache of an earlier layout is dropped once; its references are read again.
 A reference the forge cannot find is left out; the cache keeps the miss, so later runs do not ask.
 The cache also holds what each ended turn of the session named, so a run reads from the transcript only the turns since the last one stored
 ([skills#456](https://github.com/pandoscope/skills/issues/456)).
-A new container has no cache: its first run reads the transcript whole, once, and stores the turns.
+A run without stored turns reads the transcript whole, once, and stores them.
 A build order's work branch comes from one `pulls/<n>` read per candidate pull request, cached for good.
 `LEDGER_BUILD_LOOKUP=off` turns that read off; a cached head still counts, and an order without one stays `RUNNING`.
 A failed read leaves the order `RUNNING`, is named on stderr and is not cached; after a rate limit the run reads no further head

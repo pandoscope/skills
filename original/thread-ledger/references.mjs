@@ -13,6 +13,7 @@ import path from "node:path";
 import { LedgerError, TERMINAL, currentStates, transcriptReader } from "./core.mjs";
 import { refreshOpen } from "./references/cache.mjs";
 import { TURN_HEADING } from "./references/headings.mjs";
+import { coldLists } from "./references/lists.mjs";
 import { activeIn, namedFrom, openedIn, recordedIn, sessionOf } from "./references/named.mjs";
 import { namedTurns } from "./references/turns.mjs";
 import { reconcileLabels } from "./references/labels.mjs";
@@ -160,7 +161,7 @@ function rootThreads(nodes, shown) {
  *   wrote to a thread or named a reference; why no order was read, when
  *   none could be; the references the forge answered this run it
  *   cannot find; how the run's build-state lookup went; a line for
- *   each forge read of the sections or the label that failed; and a line
+ *   each forge read of a cold run's lists, the sections or the label that failed; and a line
  *   for each label added or removed
  */
 export function referenceList(turn) {
@@ -175,6 +176,11 @@ export function referenceList(turn) {
   const waybill = Object.values(reading.repos).find((repo) => repo.split("/").pop() === waybillName) ?? null;
 
   const transcript = turn.transcript ?? transcriptReader(transcriptText);
+  // DECISION:SCOPE — a run is cold when the cache holds no turns of the
+  // session: neither the local cache nor a stored part knows it
+  // (skills#459). A later run reads the few references that are new to
+  // it one by one, which is cheaper than a list page.
+  const lists = read && !cache.turns?.[session] ? coldLists(read) : null;
   const windows = namedTurns({ reading, transcript, turnStart, cache, config, session });
   const commits = new Map();
   const perWindow = windows.map((window) => namedFrom(reading, window.tokens, { ...window, clones, config, orderNames, commits }));
@@ -186,7 +192,7 @@ export function referenceList(turn) {
 
   const missed = [];
   const build = () => {
-    const tree = buildTree({ reading, items, cache, read, orders, waybill, now, lookup });
+    const tree = buildTree({ reading, items, cache, read, orders, waybill, now, lookup, lists });
     missed.push(...tree.missed);
     return tree;
   };
@@ -223,7 +229,7 @@ export function referenceList(turn) {
     return fileLine(node, level);
   };
   let openText = NOTHING_OPEN;
-  let failed = [];
+  const failed = [];
   let notes = note;
   let labels = [];
   if (openGroups.length) {
@@ -244,9 +250,10 @@ export function referenceList(turn) {
       labelNote = reconciled.note;
       sections.failed.push(...reconciled.failed);
     }
-    failed = sections.failed;
+    failed.push(...sections.failed);
     notes = [note, sections.note, labelNote].filter(Boolean).join("; ") || null;
   }
+  if (lists) failed.unshift(...lists.failed);
   if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note: notes, missed, lookup, failed, labels };
   const lines = [TURN_HEADING, ""];
   lines.push(...(turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."]));

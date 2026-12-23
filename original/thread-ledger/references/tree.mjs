@@ -6,7 +6,8 @@
 // whose body closes a ticket of the tree stands under that ticket
 // (skills#384), and in a short form under each ticket of the tree it
 // only advances (skills#387). With a forge reader, a
-// reference the cache lacks is read once and cached; without one, as in
+// reference the cache lacks is read once and cached, on a cold run from
+// the repository's list pages (skills#459); without one, as in
 // the Stop hook, it stands without a title or a state. A reference the
 // forge cannot find is left out, and the cache remembers the miss
 // (skills#391).
@@ -130,6 +131,8 @@ function orderRank(order) {
  * @param {string|null} input.waybill the waybill's repository, `owner/repo`, when the shortcode map names it
  * @param {string} input.now the time of a read
  * @param {ReturnType<typeof headLookup>} input.lookup the run's build-state lookup, updated in place
+ * @param {ReturnType<typeof import("./lists.mjs").coldLists>|null} [input.lists] the list pages a cold run reads
+ *   titles from (skills#459), or null to read each reference on its own
  * @returns {{nodes: Map<string, object>, idOf: (item: object) => string, missed: string[]}}
  *   the nodes by id, each with `parent`, `children` and `thread`, the
  *   id an item maps to, and the references the forge answered it cannot
@@ -139,11 +142,34 @@ function orderRank(order) {
  *   `advance` of its own; a pull request that closes no ticket carries
  *   `short`, and its `parent` names the first ticket it advances
  */
-export function buildTree({ reading, items, cache, read, orders, waybill, now, lookup }) {
+export function buildTree({ reading, items, cache, read, orders, waybill, now, lookup, lists = null }) {
   const { repos, ref, repoOf } = reading;
   const inMap = new Set(Object.values(repos));
   const nodes = new Map();
   const missed = [];
+
+  /**
+   * The entry of a ticket or pull request from the forge.
+   *
+   * DECISION:SCOPE — a cold run takes it from the repository's list
+   * pages (skills#459). A number the list does not hold is asked for on
+   * its own, once: the forge answers for a transferred ticket, which no
+   * list of its old repository holds, and only its "Not Found" is a miss.
+   */
+  const readEntry = (repo, n) => {
+    if (lists) {
+      // The waybill's pull request list names the head branch, which its issue list does not.
+      const pull = repo === waybill ? lists.pull(repo, n) : null;
+      if (pull) return pullEntry(pull, repo, repoOf, now);
+      const item = lists.issue(repo, n);
+      if (item && !(item.pull_request && repo === waybill)) return issueEntry(item, repo, repoOf, now);
+    }
+    const entry = issueEntry(read(`repos/${repo}/issues/${n}`), repo, repoOf, now);
+    // Only the pulls endpoint names the head branch, which says whether
+    // a waybill pull request carries an order.
+    if (entry.kind === "pull" && repo === waybill) return pullEntry(read(`repos/${repo}/pulls/${n}`), repo, repoOf, now);
+    return entry;
+  };
 
   /**
    * The cached entry of a ticket or pull request, read on first appearance.
@@ -165,10 +191,7 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now, l
     const n = key.slice(repo.length + 1);
     let entry;
     try {
-      entry = issueEntry(read(`repos/${repo}/issues/${n}`), repo, repoOf, now);
-      // Only the pulls endpoint names the head branch, which says whether
-      // a waybill pull request carries an order.
-      if (entry.kind === "pull" && repo === waybill) entry = pullEntry(read(`repos/${repo}/pulls/${n}`), repo, repoOf, now);
+      entry = readEntry(repo, Number(n));
     } catch (error) {
       if (!(error instanceof ForgeNotFound)) throw error;
       entry = { missing: true, checked: now };
@@ -185,11 +208,16 @@ export function buildTree({ reading, items, cache, read, orders, waybill, now, l
   const orderPr = (name) => {
     if (name in cache.orders || !read) return cache.orders[name] ?? null;
     if (!waybill) throw new LedgerError(`the order ${name} needs its waybill pull request, and no shortcode maps to the waybill clone`);
-    const owner = waybill.split("/")[0];
-    const found = read(`repos/${waybill}/pulls?state=all&head=${owner}:order/${name}`);
-    if (!Array.isArray(found) || !found.length) return null;
-    const key = `${waybill}#${found[0].number}`;
-    cache.refs[key] = pullEntry(found[0], waybill, repoOf, now);
+    // A cold run reads the waybill's list once for every order (skills#459).
+    let found = lists?.pullFrom(waybill, `order/${name}`);
+    if (found === undefined) {
+      const owner = waybill.split("/")[0];
+      const answer = read(`repos/${waybill}/pulls?state=all&head=${owner}:order/${name}`);
+      found = Array.isArray(answer) ? answer[0] : null;
+    }
+    if (!found) return null;
+    const key = `${waybill}#${found.number}`;
+    cache.refs[key] = pullEntry(found, waybill, repoOf, now);
     cache.orders[name] = key;
     return key;
   };
