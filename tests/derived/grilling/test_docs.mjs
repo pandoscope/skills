@@ -511,7 +511,7 @@ test("promoting.md § Rulings on a candidate has a promoted rule's text open wit
   assert.match(rulings, /third-person verb[^.]*active set/, "the active set is the model for the form");
 });
 
-red.fails("promoting.md § Rulings on a candidate offers a free-text wording in the third-person form beside the verbatim text", () => {
+test("promoting.md § Rulings on a candidate offers a free-text wording in the third-person form beside the verbatim text", () => {
   const rulings = skillSection("promoting.md", "Rulings on a candidate");
   assert.match(rulings, /free text is confirmed word for word in chat before the commit is written/, "every free-text wording is confirmed");
   assert.match(rulings, /another form[^.]*third-person form beside the verbatim text/, "both wordings are offered");

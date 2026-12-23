@@ -88,6 +88,8 @@ No question type is added to the session contract.
 - A candidate that already has a verdict from the principal is not asked again.
   Name the earlier verdict and carry its wording over.
 - A wording the principal gives in free text is confirmed word for word in chat before the commit is written.
+  When that wording has another form, offer it in the third-person form beside the verbatim text.
+  The principal confirms one of the two word for word in chat before the commit is written.
 - **leave as proposal** promotes nothing and holds back nothing:
   the session's pull request still goes ready with its records.
 
