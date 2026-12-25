@@ -418,6 +418,11 @@ An order's `role` and `pass` say whether it is a review or a fix.
 Nobody merges an order, so a finished order stays open until a session closes it
 ([skills#384](https://github.com/pandoscope/skills/issues/384)).
 When an order's work has merged or was folded into its parent pull request, or a review's result was read and answered, the session that placed the order closes its waybill pull request.
+Before it closes a review order,
+it copies the order's `results/<order>.json` to `dispositions/findings/results/<order>.json` on the waybill's `main`,
+and names the copy in the `findings:` line of the review's disposition file.
+It fetches `refs/pull/<n>/head` of the order's pull request into a ref named for the order and reads the file there,
+because a later fetch moves `FETCH_HEAD`.
 A closed ticket that is listed only because of an open order is the sign of an order to close.
 
 Titles and states come from the store's cache, `cache/references.json`, which no commit carries.

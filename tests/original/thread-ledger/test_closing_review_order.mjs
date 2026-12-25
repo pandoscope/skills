@@ -11,27 +11,13 @@ import { describe, it } from "node:test";
 
 import { SKILL } from "./helpers.mjs";
 
-// Strict expected-failure helper: the test PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, () => {
-      try {
-        fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 /** SKILL.md with its semantic line breaks folded to spaces. */
 function skillText() {
   return fs.readFileSync(path.join(SKILL, "SKILL.md"), "utf8").replace(/\s+/g, " ");
 }
 
 describe("SKILL.md on closing a review order (skills#397)", () => {
-  red.fails("names the copy of the result file as a step before the order is closed", () => {
+  it("names the copy of the result file as a step before the order is closed", () => {
     const step =
       "the session that placed the order closes its waybill pull request. " +
       "Before it closes a review order, it copies the order's `results/<order>.json` " +
@@ -40,7 +26,7 @@ describe("SKILL.md on closing a review order (skills#397)", () => {
     assert.ok(skillText().includes(step), `SKILL.md does not say: ${step}`);
   });
 
-  red.fails("names a ref to read the result from that a later fetch does not move", () => {
+  it("names a ref to read the result from that a later fetch does not move", () => {
     const source =
       "It fetches `refs/pull/<n>/head` of the order's pull request into a ref named for the order " +
       "and reads the file there, because a later fetch moves `FETCH_HEAD`.";
