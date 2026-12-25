@@ -21,43 +21,12 @@ import path from "node:path";
 import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { findChrome } from "./find_chrome.mjs";
+
 const SKILL = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../../original/thread-ledger",
 );
-
-// ------------------------------------------------------------ browser
-
-/**
- * A Chromium to render with. Fails loudly when none exists: a smoke
- * check that silently skips is a check whose absence and success look
- * identical, which is the class this file exists to catch.
- */
-function findChrome() {
-  const candidates = [process.env.CHROME_BIN].filter(Boolean);
-  const pw = "/opt/pw-browsers";
-  if (fs.existsSync(pw)) {
-    for (const dir of fs.readdirSync(pw)) {
-      candidates.push(path.join(pw, dir, "chrome-linux", "chrome"));
-    }
-  }
-  for (const name of ["google-chrome", "chromium-browser", "chromium"]) {
-    try {
-      candidates.push(execFileSync("which", [name], { encoding: "utf8" }).trim());
-    } catch {
-      // Not on PATH; keep looking.
-    }
-  }
-  const found = candidates.find((c) => c && fs.existsSync(c));
-  if (!found) {
-    throw new Error(
-      "no Chromium found (CHROME_BIN, /opt/pw-browsers, google-chrome, " +
-        "chromium). The smoke check cannot run without a browser, and " +
-        "skipping it would hide exactly the failures it exists to catch.",
-    );
-  }
-  return found;
-}
 
 // ------------------------------------------------------------ fixture
 

@@ -20,6 +20,7 @@
     "tests/original/review-driver/test_end.mjs",
     "tests/original/review-driver/test_gh.mjs",
     "tests/original/review-driver/test_session.mjs",
-    "tests/original/review-driver/test_start.mjs"
+    "tests/original/review-driver/test_start.mjs",
+    "tests/original/thread-ledger/find_chrome.mjs"
   ]
 }
