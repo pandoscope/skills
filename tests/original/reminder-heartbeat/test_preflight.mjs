@@ -234,21 +234,6 @@ const BLOCKED_KATA = "66-the-hooks-own-feedback-is-a-user-turn";
 const TURN_BEGAN = "2026-07-30T14:30:00.000Z";
 const FEEDBACK = "2026-07-30T14:33:00.000Z";
 
-// Strict expected-failure helper, as in tests/derived/grilling/test_docs.mjs:
-// the test PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 /** The `turn-summary` verdict a compliance record holds. */
 function turnSummaryOf(record) {
   return record.verdicts.find((entry) => entry.check === "turn-summary");
@@ -263,7 +248,7 @@ describe("preflight after a block", () => {
     assert.equal(record.turnKey, FEEDBACK);
   });
 
-  red.fails("measures the blocked turn as the guarded fire does when the hook JSON names no stop_hook_active", () => {
+  it("measures the blocked turn as the guarded fire does when the hook JSON names no stop_hook_active", () => {
     const dir = stage(BLOCKED_KATA);
     preflight(dir, "Pushed.\n", [], {});
     const linted = complianceRecords(dir).at(-1);

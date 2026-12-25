@@ -320,8 +320,19 @@ export function observedThreads(ctx) {
 
 // --------------------------------------------------------------- context
 
-/** Everything the checks read, gathered once. */
-export function context(input) {
+/**
+ * Everything the checks read, gathered once.
+ *
+ * @param {Record<string, any>} input the hook JSON
+ * @param {{asToolCall?: boolean}} [opts] `asToolCall` for a run the session
+ *   starts itself, as a preflight is: a hook JSON that names no
+ *   `stop_hook_active` leaves the compliance log to say whether the Stop
+ *   hook holds the turn
+ * @returns {Record<string, any>} the observed state the checks read
+ * @throws {LedgerError} when SESSION_MEMORY_ROOT names a directory that
+ *   does not exist, or the session's log cannot be resolved
+ */
+export function context(input, { asToolCall = false } = {}) {
   // A store root that is set and wrong is worse than one that is unset:
   // the recorder would create a fresh ledger tree at the phantom path
   // and seal into it, so the real store grows unsealed tails while every
@@ -352,10 +363,13 @@ export function context(input) {
     transcript,
   );
   const guarded = input.stop_hook_active === true;
+  // A session writes a tool call's hook JSON itself and may leave the field out:
+  // the log then says whether the Stop hook holds the turn (skills#362).
+  const askLog = asToolCall && input.stop_hook_active === undefined;
   // Resolved once, here, so all thirteen checks measure the same turn.
   // Recomputed on the guarded fire it would land after this hook's own
   // block feedback and shorten the turn to nothing.
-  const turnKey = turnBoundary(localFile("reminder-compliance.jsonl"), session, text, guarded);
+  const turnKey = turnBoundary(localFile("reminder-compliance.jsonl"), session, text, askLog ? null : guarded);
   return {
     root,
     transcript,
