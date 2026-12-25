@@ -38,3 +38,10 @@ probe_teardown() {
   done
   [ -z "$harmed" ] || { echo "deleted a directory they did not create:$harmed"; false; }
 }
+
+@test "no test holds its directory under a name the environment sets" {
+  run grep -rnE --include='*.bats' --include='*.bash' --include='*.sh' \
+    '^[[:space:]]*((export|local|declare|readonly)[[:space:]]+)?(TMP|TMPDIR|TEMP)=' \
+    "$REPO_ROOT/tests"
+  [ "$status" -eq 1 ] || { echo "$output"; false; }
+}
