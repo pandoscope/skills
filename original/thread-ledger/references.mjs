@@ -277,7 +277,8 @@ export function referenceList(turn) {
       sections.failed.push(...reconciled.failed);
     }
     failed.push(...sections.failed);
-    notes = [note, sections.note, labelNote].filter(Boolean).join("; ") || null;
+    unread.push(...sections.unread);
+    notes = [note, ...sections.unread, sections.note, labelNote].filter(Boolean).join("; ") || null;
   }
   if (lists) failed.unshift(...lists.failed);
   if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note: notes, unread, missed, lookup, failed, labels };

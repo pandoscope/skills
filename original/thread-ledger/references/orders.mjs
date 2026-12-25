@@ -206,16 +206,16 @@ const COPIED_RESULTS = "dispositions/findings/results";
  * @param {string} waybill the waybill clone
  * @param {string[]} names the reviews' order names
  * @param {string[]} [closed] those of `names` whose order is closed
- * @returns {{answered: Map<string, Set<number>>, copied: Map<string, number|null>, note: string|null}}
+ * @returns {{answered: Map<string, Set<number>>, copied: Map<string, number|null>, note: string|null, unread: string[]}}
  *   each name's answered findings, for a name with a disposition file
  *   only; each closed name's number of findings in its copied result,
- *   for a name with a copy only, null when the copy holds no list; and
- *   why a review's findings do not count as answered: the clone has no
- *   `origin/main`, or a closed review's result has no copy
- * @throws {LedgerError} when a copied result does not parse
+ *   for a name with a copy only, null when the copy holds no list or
+ *   does not parse; why a review's findings do not count as answered:
+ *   the clone has no `origin/main`, or a closed review's result has no
+ *   copy; and a line for each copy that does not parse, which names it
  */
 export function readDispositions(waybill, names, closed = []) {
-  if (!names.length) return { answered: new Map(), copied: new Map(), note: null };
+  if (!names.length) return { answered: new Map(), copied: new Map(), note: null, unread: [] };
   if (gitOrNull(waybill, "rev-parse", "--verify", "-q", DISPOSITIONS_REF) === null) {
     // DECISION:FALLBACK: the waybill clone has no `origin/main`.
     // Missing: the disposition files that answer a review's findings.
@@ -227,6 +227,7 @@ export function readDispositions(waybill, names, closed = []) {
       answered: new Map(),
       copied: new Map(),
       note: `the waybill clone ${waybill} has no origin/main, so no review's findings count as answered`,
+      unread: [],
     };
   }
   const specs = [
@@ -240,19 +241,27 @@ export function readDispositions(waybill, names, closed = []) {
   });
   const copied = new Map();
   const uncopied = [];
+  const unread = [];
   closed.forEach((name, at) => {
     const text = contents[names.length + at];
     if (text === null) {
       uncopied.push(name);
       return;
     }
-    let data;
+    // DECISION:FALLBACK: a closed review's copied result does not parse (skills#448).
+    // Missing: the number of findings its disposition file must answer.
+    // In its place: the review's findings do not count as answered, so its pull request is not ready for approval.
+    // Told: `unread`, which `ledger references` prints to stderr and the Stop hook prints at the turn's end.
+    // Test: "counts a closed review whose copied result does not parse as not answered, and names the copy"
+    // in test_reference_sections.mjs.
+    let data = null;
     try {
       data = JSON.parse(text);
     } catch (error) {
-      throw new LedgerError(`the copied result ${COPIED_RESULTS}/${name}.json on ${DISPOSITIONS_REF} in ${waybill} does not parse: ${error}`);
+      const copy = `${COPIED_RESULTS}/${name}.json on ${DISPOSITIONS_REF} in ${waybill}`;
+      unread.push(`the copied result ${copy} does not parse: ${String(error).replace(/\s+/g, " ")}`);
     }
-    copied.set(name, Array.isArray(data.findings) ? data.findings.length : null);
+    copied.set(name, Array.isArray(data?.findings) ? data.findings.length : null);
   });
   // DECISION:FALLBACK: a closed review's result has no copy on the waybill's `origin/main` (skills#421).
   // Missing: the copied result, whose findings a closed review's disposition file must answer.
@@ -263,7 +272,7 @@ export function readDispositions(waybill, names, closed = []) {
   const note = uncopied.length
     ? `the closed review${uncopied.length > 1 ? "s" : ""} ${uncopied.join(", ")} ha${uncopied.length > 1 ? "ve" : "s"} no result in ${COPIED_RESULTS}/ on the waybill's origin/main, so ${uncopied.length > 1 ? "their" : "its"} findings do not count as answered`
     : null;
-  return { answered, copied, note };
+  return { answered, copied, note, unread };
 }
 
 /**

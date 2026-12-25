@@ -142,20 +142,6 @@ function pullSession(prs, { replies = {}, bodies = {}, titles = {}, events = [],
   });
 }
 
-// Strict expected-failure helper: the test PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 describe("The open file, pull requests that only advance (skills#392, point 1)", () => {
   it("lists an open pull request that closes no ticket once, in full, with its orders, and leaves out one that closes a ticket", () => {
     const name = "review_spec-fidelity_opus_sk50_1";
@@ -476,7 +462,7 @@ describe("The open file, a waiting thread's ticket, open pull requests only, and
     assert.match(result.stderr, new RegExp(`${R40}.*dispositions/findings/results`));
   });
 
-  red.fails("counts a closed review whose copied result does not parse as not answered, and names the copy (skills#448)", () => {
+  it("counts a closed review whose copied result does not parse as not answered, and names the copy (skills#448)", () => {
     const s = closedSession();
     copiedResults(s, { [R40]: 2 });
     dispositions(s, { [R40]: [`fixed ${SKILLS}@abc1234`, "no-commit: wrong"] });
