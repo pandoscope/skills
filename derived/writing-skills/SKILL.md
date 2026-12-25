@@ -98,7 +98,7 @@ Every failure that a skill emits takes this shape verbatim, so that the reader c
 State the consequence where it is not obvious: an unrecorded ruling and a recorded one look identical afterwards.
 A skipped step that the user must know about takes the same shape, because skipping quietly is itself the failure.
 
-A project may also run the check from an end-of-turn hook.
+A project may run `check.sh` from an end-of-turn hook as well as from a skill's last step.
 A skill folder cannot install that hook, so the skill must work without it.
 
 When you finish authoring or reviewing a skill, run this folder's own `check.sh <skill-folder>`.
