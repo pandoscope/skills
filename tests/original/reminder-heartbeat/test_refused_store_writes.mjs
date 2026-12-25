@@ -16,6 +16,9 @@ import { HEARTBEAT, fire, readSpec, stage, storeOf } from "./staging.mjs";
 /** A turn whose checks all pass. */
 const PASSING = "73-the-reply-ends-with-the-list";
 
+/** The same turn, whose reply leaves a reference out. */
+const BLOCKING = "77-a-reference-left-out-of-the-list";
+
 const SESSION = "session_kata_clean";
 
 /**
@@ -55,4 +58,20 @@ describe("The Stop hook leaves a store that refuses its write unchanged (skills#
     assert.deepEqual(snapshot(store), before);
     fs.rmSync(dir, { recursive: true, force: true });
   });
+
+  for (const [ending, extra] of [
+    ["released unsealed", { stop_hook_active: true }],
+    ["only observed", { observe: true }],
+  ]) {
+    it(`when the push of the session's cache is refused, on a turn that is ${ending}`, () => {
+      const { dir, store } = storeOnFeatureBranch(BLOCKING);
+      const before = snapshot(store);
+      const result = stop(dir, extra);
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stderr, /reference cache .* did not reach the store's remote/);
+      assert.match(result.stderr, /Nothing was written\./);
+      assert.deepEqual(snapshot(store), before);
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+  }
 });
