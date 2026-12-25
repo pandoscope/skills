@@ -10,7 +10,7 @@ import path from "node:path";
 import process from "node:process";
 
 import { LedgerError, mergeLogLines, stamp, validate } from "../core.mjs";
-import { sessionCachePath } from "../references/cache.mjs";
+import { sessionCachePath, storeSessionCache } from "../references/cache.mjs";
 import { git, gitOrNull, ledgerDir, readAll } from "./io.mjs";
 import { checkSessionFile, countUserMessages } from "./identity.mjs";
 
@@ -181,8 +181,10 @@ export function push(root, session, summary, event = null) {
 
 
 /**
- * Commit and push the session's part of the reference cache alone
+ * Store, commit and push the session's part of the reference cache alone
  * (skills#459), for a turn that ends without a seal to carry it.
+ *
+ * The branch is checked before the file is written (skills#124).
  *
  * The commit takes that one file, whatever else is staged in the clone.
  * A file that did not change makes no commit, but an earlier commit of
@@ -190,11 +192,13 @@ export function push(root, session, summary, event = null) {
  *
  * @param {string} root the store
  * @param {string} session the conversation's log name
- * @throws {LedgerError} when the store is not on its default branch, or
- *   git refuses the commit or the push
+ * @param {object} part what `sessionPart` in references/cache.mjs returned
+ * @throws {LedgerError} without writing, when the store is not on its
+ *   default branch; after writing, when git refuses the commit or the push
  */
-export function pushSessionCache(root, session) {
+export function pushSessionCache(root, session, part) {
   requireDefaultBranch(root);
+  storeSessionCache(root, session, part);
   const file = sessionCachePath(session);
   git(root, "add", "-f", file);
   if (git(root, "status", "--porcelain", "--", file).trim()) {

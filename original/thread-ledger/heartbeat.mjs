@@ -84,7 +84,7 @@ const MAX_BLOCKS = 3;
  *
  * DECISION:FALLBACK: the store refuses the push at the turn's end (skills#459).
  * Missing: the session's part of the reference cache on the store's remote.
- * In its place: the file stays in this clone, and the next turn's end
+ * In its place: the clone's local cache holds it, and the next turn's end
  * pushes it; a container lost before that starts its next run without
  * this turn's titles.
  * Told: this line on stderr; the turn ends.
@@ -101,9 +101,10 @@ function cacheNotPushed(error) {
 
 /** Keep the session's part of the reference cache on a turn that ends without a seal (skills#459). */
 function keepSessionCache(ctx) {
-  if (!storeSessionCache(ctx.root, ctx.session)) return;
+  const part = sessionPart(ctx.root, ctx.session);
+  if (!part) return;
   try {
-    pushSessionCache(ctx.root, ctx.session);
+    pushSessionCache(ctx.root, ctx.session, part);
   } catch (error) {
     if (!(error instanceof LedgerError)) throw error;
     process.stderr.write(cacheNotPushed(error));
