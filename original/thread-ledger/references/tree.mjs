@@ -434,11 +434,13 @@ export function treeKeys(nodes) {
  *
  * DECISION:FALLBACK: an order's result file names no state (skills#448).
  * Missing: where the order stands.
- * In its place: `UNKNOWN`, on the order's line.
+ * In its place: `UNKNOWN`, on the order's line, which counts as unfinished: the pull request
+ * under it is not ready for approval.
  * Told: the line itself, and the line that names the file, which `ledger references` prints to
  * stderr and the Stop hook prints at the turn's end.
  * Test: "checks the turn, shows the order as UNKNOWN and names its file"
- * in test_unreadable_results_at_stop.mjs.
+ * in test_unreadable_results_at_stop.mjs, and "leaves out a pull request with a fix order
+ * whose state is UNKNOWN" in test_reference_sections.mjs.
  *
  * @param {object} node an order's node
  * @param {{refs: object}} cache titles and states

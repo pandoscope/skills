@@ -142,20 +142,6 @@ function pullSession(prs, { replies = {}, bodies = {}, titles = {}, events = [],
   });
 }
 
-// Strict expected-failure helper: the test PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 describe("The open file, pull requests that only advance (skills#392, point 1)", () => {
   it("lists an open pull request that closes no ticket once, in full, with its orders, and leaves out one that closes a ticket", () => {
     const name = "review_spec-fidelity_opus_sk50_1";
@@ -208,7 +194,7 @@ describe("The open file, ready for your approval (skills#392, point 2)", () => {
     assert.deepEqual(sectionsOf(result)[READY], [`- OPEN: ${PR(40)} - Ready one`]);
   });
 
-  red.fails("leaves out a pull request with a fix order whose state is UNKNOWN (skills#448)", () => {
+  it("leaves out a pull request with a fix order whose state is UNKNOWN (skills#448)", () => {
     const F40 = "implement_fix_opus_sk40_2";
     const s = pullSession([40], {
       titles: { 40: "Ready one" },

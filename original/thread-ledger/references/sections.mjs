@@ -25,6 +25,8 @@ export const SECTION_LEVEL = 2;
 
 /** The order states of an order that still runs. */
 const ACTIVE = ["PLACED", "RUNNING"];
+/** The states of an order that keep its pull request from being ready: running, or not known to be done. */
+const UNFINISHED = [...ACTIVE, "UNKNOWN"];
 
 /**
  * The sections of the open file.
@@ -130,7 +132,7 @@ export function openSections({ nodes, open, groups, tree, line, reading, events,
     const reviews = reviewsOf(pull);
     if (!reviews.length) return false;
     if (!reviews.every((review) => ["CLOSED", "DONE"].includes(stateOf(review)) && answeredAll(review))) return false;
-    return !branchOrders(pull).some((order) => ACTIVE.includes(stateOf(order)));
+    return !branchOrders(pull).some((order) => UNFINISHED.includes(stateOf(order)));
   });
   if (reader) for (const pull of candidates) if (repos.includes(repoOfKey(pull.key))) reader.checks(repoOfKey(pull.key), pull.key);
   const ready = candidates.filter((pull) => cache.pulls[pull.key]?.checks === "pass");
