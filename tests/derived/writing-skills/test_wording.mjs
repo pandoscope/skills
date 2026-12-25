@@ -27,3 +27,7 @@ test("the end-of-turn sentence names the script and the step beside it", () => {
   assert.match(line, /a skill's last step/);
   assert.doesNotMatch(line, /\balso\b/);
 });
+
+test("the copied-format sentence says whose format it means", () => {
+  assert.match(lineWith("restated here"), /^A sibling's format restated here /);
+});

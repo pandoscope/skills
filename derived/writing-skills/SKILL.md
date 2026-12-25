@@ -150,7 +150,7 @@ Record it in the frontmatter as `metadata.token-budget-approved: <ceiling>`.
 - Reference other skills by name only.
   Write the reference to degrade, because a named skill may be absent.
 - Leave a named skill's content in that skill.
-  A format restated here is **duplication** that drifts on the sibling's next edit.
+  A sibling's format restated here is **duplication** that drifts on the sibling's next edit.
   Check every claim about a sibling against it before shipping.
 - Keep cross-links resolving inside the folder.
   Invoke bundled files relative to this one, because the install path differs per project.
