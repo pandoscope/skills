@@ -642,7 +642,8 @@ It reports the outcome in one line, never blocks the stop, and runs at every `St
 While one runs, the result reads `incomplete`, so a turn that waits for its test suite does not end it
 ([skills#446](https://github.com/pandoscope/skills/issues/446)):
 a final state that an earlier `Stop` pushed is set back.
-It runs at `SessionEnd` too, so a task that never finishes, such as a server, does not leave the result `incomplete`;
+The driver ends the result at `SessionEnd` too, but the environment's setup does not register that event yet ([meta#321](https://github.com/pandoscope/meta/issues/321)).
+Until then, a task that never finishes, such as a server, keeps the result `incomplete`.
 `order/end.mjs` names each outcome.
 
 ## Review sessions

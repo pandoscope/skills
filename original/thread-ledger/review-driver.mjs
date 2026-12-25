@@ -2,8 +2,9 @@
 // The review driver — the hooks that make a waybill-fired session a review session (skills#195),
 // and the session start of every session a waybill order fired (skills#319).
 //
-// Handles `SessionStart`, `PreToolUse`, `Stop` and `SessionEnd`;
-// the environment registers each event (pandoscope/meta, `environment/setup.sh`).
+// Handles `SessionStart`, `PreToolUse`, `Stop` and `SessionEnd`.
+// The environment registers the first three events (pandoscope/meta, `environment/setup.sh`),
+// and not yet `SessionEnd` (pandoscope/meta#321).
 // Reads the hook's JSON on stdin.
 //
 // On `SessionStart` of a session that any waybill order fired, whatever its role,

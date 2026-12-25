@@ -16,6 +16,7 @@ import { describe, it } from "node:test";
 
 import { pandoscopeCommand } from "../../../original/thread-ledger/order/end.mjs";
 import {
+  DRIVER,
   IMPLEMENTER_ID,
   IMPLEMENTER_ORDER,
   ORDER_ID,
@@ -438,6 +439,27 @@ describe("implementer SessionEnd", () => {
     const r = sessionEnd();
     assert.equal(r.code, 0, r.err);
     assert.equal(calls().length, 0);
+  });
+});
+
+// The environment's setup registers no SessionEnd hook yet (pandoscope/meta#321),
+// so SKILL.md and the driver's header may not say that the end at SessionEnd runs today.
+describe("what the driver's docs say of the end at SessionEnd", () => {
+  const driver = fs.readFileSync(DRIVER, "utf8");
+  const skill = fs.readFileSync(path.join(path.dirname(DRIVER), "SKILL.md"), "utf8").replace(/\s+/g, " ");
+
+  it("SKILL.md says a task that never finishes keeps the result incomplete until meta#321 registers the event", () => {
+    const start = skill.indexOf("## Order sessions");
+    const section = skill.slice(start, skill.indexOf("## Review sessions", start));
+    assert.match(section, /does not register that event yet \(\[meta#321\]/);
+    assert.match(section, /task that never finishes[^.]* keeps the result `incomplete`/);
+    assert.doesNotMatch(section, /does not leave the result `incomplete`/);
+  });
+
+  it("the driver's header does not say the environment registers SessionEnd", () => {
+    const header = driver.slice(0, driver.indexOf("\nimport ")).replace(/\n\/\/ ?/g, " ");
+    assert.doesNotMatch(header, /environment registers each event/);
+    assert.match(header, /not yet `SessionEnd` \(pandoscope\/meta#321\)/);
   });
 });
 
