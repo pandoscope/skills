@@ -35,7 +35,7 @@ A subject held unnamed until sentence end costs a lot.
 
 ## Scope
 
-A human reads chat, so write it in natural language, tersely.
+Humans read chat, so write it in natural language, tersely.
 For files, docs, comments, commit messages and tracker text,
 follow the `writing-prose` skill if it is available.
 Without it, apply the Shared Rules below in flat sentences.
