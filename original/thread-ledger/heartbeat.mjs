@@ -25,6 +25,8 @@
 // in tests/original/reminder-heartbeat/.
 //
 //     SESSION_MEMORY_ROOT   the store clone this session writes to
+//     SESSION_MEMORY_URL    the store. When it is set, the hook accepts only a
+//                           clone that `append` without `--root` accepts (skills#494)
 //     HEARTBEAT_REPO_ROOT   directory holding the session's repo clones
 //     LEDGER_SESSION_URL    this conversation's URL — the log's identity
 //     DECISION_MEMORY_URL   the decision store, when the session has one
