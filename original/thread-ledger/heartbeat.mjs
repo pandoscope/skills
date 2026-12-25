@@ -49,7 +49,7 @@ import { fileURLToPath } from "node:url";
 import { LedgerError } from "./core.mjs";
 import { digestOf, readLog, stretchOf } from "./diligence.mjs";
 import { append, push } from "./ledger.mjs";
-import { storeSessionCache } from "./references/cache.mjs";
+import { sessionPart, storeSessionCache } from "./references/cache.mjs";
 import { pushSessionCache } from "./store/writes.mjs";
 import { runChecks } from "./checks/index.mjs";
 import { renderIfStale } from "./checks/render.mjs";
@@ -86,7 +86,7 @@ const MAX_BLOCKS = 3;
  *
  * DECISION:FALLBACK: the store refuses the push at the turn's end (skills#459).
  * Missing: the session's part of the reference cache on the store's remote.
- * In its place: the file stays in this clone, and the next turn's end
+ * In its place: the clone's local cache holds it, and the next turn's end
  * pushes it; a container lost before that starts its next run without
  * this turn's titles.
  * Told: this line on stderr; the turn ends.
@@ -103,9 +103,10 @@ function cacheNotPushed(error) {
 
 /** Keep the session's part of the reference cache on a turn that ends without a seal (skills#459). */
 function keepSessionCache(ctx) {
-  if (!storeSessionCache(ctx.root, ctx.session)) return;
+  const part = sessionPart(ctx.root, ctx.session);
+  if (!part) return;
   try {
-    pushSessionCache(ctx.root, ctx.session);
+    pushSessionCache(ctx.root, ctx.session, part);
   } catch (error) {
     if (!(error instanceof LedgerError)) throw error;
     process.stderr.write(cacheNotPushed(error));
@@ -145,8 +146,9 @@ export function run(input) {
     // session's log — not a parameter, so not choosable flatteringly.
     const file = localFile("reminder-compliance.jsonl");
     const record = complianceRecord(file, ctx, reported, "sealed", null);
-    // Written before the seal, so the seal's push carries it (skills#459).
-    const cached = storeSessionCache(ctx.root, ctx.session);
+    // Read before the seal, so a cache that does not parse stops the hook
+    // unsealed; written after it, so a refused seal leaves no file (skills#124).
+    const part = sessionPart(ctx.root, ctx.session);
     const { window, baseline } = stretchOf([...readLog(file), record], ctx.session);
     append(
       ctx.root,
@@ -159,6 +161,8 @@ export function run(input) {
       // the environment named must be able to seal its own log.
       ctx.namedItself,
     );
+    // Written before the push, which carries it (skills#459).
+    const cached = storeSessionCache(ctx.root, ctx.session, part);
     flushDiligence(ctx.root, ctx.session, window);
     // The seal protocol's third phase (skills#46): the checks gated the
     // seal — the render among them — and the seal gates this push, so
