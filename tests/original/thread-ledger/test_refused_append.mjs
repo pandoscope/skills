@@ -12,21 +12,6 @@ import { SKILL, opened, snapshot, writeLog } from "./helpers.mjs";
 
 const URL = "https://x.test/code/session_new";
 
-// Strict expected-failure helper for node:test, which has no built-in
-// one: the test passes only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 function sh(dir, ...args) {
   const result = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
   assert.equal(result.status, 0, `git ${args.join(" ")} failed:\n${result.stderr}`);
@@ -93,7 +78,7 @@ const REFUSALS = [
 
 describe("A refused append writes nothing", () => {
   for (const refusal of REFUSALS) {
-    red.fails(`leaves the root byte for byte unchanged ${refusal.name}`, () => {
+    it(`leaves the root byte for byte unchanged ${refusal.name}`, () => {
       const root = foreignRepository();
       try {
         refusal.stage(root);
@@ -110,7 +95,7 @@ describe("A refused append writes nothing", () => {
 
   // The Stop hook and `ledger references` state the URL and append
   // nothing through this call.
-  red.fails("naming the conversation by its URL creates no file", () => {
+  it("naming the conversation by its URL creates no file", () => {
     const root = foreignRepository();
     try {
       const before = snapshot(root);
