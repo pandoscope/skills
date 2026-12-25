@@ -115,7 +115,7 @@ Hunt for passages that collapse into one **leading word**:
 ## Splitting
 
 - Split **by invocation** when a distinct **leading word** triggers a part of the skill on its own, or when another skill reaches it.
-  The new description costs **context load**.
+  The split adds a description that costs **context load**.
 - Split **by sequence** to put [post-completion steps](glossary/post-completion-steps.md) behind a real context boundary.
   An inline call leaves them in context.
 - Give each **agent role** a section inside one skill.

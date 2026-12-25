@@ -31,3 +31,7 @@ test("the end-of-turn sentence names the script and the step beside it", () => {
 test("the copied-format sentence says whose format it means", () => {
   assert.match(lineWith("restated here"), /^A sibling's format restated here /);
 });
+
+test("the sentence on a split's description names the split", () => {
+  assert.match(lineWith("costs **context load**"), /^The split adds a description\b/);
+});
