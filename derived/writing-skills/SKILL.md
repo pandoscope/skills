@@ -21,30 +21,35 @@ metadata.token-budget-approved: 2500
 
 # Writing Skills
 
-A skill buys predictability: the same *process* every run, not the same output.
+A skill buys predictability: every run takes the same *process*, while the output may differ.
 
 ## Invocation
 
-- **[Model-invoked](glossary/model-invoked.md)** — the agent, or another skill, reaches it unprompted. Paid in [context load](glossary/context-load.md).
-- **[User-invoked](glossary/user-invoked.md)** — `disable-model-invocation: true`; paid in [cognitive load](glossary/cognitive-load.md). Once they outnumber what a human remembers, one names the rest.
+- The agent or another skill reaches a **[model-invoked](glossary/model-invoked.md)** skill unprompted.
+  It costs [context load](glossary/context-load.md).
+- Only a human reaches a **[user-invoked](glossary/user-invoked.md)** skill, which sets `disable-model-invocation: true`.
+  It costs [cognitive load](glossary/cognitive-load.md).
+  Once such skills outnumber what a human remembers, let one of them name the rest.
 
 ## Description
 
-Triggers only — what fires the skill, rather than how it works.
-The skill's scarcest budget: prune it harder than the body.
+The description states the triggers that fire the skill and leaves out how the skill works.
+It is the skill's scarcest budget, so prune it harder than the body.
 
-- Front-load the [leading word](glossary/leading-word.md). Invocation work happens there.
-- One trigger per branch. Synonyms renaming one branch are the same trigger twice: "build features using TDD … asks for test-first development".
-- Identity already stated in the body stays out.
+- Front-load the [leading word](glossary/leading-word.md), because that word fires the skill.
+- Write one trigger per branch.
+  Synonyms for one branch repeat its trigger: "build features using TDD … asks for test-first development".
+- Leave out identity that the body already states.
 
 ## Information hierarchy
 
-1. **Steps** in the skill file — ordered actions, the primary tier.
-2. **Reference** in the skill file — rules and definitions consulted on demand. A flat peer-set is a fine arrangement.
-3. **Disclosed reference** — pushed to a sibling file, reached by a [context pointer](glossary/context-pointer.md).
+1. **Steps** in the skill file are ordered actions, the primary tier.
+2. **Reference** in the skill file holds rules and definitions that the agent consults on demand.
+   A flat set of peers is a fine arrangement.
+3. **Disclosed reference** stands in a sibling file, which a [context pointer](glossary/context-pointer.md) reaches.
 
-Each step names the mechanism that performs it — a command, a bundled file, or the installing project's convention.
-A step with no mechanism is a wish: the agent invents one, differently each run.
+Each step names the mechanism that performs it: a command, a bundled file, or the installing project's convention.
+Without one, the agent invents a different mechanism each run.
 
 Each step ends on a [completion criterion](glossary/completion-criterion.md).
 Take the highest rung it can reach:
@@ -56,28 +61,30 @@ Take the highest rung it can reach:
 5. User-checkable by interpretation.
 
 Make the criterion exhaustive where it matters: "every rule applied", not "rules reviewed".
-A criterion missed repeatedly moves up a rung before it is reworded.
+When runs keep missing a criterion, move it up a rung before you reword it.
 
-Conditions take the same ladder: "absent from the preference set" can be checked, "no rule covers it" can only be judged —
-phrase a branching condition as a predicate against a named source wherever one exists.
+Conditions take the same ladder: "absent from the preference set" can be checked, while "no rule covers it" can only be judged.
+Phrase a branching condition as a predicate against a named source wherever one exists.
 
-Disclose by branch: inline what every run needs, push out what only some runs reach.
-A [context pointer](glossary/context-pointer.md)'s *wording*, not its target, decides how reliably it is followed — sharpen the wording before pulling material back inline.
+Disclose by branch: inline what every run needs, and push out what only some runs reach.
+When the agent misses a **context pointer**, sharpen its wording before you pull material back inline.
 
-One home per meaning, both directions: the skill carries the instruction, the linked entry the explanation — never both. A sentence whose meaning the link already carries is [duplication](glossary/duplication.md).
-Keep a rule's caveats beside it, so reading one part brings its neighbors.
+Give each meaning one home: the skill carries the instruction, and the linked glossary entry carries the explanation.
+A sentence whose meaning the link already carries is [duplication](glossary/duplication.md).
+Keep a rule's caveats beside it, so that the agent reads them together.
 
 ## The check script
 
-A skill ships `check.sh` beside its `SKILL.md`, and its last step runs it — the ladder, mechanized.
+A skill ships `check.sh` beside its `SKILL.md`, and the skill's last step runs it.
 
-- Rung-1 criteria run directly; a failure exits non-zero naming what is wrong.
-- Everything below rung 1 prints as the residue: what the agent still verifies, or what to hand the human. The residue is named, never remembered.
+- The script checks rung-1 criteria itself.
+  On a failure it names what is wrong and exits non-zero.
+- It prints every criterion below rung 1 as the residue: what the agent still verifies, or what to hand the human.
 - [Self-containment](glossary/self-containment.md) binds the script: it needs nothing outside the folder.
 
 ### Loud failures
 
-A failure the reader skims past did not happen. Every failure a skill emits takes this shape verbatim:
+Every failure that a skill emits takes this shape verbatim, so that the reader cannot skim past it:
 
 ```text
 
@@ -88,73 +95,94 @@ A failure the reader skims past did not happen. Every failure a skill emits take
 
 ```
 
-Headline in caps, blank lines around the banner, fix indented beneath. State the consequence where it is not obvious: an unrecorded ruling and a recorded one look identical afterwards. A skipped step the user must know about takes the same shape — skipping quietly is itself the failure.
+State the consequence where it is not obvious: an unrecorded ruling and a recorded one look identical afterwards.
+A skipped step that the user must know about takes the same shape, because skipping quietly is itself the failure.
 
-A skill cannot install a hook for this — hook registration is captured at CLI startup, from settings a skill folder never reaches. The last-step invocation is the portable wiring; a project may also enforce it from an end-of-turn hook, and the skill must work where none exists.
+A project may also run the check from an end-of-turn hook.
+A skill folder cannot install that hook, so the skill must work without it.
 
-Authoring or reviewing a skill ends with this folder's own `check.sh <skill-folder>`: it verifies the skill under work carries its check script — present, executable, run by its `SKILL.md` — holds the token budget, and prints the residue no script can check.
+When you finish authoring or reviewing a skill, run this folder's own `check.sh <skill-folder>`.
+It verifies that the skill ships an executable check script, that its `SKILL.md` runs the script, and that the token budget holds.
+Then verify the residue it prints, or hand it to the human.
 
 ## Leading words
 
-Hunt for passages that collapse into one [leading word](glossary/leading-word.md):
+Hunt for passages that collapse into one **leading word**:
 
-- "fast, deterministic, low-overhead" → *tight* — one quality restated.
-- "a loop you believe in" → *red* — a fuzzy gate becomes a binary observable state.
+- "fast, deterministic, low-overhead" becomes *tight*, because the three words restate one quality.
+- "a loop you believe in" becomes *red*, which turns a fuzzy gate into a binary observable state.
 
 ## Splitting
 
-- **By invocation** — a distinct leading word triggers it on its own, or another skill reaches it. Pays context load for a new description.
-- **By sequence** — to put [post-completion steps](glossary/post-completion-steps.md) behind a real context boundary; an inline call leaves them in context.
-- **By agent role** — section inside one skill. Split only when the roles share almost nothing: a near-copy per role is [duplication](glossary/duplication.md) paying a second description.
+- Split **by invocation** when a distinct **leading word** triggers a part of the skill on its own, or when another skill reaches it.
+  The new description costs **context load**.
+- Split **by sequence** to put [post-completion steps](glossary/post-completion-steps.md) behind a real context boundary.
+  An inline call leaves them in context.
+- Give each **agent role** a section inside one skill.
+  Split by role only when the roles share almost nothing, because a near-copy per role is **duplication** that pays for a second description.
 
 ## Pruning
 
-- Hunt [no-ops](glossary/no-op.md) sentence by sentence. Delete the sentence rather than trimming words from it.
+- Hunt [no-ops](glossary/no-op.md) sentence by sentence.
+  Delete the sentence rather than trimming words from it.
 - Hunt [audience drift](glossary/audience-drift.md) the same way.
-- State no fact an adjacent structure maintains. A count above a table is a second copy of the table, already drifting.
-- Prompt the positive. A prohibition survives only as a [negation](glossary/negation.md) guardrail that cannot be phrased positively, paired with what to do instead.
-- Instruct; give a reason only where it changes what the agent does. A paragraph defending the design argues with a reader already trying to follow it.
-- Write and check the prose with the `writing-prose` skill, surface `skill`; if not available notify the principal.
+- Leave a fact to the adjacent structure that maintains it.
+  A count above a table is a second copy of the table, and it drifts.
+- Prompt the positive.
+  Keep a prohibition only as a [negation](glossary/negation.md) guardrail that cannot be phrased positively, and pair it with what to do instead.
+- Give a reason only where it changes what the agent does.
+- Write and check the prose with the `writing-prose` skill for the surface `skill`.
+  If that skill is not available, notify the principal.
 
 ## Token budget
 
-1000 tokens is the default ceiling for `SKILL.md`. In exceptional cases the principal (not the agent) may authorize a higher budget through `metadata.token-budget-approved: <ceiling>` in the frontmatter, enforced by `check.sh`.
+The default ceiling for `SKILL.md` is 1000 tokens, and this folder's `check.sh` enforces it.
+In exceptional cases the principal (not the agent) may authorize a higher one.
+Record it in the frontmatter as `metadata.token-budget-approved: <ceiling>`.
 
 ## Ship self-contained
 
-[Self-containment](glossary/self-containment.md) bounds what a skill may name:
+**Self-containment** bounds what a skill may name:
 
-- Name no project-specific document paths. State the rule as a principle and use your own project as the worked example.
-- Name no tool or CLI the installing project need not have — "view the issue", not a command.
-- Reference other skills by name only, and write the reference to degrade: a named skill may be absent.
-- The named skill keeps its own content. A sibling's format restated here is [duplication](glossary/duplication.md) that drifts on the sibling's next edit, and a claim about a sibling holds only if checked against it before shipping.
-- Keep cross-links resolving inside the folder, and invoke bundled files relative to this one: the folder's install path differs per project.
-- An environment variable the skill reads is part of its contract: name it, state the unset behavior, document it where the project documents such variables.
-- The folder ships verbatim, so anything inside it installs everywhere the skill does — build artifacts and caches included.
+- Name no project-specific document paths.
+  State the rule as a principle, and use your own project as the worked example.
+- Name no tool or CLI that the installing project may lack: write "view the issue", not a command.
+- Reference other skills by name only.
+  Write the reference to degrade, because a named skill may be absent.
+- Leave a named skill's content in that skill.
+  A format restated here is **duplication** that drifts on the sibling's next edit.
+  Check every claim about a sibling against it before shipping.
+- Keep cross-links resolving inside the folder.
+  Invoke bundled files relative to this one, because the install path differs per project.
+- Treat an environment variable that the skill reads as part of its contract.
+  Name it, state what happens when it is unset, and document it where the project documents such variables.
+- Keep out of the folder whatever should not ship, such as build artifacts and caches, because the folder ships verbatim.
 
 ## Outputs that outlive the run
 
-A comment, record or question the skill posts is read later — by a human, or a session without this skill.
-The artifact carries what its reader needs: what the answer is for, where it goes next.
+The later reader of a posted comment, record or question is a human or a session without this skill.
+Put what that reader needs into the artifact: what the answer is for, and where it goes next.
 Guidance left in the skill reaches only the agent that ran it.
 
 ## Grading
 
 Run the [baseline test](glossary/baseline-test.md) before writing the skill.
-Every run where the skill went wrong becomes a scenario; the set doubles as regression tests.
-Record the agent harness and model version with each, and keep scenarios outside the folder so they never ship.
+Turn every run where the skill went wrong into a scenario, and reuse the set as regression tests.
+Record the agent harness and model version with each scenario.
+Keep the scenarios outside the folder so that they never ship.
 
-Cold-verify every documented invocation against the shipped tool — run it, or its help — from a directory the authoring session did not prepare.
-A flag that does not exist fails every run at that step, and the skill's own fallback wording disguises it as something else.
-A capability that is merely planned is named as pending, with its tracker reference.
+Cold-verify every documented invocation against the shipped tool.
+Run it, or its help, from a directory that the authoring session did not prepare.
+A flag that does not exist fails every run at that step, and the skill's own fallback wording disguises the cause.
+Name a planned capability as pending, with its tracker reference.
 
 ## Deriving from upstream
 
-Vendoring someone else's skill is a branch most runs never take: [deriving.md](deriving.md).
+To vendor someone else's skill, follow [deriving.md](deriving.md).
 
 ## Failure modes
 
-Diagnose against these by symptom; each entry carries its own cure.
+Diagnose by symptom, then apply the cure in the linked entry.
 
 | Symptom | Failure mode |
 | --- | --- |

@@ -12,21 +12,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const PROSE_CHECK = join(ROOT, "original/writing-prose/check.sh");
 const SKILL_CHECK = join(ROOT, "derived/writing-skills/check.sh");
 
-// Strict expected-failure helper, as in ../grilling/test_docs.mjs: the
-// test PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    test(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 /**
  * Runs the prose check for the surface `skill` on one skill file.
  *
@@ -43,7 +28,7 @@ function proseCheck(skill) {
   return { status: run.status, findings };
 }
 
-red.fails("writing-skills passes the prose check with no candidate left", () => {
+test("writing-skills passes the prose check with no candidate left", () => {
   assert.deepEqual(proseCheck("writing-skills"), { status: 0, findings: [] });
 });
 
