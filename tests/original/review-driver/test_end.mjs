@@ -291,6 +291,16 @@ describe("implementer Stop while a background task runs", () => {
     assert.equal(ends[0].outcome, "deferred");
     assert.equal(ends[0].order, IMPLEMENTER_ID);
   });
+
+  it("runs the end and says in the same line that the tasks are unknown when the input lacks background_tasks", () => {
+    const { calls, stop } = staged({ exit: 0, out: PUSHED });
+    const r = stop({ background_tasks: undefined });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(calls().length, 1);
+    assert.equal(lines(r.err).length, 1, r.err);
+    assert.match(r.err, /complete, pushed 1a2b3c4/);
+    assert.match(r.err, /no `background_tasks`/);
+  });
 });
 
 describe("reviewer Stop", () => {
