@@ -39,3 +39,9 @@ test("the sentence on a split's description names the split", () => {
 test("the user-invoked bullet leaves who reaches the skill to the glossary", () => {
   assert.doesNotMatch(lineWith("disable-model-invocation"), /human|reach/);
 });
+
+test("the later-reader sentence names the skill that the reader lacks", () => {
+  const line = lineWith("The later reader");
+  assert.match(line, /\ba skill posts\b/);
+  assert.doesNotMatch(line, /\bthis skill\b/);
+});

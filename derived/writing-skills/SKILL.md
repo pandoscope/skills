@@ -160,7 +160,7 @@ Record it in the frontmatter as `metadata.token-budget-approved: <ceiling>`.
 
 ## Outputs that outlive the run
 
-The later reader of a posted comment, record or question is a human or a session without this skill.
+The later reader of a comment, record or question that a skill posts is a human or a session without that skill.
 Put what that reader needs into the artifact: what the answer is for, and where it goes next.
 Guidance left in the skill reaches only the agent that ran it.
 
