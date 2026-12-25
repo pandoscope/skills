@@ -199,6 +199,13 @@ describe("ReferenceTree, the state of an order (skills#391)", () => {
     assert.match(result.stderr, new RegExp(`results/${THREE}\\.json.*does not parse`));
   });
 
+  it("names no file for a closed order whose result names no state, which its line does not need (skills#448)", () => {
+    const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: undefined } }];
+    const result = oneTurn(stateSession(orders, [[THREE, 13, "closed"]]), "Looked at sk#12.");
+    assert.ok(turnLines(result).includes(`      - CLOSED: ${named(THREE, 13)}`), result.stdout);
+    assert.doesNotMatch(result.stderr, /names no state/);
+  });
+
   it("ends a finished review whose result holds no findings list with `findings unknown`", () => {
     const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: "complete" } }];
     const lines = turnLines(oneTurn(stateSession(orders, [[THREE, 13, "open"]]), "Looked at sk#12."));
