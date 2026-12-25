@@ -50,16 +50,18 @@ function recordsFor(file, session) {
  * this hook has since added to.
  *
  * `ledger references` measures the same turn through this function
- * (skills#360). It runs as a tool call, which the platform does not
- * tell whether the hook blocked, so the log answers: the turn is still
+ * (skills#360), and so does a preflight whose hook JSON names no
+ * `stop_hook_active` (skills#362). Each runs as a tool call, which the
+ * platform does not tell whether the hook blocked, so the log answers:
+ * the turn is still
  * the blocked one when the newest Stop record blocked it and the
  * transcript holds exactly one user turn more than that record counted
  * — the block's feedback. A second user turn means the principal spoke
  * since, as after an interrupt, and a new turn began.
  *
  * The boundary is inherited from the newest Stop record, never from a
- * preflight round: preflight is a tool call too, and one run after a
- * block without the flag recorded the feedback as the turn's start.
+ * preflight round: preflight is a tool call too, and one told
+ * `stop_hook_active: false` records the feedback as the turn's start.
  *
  * @param {string} file the compliance log
  * @param {string|null} session the conversation's log name

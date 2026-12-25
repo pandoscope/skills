@@ -98,7 +98,7 @@ function lintDraft(text, ctx, config, fix) {
  *   reference in the draft is reported and never sets it
  */
 export function preflight(input, opts) {
-  const ctx = context(input);
+  const ctx = context(input, { asToolCall: true });
   ctx.preflight = true;
   let config;
   try {

@@ -504,6 +504,12 @@ waiting for the Stop hook to grade the posted reply:
 node heartbeat.mjs --preflight --draft <file> [--fix] <<< '<hook JSON>'
 ```
 
+The hook JSON need not say `stop_hook_active`.
+Without it the compliance log says whether the Stop hook holds the turn,
+so a round after a block measures the blocked turn
+([skills#362](https://github.com/pandoscope/skills/issues/362));
+with `false` the turn starts at the last user turn.
+
 Preflight runs every check against observed state with the draft
 standing in for the response, prints every verdict, and exits 1 when
 a check would fail — a report, never a gate. It does not seal, does
