@@ -33,9 +33,10 @@ import { missingReferences, referenceList } from "../references.mjs";
  * the detail names it. The preflight writes nothing.
  *
  * A result file the list could not read fails nothing: the detail names
- * it, and the turn's end prints it as the check's notice (skills#448).
+ * it, and the verdict carries its line as `unread`, which the hook
+ * prints however the turn ends (skills#448).
  *
- * @returns {{verdict: string, detail: string, reason?: string, notice?: string}}
+ * @returns {{verdict: string, detail: string, reason?: string, unread?: string}}
  */
 export function checkResponseHygiene(ctx) {
   if (!ctx.turnStart) {
@@ -71,16 +72,17 @@ export function checkResponseHygiene(ctx) {
   });
   const written = ctx.preflight ? null : writeOpen(ctx, open, tickets, now);
   const noted = [note, written].filter(Boolean).map((text) => `; ${text}`).join("");
-  const notice = unread.length ? { notice: unread.join("\n") } : {};
+  const named = unread.length ? { unread: unread.join("\n") } : {};
   if (!owed || !list) {
-    return { verdict: "pass", detail: `no thread active and no reference named — no list owed${noted}`, ...notice };
+    return { verdict: "pass", detail: `no thread active and no reference named — no list owed${noted}`, ...named };
   }
   const reply = ctx.assistantText ?? "";
   const missing = missingReferences(reply, list);
   if (!missing.length) {
-    return { verdict: "pass", detail: `the reply's list names every reference of the turn's list${noted}`, ...notice };
+    return { verdict: "pass", detail: `the reply's list names every reference of the turn's list${noted}`, ...named };
   }
   return {
+    ...named,
     verdict: "fail",
     detail: reply.trim()
       ? `the reply's list leaves out ${missing.length} reference(s), first: ${missing[0]}${noted}`

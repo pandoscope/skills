@@ -131,6 +131,12 @@ export function run(input) {
   // without ever costing a round-trip.
   const notices = verdicts.map((verdict) => verdict.notice).filter(Boolean);
 
+  // The result files a check could not read (skills#448), named however
+  // the turn ends: no block reason says anything of them. Written first,
+  // because a reason may end with a list to repeat verbatim.
+  const unread = verdicts.map((verdict) => verdict.unread).filter(Boolean);
+  if (unread.length) process.stderr.write(`${unread.join("\n")}\n`);
+
   // Green seals, and nothing else does. An unsealed tail then carries
   // exactly one meaning — the last turn did not finish its bookkeeping
   // — which is the predicate the renderer and the store's CI both read,

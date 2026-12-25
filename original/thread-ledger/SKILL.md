@@ -410,7 +410,7 @@ A pull request with such an order under it is not ready for approval.
 A copied result that does not parse leaves the findings of its review unanswered.
 The list goes on past each of these files, so the Stop hook still checks the turn
 ([skills#448](https://github.com/pandoscope/skills/issues/448)).
-The command names them on stderr, and the Stop hook at the turn's end.
+The command names them on stderr, and the Stop hook on every turn it seals, blocks or releases.
 A result without a `state` is named only where the list holds its order.
 A finished review's line ends with its finding count, such as `- no finding`.
 A build order is `DONE` once a pull request comes from its work branch, `claude/<code><n>-implement-<k>`.

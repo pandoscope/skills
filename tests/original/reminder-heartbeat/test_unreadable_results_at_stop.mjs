@@ -19,6 +19,9 @@ const PASSING = "73-the-reply-ends-with-the-list";
 /** The same turn, whose reply leaves a reference out. */
 const BLOCKING = "77-a-reference-left-out-of-the-list";
 
+/** A turn whose commit never reached its upstream, so a check other than the list's blocks it. */
+const UNPUSHED = "06-unpushed-work";
+
 /** The shortcode map of those katas, with the waybill's repository, which an order's line needs. */
 const CODES = {
   skills: "pandoscope/skills",
@@ -39,6 +42,7 @@ const SESSION_URL = `https://claude.test/code/${SESSION}`;
 /** Stage `kata` with its waybill a clone that holds `orders`. */
 function stagedWaybill(kata, orders) {
   const dir = stage(kata);
+  fs.mkdirSync(path.join(dir, "waybill"), { recursive: true });
   fs.writeFileSync(path.join(dir, "waybill", "shortcodes.json"), JSON.stringify(CODES));
   waybillOrders({ base: dir }, orders);
   return dir;
@@ -122,6 +126,42 @@ describe("The Stop hook and a result file that does not parse (skills#448)", () 
     assert.equal(result.status, 2, result.stderr);
     assert.match(result.stderr, /the reply ends with the turn's reference list/);
     assert.ok(responseVerdict(dir).detail.includes(`results/${FOREIGN}.json`), responseVerdict(dir).detail);
+  });
+});
+
+describe("The Stop hook on a turn it does not seal, beside such a file (skills#448)", () => {
+  const named = new RegExp(`results/${FOREIGN}\\.json.*does not parse`);
+
+  it("names the file ahead of the reason when the reply's list blocks the turn", () => {
+    const dir = stagedUnparsable(BLOCKING);
+    const result = fire(dir, readSpec(dir));
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, named);
+    // The reason ends with the list to repeat verbatim, so nothing follows it.
+    assert.ok(result.stderr.search(named) < result.stderr.indexOf("The turn is not complete"), result.stderr);
+  });
+
+  it("names the file when another check blocks the turn", () => {
+    const dir = stagedUnparsable(UNPUSHED);
+    const result = fire(dir, readSpec(dir));
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /Unpushed: skills/);
+    assert.match(result.stderr, named);
+  });
+
+  it("names the file when it releases the turn unsealed over another check", () => {
+    const dir = stagedUnparsable(UNPUSHED);
+    const result = fire(dir, { ...readSpec(dir), stop_hook_active: true });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /released UNSEALED/);
+    assert.match(result.stderr, named);
+  });
+
+  it("names the file on an observed turn, which it never blocks", () => {
+    const dir = stagedUnparsable(UNPUSHED);
+    const result = fire(dir, { ...readSpec(dir), observe: true });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, named);
   });
 });
 

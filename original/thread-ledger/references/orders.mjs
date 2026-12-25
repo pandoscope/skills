@@ -84,7 +84,7 @@ function batch(repo, specs) {
  * DECISION:FALLBACK: an order's result file does not parse (skills#448).
  * Missing: the order's state, its session and its findings.
  * In their place: a result that holds none of them, so the order's line reads UNKNOWN.
- * Told: `unread`, which `ledger references` prints to stderr and the Stop hook prints at the turn's end.
+ * Told: `unread`, which `ledger references` prints to stderr and the Stop hook prints however the turn ends.
  * Test: "checks the turn and names a foreign order's result file that does not parse"
  * in test_unreadable_results_at_stop.mjs.
  *
@@ -251,7 +251,7 @@ export function readDispositions(waybill, names, closed = []) {
     // DECISION:FALLBACK: a closed review's copied result does not parse (skills#448).
     // Missing: the number of findings its disposition file must answer.
     // In its place: the review's findings do not count as answered, so its pull request is not ready for approval.
-    // Told: `unread`, which `ledger references` prints to stderr and the Stop hook prints at the turn's end.
+    // Told: `unread`, which `ledger references` prints to stderr and the Stop hook prints however the turn ends.
     // Test: "counts a closed review whose copied result does not parse as not answered, and names the copy"
     // in test_reference_sections.mjs.
     let data = null;

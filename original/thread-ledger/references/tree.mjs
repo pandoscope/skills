@@ -437,7 +437,7 @@ export function treeKeys(nodes) {
  * In its place: `UNKNOWN`, on the order's line, which counts as unfinished: the pull request
  * under it is not ready for approval.
  * Told: the line itself, and the line that names the file, which `ledger references` prints to
- * stderr and the Stop hook prints at the turn's end.
+ * stderr and the Stop hook prints however the turn ends.
  * Test: "checks the turn, shows the order as UNKNOWN and names its file"
  * in test_unreadable_results_at_stop.mjs, and "leaves out a pull request with a fix order
  * whose state is UNKNOWN" in test_reference_sections.mjs.
