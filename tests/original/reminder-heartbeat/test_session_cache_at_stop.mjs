@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 
+import { snapshot } from "../thread-ledger/helpers.mjs";
 import { fakeGh, git, issue } from "../thread-ledger/reference_fixtures.mjs";
 import { HEARTBEAT, SKILL, fire, readSpec, stage } from "./staging.mjs";
 
@@ -20,6 +21,21 @@ const PASSING = "73-the-reply-ends-with-the-list";
 const BLOCKING = "77-a-reference-left-out-of-the-list";
 
 const SESSION = "session_kata_clean";
+
+// Strict expected-failure helper for node:test, which has no built-in
+// one: the test passes only while its body fails.
+const red = {
+  fails(name, fn) {
+    it(name, async () => {
+      try {
+        await fn();
+      } catch {
+        return;
+      }
+      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
+    });
+  },
+};
 
 function urlOf(session) {
   return `https://claude.test/code/${session}`;
@@ -193,6 +209,19 @@ describe("The turn's end pushes the session's part of the reference cache (skill
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stderr, /not its default branch/);
     assert.equal(git(s.origin, "rev-parse", "main"), head);
+  });
+
+  red.fails("leaves a store off its default branch byte for byte unchanged when it refuses the seal (skills#124)", () => {
+    const s = stagedStore(PASSING);
+    listReferences(s);
+    git(s.store, "rm", "-q", `ledger/${SESSION}.url`);
+    git(s.store, "commit", "-q", "-m", "chore: record no URL");
+    git(s.store, "checkout", "-q", "-b", "feature");
+    const before = snapshot(s.store);
+    const result = stop(s);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /not its default branch "main"[^]*Nothing was written/);
+    assert.deepEqual(snapshot(s.store), before);
   });
 
   it("writes one file per session when two sessions end their turns at the same time", async () => {
