@@ -11,6 +11,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 import { turnBoundary } from "../../../original/thread-ledger/compliance.mjs";
+import { lastUserTurnAt } from "../../../original/thread-ledger/core.mjs";
 
 const SESSION = "session_turn";
 const OPENED = "2026-12-10T10:00:00.000Z";
@@ -94,5 +95,58 @@ describe("TurnBoundary", () => {
   it("returns null for a transcript that holds no user turn", () => {
     const file = log(BLOCKED);
     assert.equal(turnBoundary(file, SESSION, ""), null);
+  });
+});
+
+/** `records` as transcript JSONL. */
+function jsonl(...records) {
+  return records.map((record) => JSON.stringify(record)).join("\n") + "\n";
+}
+
+/** A user record Claude Code marks as meta, carrying `fields` as Claude Code 2.1.358 writes them. */
+function meta(at, text, fields) {
+  return { ...user(at, [{ type: "text", text }]), isMeta: true, ...fields };
+}
+
+/** The user record a blocking Stop's feedback leaves. */
+const stopFeedback = (at) => meta(at, "Stop hook feedback: the turn is not complete.", { hookFeedback: 20 });
+
+/** The user record a Skill call leaves; only a skill's first load carries `invokedSkill`. */
+function skillRecord(at, text, fields = {}) {
+  return meta(at, text, { turnCompanion: true, sourceToolUseID: "toolu_skill", ...fields });
+}
+
+const firstLoad = (at) =>
+  skillRecord(at, "Base directory for this skill: /x", { invokedSkill: { name: "x", path: "/x/SKILL.md" } });
+const repeatedLoad = (at) => skillRecord(at, "Skill /x is already loaded above; instructions unchanged.");
+
+describe("TurnBoundary over meta records (skills#473)", () => {
+  it("a message from another session starts a turn", () => {
+    const message = meta(NEXT, "A message from another session.", { origin: { kind: "peer" } });
+    assert.equal(lastUserTurnAt(jsonl(user(OPENED, "the task"), message)), NEXT);
+  });
+
+  it("a scheduled wake-up starts a turn", () => {
+    const wakeup = meta(NEXT, "Check the build.", { wakeupSource: "schedule_wakeup" });
+    assert.equal(lastUserTurnAt(jsonl(user(OPENED, "the task"), wakeup)), NEXT);
+  });
+
+  it("the feedback of a blocking Stop keeps the turn it held", () => {
+    const text = jsonl(user(OPENED, "the task"), stopFeedback(FEEDBACK));
+    assert.equal(turnBoundary(log(BLOCKED), SESSION, text), OPENED);
+    assert.equal(turnBoundary(log(BLOCKED), SESSION, text, true), OPENED);
+  });
+
+  it("the first load of a skill leaves the turn's start where it was", () => {
+    assert.equal(lastUserTurnAt(jsonl(user(OPENED, "the task"), firstLoad(NEXT))), OPENED);
+  });
+
+  it("a repeated load of a skill leaves the turn's start where it was", () => {
+    assert.equal(lastUserTurnAt(jsonl(user(OPENED, "the task"), repeatedLoad(NEXT))), OPENED);
+  });
+
+  it("a skill load after a blocking Stop keeps the blocked turn", () => {
+    const text = jsonl(user(OPENED, "the task"), stopFeedback(FEEDBACK), firstLoad(NEXT));
+    assert.equal(turnBoundary(log(BLOCKED), SESSION, text), OPENED);
   });
 });
