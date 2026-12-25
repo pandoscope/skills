@@ -382,7 +382,14 @@ function endImplementer(input) {
     return 0;
   }
   if (!order || order.role !== "implementer") return 0;
+  // DECISION:FALLBACK — missing: `background_tasks` in the Stop input
+  // (a Claude Code without the field, or its task registry out of reach).
+  // In its place the driver ends the result as if no task ran: a result never ended would hide every worker's end.
+  // The session is told in the outcome line, and the driver's log records the same line.
+  // Test: test_end.mjs, "… when the input lacks background_tasks".
+  const known = Array.isArray(input.background_tasks);
   const ended = endResult(order, process.env, input.background_tasks ?? []);
+  if (!known) ended.line += " The Stop input has no `background_tasks`, so a task may still run.";
   process.stderr.write(`${ended.line}\n`);
   logEnd(logFile, { event: "end", session, order: order.orderId, outcome: ended.outcome, exit: ended.exit, line: ended.line });
   return 0;
