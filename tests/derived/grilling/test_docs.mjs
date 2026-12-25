@@ -542,3 +542,14 @@ test("promoting.md § A promotion on an older branch stops on records without a 
     "the override carries the principal's sentence as written",
   );
 });
+
+red.fails("promoting.md § A promotion on an older branch keeps the sentence the principal's and states what the override does not cover", () => {
+  const older = skillSection("promoting.md", OLDER_BRANCH);
+  assert.match(older, /session never writes the sentence itself/, "the sentence is the principal's own");
+  assert.match(older, /record that names another session is refused with the override too/, "the tool's refusal that no override answers");
+  assert.match(
+    older,
+    /only while that branch's pull request is open, with the override too/,
+    "the tool asks an open pull request of an older branch, override or not",
+  );
+});
