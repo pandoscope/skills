@@ -23,7 +23,9 @@ export function findChrome({ env = process.env, root = "/opt/pw-browsers" } = {}
   const candidates = [env.CHROME_BIN].filter(Boolean);
   if (fs.existsSync(root)) {
     for (const dir of fs.readdirSync(root)) {
-      candidates.push(path.join(root, dir, "chrome-linux", "chrome"));
+      for (const layout of ["chrome-linux", "chrome-linux64"]) {
+        candidates.push(path.join(root, dir, layout, "chrome"));
+      }
     }
   }
   for (const name of ["google-chrome", "chromium-browser", "chromium"]) {

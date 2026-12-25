@@ -10,21 +10,6 @@ import { describe, it } from "node:test";
 
 import { findChrome } from "./find_chrome.mjs";
 
-// Strict expected-failure helper, as in tests/derived/grilling: the test
-// PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 /**
  * A browser directory holding one revision with one binary.
  *
@@ -50,7 +35,7 @@ describe("findChrome, with no variable set", () => {
     assert.equal(findChrome({ env: {}, root }), chrome);
   });
 
-  red.fails("finds a preinstalled browser under chrome-linux64", (t) => {
+  it("finds a preinstalled browser under chrome-linux64", (t) => {
     const { root, chrome } = preinstalled(t, "chrome-linux64");
     assert.equal(findChrome({ env: {}, root }), chrome);
   });
