@@ -16,7 +16,7 @@
 // On `Stop` of a session that a waybill order with `role: implementer` fired,
 // the driver runs `pandoscope result end`, which pushes the end of the result on the order's branch,
 // and reports its outcome in one line: `order/end.mjs` (skills#409).
-// It runs at every Stop and never blocks one.
+// It runs at every Stop with no background task still running (skills#446), and never blocks one.
 //
 //     Stop         exit 0 + stderr        the end, a failed end, or why nothing is pushed
 //
@@ -83,6 +83,7 @@ const MAX_BLOCKS = 3;
  * @property {string} [transcript_path]
  * @property {string} [session_id]
  * @property {boolean} [stop_hook_active]
+ * @property {import("./order/end.mjs").BackgroundTask[]} [background_tasks]  Stop only: the tasks still in flight
  */
 /**
  * @typedef {object} Ctx
@@ -381,7 +382,7 @@ function endImplementer(input) {
     return 0;
   }
   if (!order || order.role !== "implementer") return 0;
-  const ended = endResult(order, process.env);
+  const ended = endResult(order, process.env, input.background_tasks ?? []);
   process.stderr.write(`${ended.line}\n`);
   logEnd(logFile, { event: "end", session, order: order.orderId, outcome: ended.outcome, exit: ended.exit, line: ended.line });
   return 0;

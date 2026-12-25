@@ -2,13 +2,16 @@
 //
 // `pandoscope result end` (pandoscope#175) reads the implementer's work from git
 // and pushes the end, `complete` or `failed` with `error`, as one commit on the order's branch.
-// The driver runs it at every Stop of an implementer session that an order fired,
-// so a turn that ends while work is under way is overwritten by the next one,
+// The driver runs it at every Stop of an implementer session that an order fired and that has no background task running,
+// so a later turn's end overwrites an earlier one,
 // and reports its outcome in one line. It never blocks the stop:
 //
 //     exit 0   the end is pushed, or origin's order branch holds it already
 //     exit 2   a `failed` end is pushed; its lines name the causes
 //     exit 1   nothing is pushed; its line names the cause
+//
+// A Stop with a background task still running is no end of the work: the task's result wakes the session again.
+// The driver then runs nothing and leaves the result as it is (skills#446).
 //
 // An older pandoscope has no `result end`: argparse refuses the command with "invalid choice" and exit 2.
 
@@ -16,7 +19,12 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 
 /** @typedef {import("./order.mjs").Order} Order */
-/** @typedef {"complete" | "failed" | "not ended" | "no command"} Outcome */
+/** @typedef {"complete" | "failed" | "not ended" | "no command" | "deferred"} Outcome */
+/**
+ * One entry of the Stop input's `background_tasks`, a task still in flight whatever its status
+ * (https://code.claude.com/docs/en/hooks#stop-input).
+ * @typedef {{ id: string, type: string }} BackgroundTask
+ */
 
 /**
  * The command that runs the session's pandoscope.
@@ -47,16 +55,27 @@ function said(text) {
 }
 
 /**
- * Runs `pandoscope result end` for the order and reads its outcome.
+ * Runs `pandoscope result end` for the order and reads its outcome,
+ * unless a background task of the session still runs.
  * @param {Order} order
  * @param {Record<string, string | undefined>} env the hook's environment
+ * @param {BackgroundTask[]} tasks the session's background tasks still in flight
  * @returns {{ outcome: Outcome, exit: number | null, line: string }}
+ *   `deferred` with a null exit when `tasks` holds one, nothing run — `line` names each task;
  *   `complete` on exit 0;
  *   `failed` on exit 2 with lines of `result end`, a failed end it pushed;
  *   `no command` on exit 2 with argparse's "invalid choice" and no line of `result end`;
  *   `not ended` otherwise, nothing pushed — `line` names the cause
  */
-export function endResult(order, env) {
+export function endResult(order, env, tasks) {
+  if (tasks.length) {
+    const named = tasks.map((t) => `${t.type} ${t.id}`).join(", ");
+    return {
+      outcome: "deferred",
+      exit: null,
+      line: `The driver left the result of ${order.orderId} as it is, nothing is pushed: background tasks still run (${named}).`,
+    };
+  }
   const command = [...pandoscopeCommand(env, order.root), "result", "end", "--session-root", order.root];
   const r = spawnSync(command[0], command.slice(1), { cwd: order.root, env, encoding: "utf8" });
   const out = said(r.stdout ?? "");

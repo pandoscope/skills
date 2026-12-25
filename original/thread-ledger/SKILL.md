@@ -638,7 +638,9 @@ in `CCR_TRIGGER_REPO` and `CCR_TRIGGER_PR_NUMBER`.
 
 On `Stop` of a session that an order with `role: implementer` fired,
 the driver runs `pandoscope result end`, which pushes the end of the result on the order's branch (skills#409).
-It reports the outcome in one line, never blocks the stop, and runs at every `Stop`;
+It reports the outcome in one line, never blocks the stop, and runs at every `Stop` with no background task still running.
+While one runs, the result stays as it is, so a turn that waits for its test suite does not end it
+([skills#446](https://github.com/pandoscope/skills/issues/446));
 `order/end.mjs` names each outcome.
 
 ## Review sessions
