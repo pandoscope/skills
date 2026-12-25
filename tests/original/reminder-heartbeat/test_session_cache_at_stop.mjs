@@ -22,21 +22,6 @@ const BLOCKING = "77-a-reference-left-out-of-the-list";
 
 const SESSION = "session_kata_clean";
 
-// Strict expected-failure helper for node:test, which has no built-in
-// one: the test passes only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 function urlOf(session) {
   return `https://claude.test/code/${session}`;
 }
@@ -211,7 +196,7 @@ describe("The turn's end pushes the session's part of the reference cache (skill
     assert.equal(git(s.origin, "rev-parse", "main"), head);
   });
 
-  red.fails("leaves a store off its default branch byte for byte unchanged when it refuses the seal (skills#124)", () => {
+  it("leaves a store off its default branch byte for byte unchanged when it refuses the seal (skills#124)", () => {
     const s = stagedStore(PASSING);
     listReferences(s);
     git(s.store, "rm", "-q", `ledger/${SESSION}.url`);
