@@ -5,6 +5,9 @@
 // Staged with real clones and bare origins, and a fake pandoscope that answers as `result end` does
 // (pandoscope#175: exit 0 complete, exit 2 a pushed failed end, exit 1 nothing pushed)
 // or as an older release without the command (argparse's "invalid choice", exit 2).
+//
+// A Stop whose input names a task in `background_tasks` leaves the result as it is (skills#446):
+// https://code.claude.com/docs/en/hooks#stop-input.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -12,9 +15,22 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 import { pandoscopeCommand } from "../../../original/thread-ledger/order/end.mjs";
-import { IMPLEMENTER_ID, IMPLEMENTER_ORDER, ORDER_ID, driverLog, fire, resultFor, stage, writeResult } from "./fixtures.mjs";
+import {
+  IMPLEMENTER_ID,
+  IMPLEMENTER_ORDER,
+  ORDER_ID,
+  driverLog,
+  fire,
+  resultFor,
+  sh,
+  stage,
+  writeResult,
+} from "./fixtures.mjs";
 
-const STOP = { hook_event_name: "Stop" };
+const STOP = { hook_event_name: "Stop", background_tasks: [] };
+// Entries of `background_tasks` as the hooks reference documents them.
+const SUITE = { id: "task-001", type: "shell", status: "running", description: "run\nthe suite", command: "make test" };
+const HELPER = { id: "task-002", type: "subagent", status: "pending", description: "read the docs", agent_type: "Explore" };
 
 const FAKE_PANDOSCOPE = `#!/usr/bin/env node
 "use strict";
@@ -23,6 +39,20 @@ fs.appendFileSync(process.env.FAKE_PANDOSCOPE_LOG, JSON.stringify({ args: proces
 process.stdout.write(process.env.FAKE_PANDOSCOPE_OUT || "");
 process.stderr.write(process.env.FAKE_PANDOSCOPE_ERR || "");
 process.exit(Number(process.env.FAKE_PANDOSCOPE_EXIT || "0"));
+`;
+
+// Pushes a failed end on the order's branch, as `result end` does for a build whose branch is not on origin.
+const PUSHING_PANDOSCOPE = `#!/usr/bin/env node
+"use strict";
+const fs = require("node:fs");
+const { execFileSync } = require("node:child_process");
+const [file, cwd, ref] = [process.env.FAKE_RESULT, process.env.FAKE_WAYBILL, process.env.CCR_TRIGGER_HEAD_REF];
+const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+fs.writeFileSync(file, JSON.stringify({ ...doc, state: "failed", error: "the branch is not on origin" }));
+execFileSync("git", ["commit", "-q", "-m", "result: end", "--", file], { cwd });
+execFileSync("git", ["push", "-q", "origin", "HEAD:refs/heads/" + ref], { cwd });
+process.stdout.write("result end: failed, pushed\\n");
+process.exit(2);
 `;
 
 /**
@@ -210,6 +240,56 @@ describe("implementer Stop", () => {
     assert.equal(r.code, 0, r.err);
     assert.equal(r.err, "");
     assert.equal(calls().length, 0);
+  });
+});
+
+describe("implementer Stop while a background task runs", () => {
+  for (const [name, tasks, named] of /** @type {[string, Record<string, string>[], RegExp][]} */ ([
+    ["a shell command", [SUITE], /shell task-001/],
+    ["a subagent that is not running yet", [HELPER], /subagent task-002/],
+    ["several tasks", [SUITE, HELPER], /shell task-001, subagent task-002/],
+  ])) {
+    it(`does not run the end, names the task in one line, and passes: ${name}`, () => {
+      const { calls, stop } = staged({ exit: 2, out: FAILED });
+      const r = stop({ background_tasks: tasks });
+      assert.equal(r.code, 0, r.err);
+      assert.deepEqual(calls(), []);
+      assert.equal(lines(r.err).length, 1, r.err);
+      assert.match(r.err, /nothing is pushed/);
+      assert.match(r.err, named);
+    });
+  }
+
+  it("leaves the pushed result incomplete until a Stop with no background task ends it", () => {
+    const { s, stop } = staged({ exit: 0 });
+    const pushing = path.join(s.root, "pushing-pandoscope.cjs");
+    fs.writeFileSync(pushing, PUSHING_PANDOSCOPE);
+    const env = { REINSET_PANDOSCOPE: `node ${pushing}`, FAKE_RESULT: s.result, FAKE_WAYBILL: s.waybill };
+    const state = () =>
+      JSON.parse(sh(s.root, "git", "--git-dir", s.origins.waybill, "show", `${s.ref}:results/${s.id}.json`)).state;
+    assert.equal(fire(s, { hook_event_name: "SessionStart" }).code, 0);
+    stop({ background_tasks: [SUITE] }, env);
+    assert.equal(state(), "incomplete");
+    stop({}, env);
+    assert.equal(state(), "failed");
+  });
+
+  it("runs the end at the later Stop, once the task has finished", () => {
+    const { calls, stop } = staged({ exit: 0, out: PUSHED });
+    stop({ background_tasks: [SUITE] });
+    assert.equal(calls().length, 0);
+    const r = stop();
+    assert.equal(calls().length, 1);
+    assert.match(r.err, /complete, pushed 1a2b3c4/);
+  });
+
+  it("records the deferred end in the driver's log", () => {
+    const { s, stop } = staged({ exit: 0, out: PUSHED });
+    stop({ background_tasks: [SUITE] });
+    const ends = driverLog(s).filter((r) => r.event === "end");
+    assert.equal(ends.length, 1, JSON.stringify(driverLog(s)));
+    assert.equal(ends[0].outcome, "deferred");
+    assert.equal(ends[0].order, IMPLEMENTER_ID);
   });
 });
 
