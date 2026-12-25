@@ -138,20 +138,6 @@ const REVIEW_PULLS = [
   [CLOSED, 16, "closed"],
 ];
 
-// Strict expected-failure helper: the test PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 describe("ReferenceTree, the state of an order (skills#391)", () => {
   it("shows PLACED for an order whose branch holds no result file", () => {
     const lines = turnLines(oneTurn(stateSession(REVIEWS, REVIEW_PULLS), "Looked at sk#12."));
@@ -287,7 +273,7 @@ describe("SKILL.md on the state of an order (skills#391)", () => {
     assert.match(section, /`complete`/);
   });
 
-  red.fails("says what a result file the heartbeat cannot read costs (skills#448)", () => {
+  it("says what a result file the heartbeat cannot read costs (skills#448)", () => {
     assert.match(section, /does not parse, or names no `state`/);
     assert.match(section, /`UNKNOWN`/);
     assert.match(section, /checks the turn/);

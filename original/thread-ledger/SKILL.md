@@ -405,6 +405,13 @@ a longer title is cut at a word boundary and ends in "…"
 An order's line links the order's name to its waybill pull request.
 It opens with `PLACED` while its branch holds no result file, `RUNNING` while the result file says `incomplete`,
 `DONE` once it says `complete`, and `CLOSED` once its waybill pull request is closed.
+An order reads `UNKNOWN` when its result file does not parse, or names no `state`.
+A pull request with such an order under it is not ready for approval.
+A copied result that does not parse leaves the findings of its review unanswered.
+The list goes on past each of these files, so the Stop hook still checks the turn
+([skills#448](https://github.com/pandoscope/skills/issues/448)).
+The command names them on stderr, and the Stop hook at the turn's end.
+A result without a `state` is named only where the list holds its order.
 A finished review's line ends with its finding count, such as `- no finding`.
 A build order is `DONE` once a pull request comes from its work branch, `claude/<code><n>-implement-<k>`.
 Where the order's result file names a session, an arrow and the session's link follow.
