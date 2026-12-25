@@ -24,6 +24,7 @@ import {
   pullFrom,
   recordsPr,
   references,
+  replaceResult,
   sessionRoot,
   transcriptOf,
   turnPart,
@@ -137,6 +138,20 @@ const REVIEW_PULLS = [
   [CLOSED, 16, "closed"],
 ];
 
+// Strict expected-failure helper: the test PASSES only while its body fails.
+const red = {
+  fails(name, fn) {
+    it(name, async () => {
+      try {
+        await fn();
+      } catch {
+        return;
+      }
+      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
+    });
+  },
+};
+
 describe("ReferenceTree, the state of an order (skills#391)", () => {
   it("shows PLACED for an order whose branch holds no result file", () => {
     const lines = turnLines(oneTurn(stateSession(REVIEWS, REVIEW_PULLS), "Looked at sk#12."));
@@ -178,13 +193,24 @@ describe("ReferenceTree, the state of an order (skills#391)", () => {
     assert.deepEqual(strays, []);
   });
 
-  it("fails, naming the order, when its result file names no state", () => {
-    const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: undefined } }];
+  red.fails("shows UNKNOWN for an order whose result file names no state, and names the file on stderr (skills#448)", () => {
+    const orders = [
+      { name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], session: "session_r3", result: { state: undefined } },
+    ];
+    const result = oneTurn(stateSession(orders, [[THREE, 13, "open"]]), "Looked at sk#12.");
+    const lines = turnLines(result);
+    assert.ok(lines.includes(`      - UNKNOWN: ${named(THREE, 13)} -> ${sessionLink("session_r3")}`), lines.join("\n"));
+    assert.match(result.stderr, new RegExp(`results/${THREE}\\.json.*names no state`));
+  });
+
+  red.fails("shows UNKNOWN for an order whose result file does not parse (skills#448)", () => {
+    const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"] }];
     const s = stateSession(orders, [[THREE, 13, "open"]]);
-    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked at sk#12.", "t1"));
-    const result = references(s, transcript);
-    assert.notEqual(result.status, 0, result.stdout);
-    assert.match(result.stderr, new RegExp(`${THREE}.*names no state`));
+    replaceResult(s, THREE, "{ a torn result");
+    const result = oneTurn(s, "Looked at sk#12.");
+    const lines = turnLines(result);
+    assert.ok(lines.includes(`      - UNKNOWN: ${named(THREE, 13)}`), lines.join("\n"));
+    assert.match(result.stderr, new RegExp(`results/${THREE}\\.json.*does not parse`));
   });
 
   it("ends a finished review whose result holds no findings list with `findings unknown`", () => {

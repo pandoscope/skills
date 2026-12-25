@@ -5,12 +5,13 @@
 // the hook names the file and checks the turn's bookkeeping as before.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 
-import { replaceResult, waybillOrders } from "../thread-ledger/reference_fixtures.mjs";
-import { fire, readSpec, stage } from "./staging.mjs";
+import { fakeGh, issue, orderPull, pull, replaceResult, waybillOrders } from "../thread-ledger/reference_fixtures.mjs";
+import { SKILL, fire, readSpec, stage } from "./staging.mjs";
 
 /** A turn that opened a thread for skills#99; its reply passes. */
 const PASSING = "73-the-reply-ends-with-the-list";
@@ -28,6 +29,13 @@ const CODES = {
 /** Another session's review order, of a ticket this session never named. */
 const FOREIGN = "review_spec-fidelity_opus_sk7_1";
 
+/** Another session's review order, of a pull request of this session's earlier thread. */
+const REVIEW = "review_spec-fidelity_opus_sk41_1";
+
+/** The session of the katas' log. */
+const SESSION = "session_kata_clean";
+const SESSION_URL = `https://claude.test/code/${SESSION}`;
+
 /** Stage `kata` with its waybill a clone that holds `orders`. */
 function stagedWaybill(kata, orders) {
   const dir = stage(kata);
@@ -41,6 +49,52 @@ function stagedUnparsable(kata) {
   const order = { name: FOREIGN, subject: "pandoscope/skills#7", tickets: ["pandoscope/skills#6"] };
   const dir = stagedWaybill(kata, [order]);
   replaceResult({ base: dir }, FOREIGN, "{ a torn result");
+  return dir;
+}
+
+/** Put an earlier thread with a pull request into the session's log, before the turn. */
+function recordEarlierThread(dir) {
+  const log = path.join(dir, "store", "ledger", `${SESSION}.jsonl`);
+  const lines = fs.readFileSync(log, "utf8").trimEnd().split("\n");
+  const anchor = { session: SESSION, msg: 1, url: SESSION_URL };
+  const earlier = [
+    { ev: "opened", thread: "earlier-work", title: "Earlier work", ticket: "pandoscope/skills#40", at: "2026-08-03T09:50:00+00:00", anchor },
+    { ev: "progress", thread: "earlier-work", pct: 50, pr: "pandoscope/skills#41", at: "2026-08-03T09:51:00+00:00", anchor },
+  ];
+  lines.splice(-1, 0, ...earlier.map((event) => JSON.stringify(event)));
+  fs.writeFileSync(log, `${lines.join("\n")}\n`);
+}
+
+/** Run `ledger references`, as the session does before its turn ends: the cache then holds what the Stop reads. */
+function listReferences(dir) {
+  const bin = fakeGh(path.join(dir, "bin"), {
+    "repos/pandoscope/skills/issues/99": issue(99, "Roll the hygiene rules out"),
+    "repos/pandoscope/skills/issues/97": issue(97, "Hygiene rules, part one", "closed"),
+    "repos/pandoscope/skills/issues/40": issue(40, "Earlier work"),
+    "repos/pandoscope/skills/issues/41": pull(41, "Earlier work, part one", { body: "CLOSES #40" }),
+    [`repos/pandoscope/waybill/pulls?state=all&head=pandoscope:order/${REVIEW}`]: [orderPull(5, REVIEW)],
+  });
+  const args = ["--root", path.join(dir, "store"), "--session-url", SESSION_URL, "--transcript", path.join(dir, "transcript.jsonl")];
+  const result = spawnSync(
+    process.execPath,
+    [path.join(SKILL, "ledger.mjs"), ...args, "references", "--repos", path.join(dir, "repos")],
+    { encoding: "utf8", env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: path.join(dir, "home") } },
+  );
+  assert.equal(result.status, 0, result.stderr);
+}
+
+/**
+ * The turn the ticket reports: after the session listed its references,
+ * another session's review result arrives with neither a state nor a
+ * session id.
+ */
+function stagedStateless() {
+  const order = { name: REVIEW, subject: "pandoscope/skills#41", tickets: ["pandoscope/skills#40"], result: { state: "incomplete" } };
+  const dir = stagedWaybill(PASSING, [order]);
+  recordEarlierThread(dir);
+  listReferences(dir);
+  const result = { order_id: REVIEW, findings: [], head: "0123abc", model_tier: "opus", pass: "spec-fidelity", pr: "pandoscope/skills#41" };
+  replaceResult({ base: dir }, REVIEW, JSON.stringify(result));
   return dir;
 }
 
@@ -68,5 +122,31 @@ describe("The Stop hook and a result file that does not parse (skills#448)", () 
     assert.equal(result.status, 2, result.stderr);
     assert.match(result.stderr, /the reply ends with the turn's reference list/);
     assert.ok(responseVerdict(dir).detail.includes(`results/${FOREIGN}.json`), responseVerdict(dir).detail);
+  });
+});
+
+// Strict expected-failure helper: the test PASSES only while its body fails.
+const red = {
+  fails(name, fn) {
+    it(name, async () => {
+      try {
+        await fn();
+      } catch {
+        return;
+      }
+      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
+    });
+  },
+};
+
+describe("The Stop hook and a result file that names no state (skills#448)", () => {
+  red.fails("checks the turn, shows the order as UNKNOWN and names its file", () => {
+    const dir = stagedStateless();
+    const result = fire(dir, readSpec(dir));
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(responseVerdict(dir).verdict, "pass");
+    assert.match(result.stderr, new RegExp(`results/${REVIEW}\\.json.*names no state`));
+    const open = fs.readFileSync(path.join(dir, "repos", "open-in-session.md"), "utf8");
+    assert.ok(open.includes(`- UNKNOWN: [${REVIEW}](https://github.com/pandoscope/waybill/pull/5)`), open);
   });
 });
