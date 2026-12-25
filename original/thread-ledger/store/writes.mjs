@@ -30,7 +30,49 @@ import { checkSessionFile, countUserMessages } from "./identity.mjs";
  * anything is written; and it applies only when the store is its own
  * repository, because a bare log directory has no push to protect and
  * `git -C` would otherwise judge whatever repo happens to enclose it.
+ *
+ * The heartbeat calls it on the store it judges, so it writes nothing to
+ * a clone that an append refuses (skills#506).
+ *
+ * @param {string} root the store
+ * @throws {LedgerError} when the store is its own repository and stands
+ *   on another branch than the default, or on a detached HEAD
  */
+export function requireDefaultBranch(root) {
+  let top;
+  try {
+    top = git(root, "rev-parse", "--show-toplevel").trim();
+  } catch {
+    return; // not a repository — there is no push for the guard to gate
+  }
+  if (fs.realpathSync(top) !== fs.realpathSync(root)) return;
+  // What the push targets: the remote's default branch when the clone
+  // recorded one, else the `main` that pushWithRebase is written against.
+  let target = "main";
+  try {
+    const ref = git(root, "symbolic-ref", "-q", "refs/remotes/origin/HEAD").trim();
+    if (ref) target = ref.replace("refs/remotes/origin/", "");
+  } catch {
+    // No origin/HEAD recorded; the hardcoded push target stands.
+  }
+  let head = null;
+  try {
+    head = git(root, "symbolic-ref", "--short", "-q", "HEAD").trim() || null;
+  } catch {
+    // Detached HEAD: no branch name at all.
+  }
+  if (head === target) return;
+  throw new LedgerError(
+    `the store clone is on ${head ? JSON.stringify(head) : "a detached HEAD"}, ` +
+      `not its default branch ${JSON.stringify(target)}. The store is worked on ` +
+      `its default branch: an append pushes HEAD there, so whatever this branch ` +
+      `carries would be published to ${JSON.stringify(target)} unreviewed. ` +
+      `Nothing was written. Reconcile the clone (git checkout ${target}) and ` +
+      `re-run the append.`,
+  );
+}
+
+
 /**
  * Fast-forward the store before a render reads it (skills#52).
  *
@@ -64,41 +106,6 @@ export function pullForRender(root) {
     );
     return "Possibly outdated: the store could not be fast-forwarded before this render.";
   }
-}
-
-
-function requireDefaultBranch(root) {
-  let top;
-  try {
-    top = git(root, "rev-parse", "--show-toplevel").trim();
-  } catch {
-    return; // not a repository — there is no push for the guard to gate
-  }
-  if (fs.realpathSync(top) !== fs.realpathSync(root)) return;
-  // What the push targets: the remote's default branch when the clone
-  // recorded one, else the `main` that pushWithRebase is written against.
-  let target = "main";
-  try {
-    const ref = git(root, "symbolic-ref", "-q", "refs/remotes/origin/HEAD").trim();
-    if (ref) target = ref.replace("refs/remotes/origin/", "");
-  } catch {
-    // No origin/HEAD recorded; the hardcoded push target stands.
-  }
-  let head = null;
-  try {
-    head = git(root, "symbolic-ref", "--short", "-q", "HEAD").trim() || null;
-  } catch {
-    // Detached HEAD: no branch name at all.
-  }
-  if (head === target) return;
-  throw new LedgerError(
-    `the store clone is on ${head ? JSON.stringify(head) : "a detached HEAD"}, ` +
-      `not its default branch ${JSON.stringify(target)}. The store is worked on ` +
-      `its default branch: an append pushes HEAD there, so whatever this branch ` +
-      `carries would be published to ${JSON.stringify(target)} unreviewed. ` +
-      `Nothing was written. Reconcile the clone (git checkout ${target}) and ` +
-      `re-run the append.`,
-  );
 }
 
 
