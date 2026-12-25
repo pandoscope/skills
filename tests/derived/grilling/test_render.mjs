@@ -508,3 +508,32 @@ test("the rendered page carries the claude:search tag right after its title", ()
   const html = readFileSync(join(outDir, "session.html"), "utf8");
   assert.match(html, SEARCH_TAG, "no claude:search tag follows the title");
 });
+
+// Every viewer can read the tag, so the service's rules have it say what
+// the page is and what a person does in it, and name nothing the page
+// does not show. A name in curly quotes is a control of the page.
+red.fails("the claude:search text is two to four plain sentences that name only what the page shows", () => {
+  const { status, stderr, outDir } = render(join(FIXTURES, "session.json"));
+  assert.equal(status, 0, stderr);
+  const html = readFileSync(join(outDir, "session.html"), "utf8");
+  const [tag, text] = html.match(SEARCH_TAG);
+
+  assert.ok(text.length < 600, `${text.length} characters, the cap is under 600: ${text}`);
+  assert.doesNotMatch(text, /[<>&`*_\n]|https?:/, `the text carries markup or a link: ${text}`);
+  assert.match(text, /[.?!]$/, `the last sentence has no end: ${text}`);
+  const sentences = text.split(/(?<=[.?!])\s+/);
+  assert.ok(sentences.length >= 2 && sentences.length <= 4, `${sentences.length} sentences, not two to four: ${text}`);
+
+  const page = html.replace(tag, "").replace(embeddedJson(html), "");
+  const controls = [...text.matchAll(/“([^”]+)”/g)].map((match) => match[1]);
+  assert.notEqual(controls.length, 0, `the text names no control of the page: ${text}`);
+  for (const control of controls) assert.ok(page.includes(control), `the page shows no “${control}”`);
+
+  const other = validSession();
+  other.session = 7;
+  other.questions[0].question = "Which queue holds the jobs?";
+  const second = render(sessionFile(other));
+  assert.equal(second.status, 0, second.stderr);
+  const [, secondText] = readFileSync(join(second.outDir, "session.html"), "utf8").match(SEARCH_TAG);
+  assert.equal(secondText, text, "the text must carry nothing of the session");
+});
