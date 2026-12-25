@@ -512,7 +512,7 @@ test("the rendered page carries the claude:search tag right after its title", ()
 // Every viewer can read the tag, so the service's rules have it say what
 // the page is and what a person does in it, and name nothing the page
 // does not show. A name in curly quotes is a control of the page.
-red.fails("the claude:search text is two to four plain sentences that name only what the page shows", () => {
+test("the claude:search text is two to four plain sentences that name only what the page shows", () => {
   const { status, stderr, outDir } = render(join(FIXTURES, "session.json"));
   assert.equal(status, 0, stderr);
   const html = readFileSync(join(outDir, "session.html"), "utf8");
