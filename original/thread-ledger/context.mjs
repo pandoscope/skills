@@ -330,7 +330,8 @@ export function observedThreads(ctx) {
  *   hook holds the turn
  * @returns {Record<string, any>} the observed state the checks read
  * @throws {LedgerError} when SESSION_MEMORY_ROOT names a directory that
- *   does not exist, or the session's log cannot be resolved
+ *   does not exist, when SESSION_MEMORY_URL is set and `resolveRoot`
+ *   refuses the store, or when the session's log cannot be resolved
  */
 export function context(input, { asToolCall = false } = {}) {
   // A store root that is set and wrong is worse than one that is unset:
@@ -346,7 +347,17 @@ export function context(input, { asToolCall = false } = {}) {
         "there would leave the real one looking unfinished.",
     );
   }
-  const root = named || resolveRoot(null);
+  // With SESSION_MEMORY_URL set, the recorder judges the named directory:
+  // the seal is pushed, so a clone of another repository must not get it
+  // (skills#494).
+  // DECISION:FALLBACK: SESSION_MEMORY_URL is unset.
+  // Missing: the store to compare the named directory with.
+  // In its place: the directory SESSION_MEMORY_ROOT names is taken unchecked.
+  // Told: not at the Stop; meta's SessionStart step `30-ensure-stores.sh`
+  // names the unset variable to the session.
+  // Test: "goes on with any clone when SESSION_MEMORY_URL is unset" in
+  // test_store_origin.mjs.
+  const root = named && !process.env.SESSION_MEMORY_URL ? named : resolveRoot(null);
   const transcript = input.transcript_path ?? null;
   const text = transcript && fs.existsSync(transcript) ? fs.readFileSync(transcript, "utf8") : "";
   // The conversation's URL is the log's identity, and the hook is not

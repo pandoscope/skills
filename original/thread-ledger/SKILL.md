@@ -622,6 +622,9 @@ failure banner carrying a ready-to-paste debugging prompt.
 
 `SESSION_MEMORY_URL` names the store events are written to. Unset,
 every command fails.
+With it set, the `Stop` hook and its preflight check the directory named by `SESSION_MEMORY_ROOT`,
+and accept it only where `append` without `--root` accepts it.
+Otherwise they write nothing there and report the recorder's message.
 
 ## Order sessions
 
