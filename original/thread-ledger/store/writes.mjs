@@ -12,7 +12,7 @@ import process from "node:process";
 import { LedgerError, mergeLogLines, stamp, validate } from "../core.mjs";
 import { sessionCachePath } from "../references/cache.mjs";
 import { git, gitOrNull, ledgerDir, readAll } from "./io.mjs";
-import { checkSessionFile, countUserMessages } from "./identity.mjs";
+import { checkSessionFile, countUserMessages, recordSessionUrl } from "./identity.mjs";
 
 // ------------------------------------------------------------- writes
 
@@ -104,7 +104,12 @@ function requireDefaultBranch(root) {
 
 /**
  * Validate, stamp, append one event. Returns the stamped event; throws
- * without writing when validation fails.
+ * without writing when the branch guard, the one-log guard or the
+ * validation refuses.
+ *
+ * A stated identity's URL is recorded here, after those checks and
+ * before the event's line (skills#124), so a refusal leaves no file and
+ * no directory in `root`.
  */
 export function append(root, session, event, transcript, sessionUrl, explicitIdentity = false) {
   requireDefaultBranch(root);
@@ -120,6 +125,7 @@ export function append(root, session, event, transcript, sessionUrl, explicitIde
   const stamped = stamp(event, session, countUserMessages(transcript), sessionUrl);
   const dir = ledgerDir(root);
   fs.mkdirSync(dir, { recursive: true });
+  if (explicitIdentity && sessionUrl) recordSessionUrl(root, session, sessionUrl);
   fs.appendFileSync(
     path.join(dir, `${session}.jsonl`),
     `${JSON.stringify(stamped)}\n`,

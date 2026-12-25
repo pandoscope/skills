@@ -593,6 +593,8 @@ next render carries your events.
 `--session-url` once; it is recorded in the store, names the log file,
 and is stamped onto later events so every thread links back to where
 it was discussed.
+The store records the URL when it accepts an append that states it;
+a refused append writes nothing to the store.
 
 Nothing else is stable. The transcript filename is local to one
 machine, and a name the session is merely *called* can differ between
