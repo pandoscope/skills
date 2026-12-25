@@ -38,7 +38,8 @@ function stage(kata = BASE) {
   return dir;
 }
 
-function preflight(dir, draftText, extraArgs = []) {
+/** Run the preflight CLI over `draftText`; `hook` is what its JSON says about `stop_hook_active`. */
+function preflight(dir, draftText, extraArgs = [], hook = { stop_hook_active: false }) {
   const draft = path.join(dir, "draft.md");
   fs.writeFileSync(draft, draftText, "utf8");
   const stdin = JSON.stringify({
@@ -46,7 +47,7 @@ function preflight(dir, draftText, extraArgs = []) {
     session_id: "kata",
     transcript_path: path.join(dir, "transcript.jsonl"),
     cwd: dir,
-    stop_hook_active: false,
+    ...hook,
   });
   const result = spawnSync(
     process.execPath,
@@ -222,5 +223,22 @@ describe("preflight", () => {
     const result = preflight(dir, text, ["--fix"]);
     assert.equal(result.status, 0, `fenced hash must not fail preflight:\n${result.stdout}`);
     assert.equal(fs.readFileSync(result.draft, "utf8"), text);
+  });
+});
+
+/**
+ * Kata 66: the Stop hook blocked a turn that began at `TURN_BEGAN`,
+ * and its feedback is the user turn at `FEEDBACK` (skills#362).
+ */
+const BLOCKED_KATA = "66-the-hooks-own-feedback-is-a-user-turn";
+const FEEDBACK = "2026-07-30T14:33:00.000Z";
+
+describe("preflight after a block", () => {
+  it("measures from the last user turn when the hook JSON says stop_hook_active false", () => {
+    const dir = stage(BLOCKED_KATA);
+    preflight(dir, "Pushed.\n", [], { stop_hook_active: false });
+    const record = complianceRecords(dir).at(-1);
+    assert.equal(record.outcome, "preflight");
+    assert.equal(record.turnKey, FEEDBACK);
   });
 });

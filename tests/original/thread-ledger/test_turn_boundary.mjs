@@ -66,8 +66,9 @@ describe("TurnBoundary", () => {
   });
 
   it("keeps the blocked turn's start past a preflight round run after the block", () => {
-    // A preflight is a tool call; told no flag, it recorded the feedback
-    // as the turn's start. The Stop's record is the one that counts.
+    // A preflight is a tool call; told `stop_hook_active: false`, it
+    // records the feedback as the turn's start. The Stop's record is the
+    // one that counts.
     const file = log(BLOCKED, { msg: 2, turnKey: FEEDBACK, outcome: "preflight" });
     assert.equal(turnBoundary(file, SESSION, transcript(OPENED, FEEDBACK)), OPENED);
   });
