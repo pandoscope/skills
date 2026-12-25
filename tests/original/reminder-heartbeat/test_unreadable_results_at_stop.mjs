@@ -53,22 +53,8 @@ function responseVerdict(dir) {
   return JSON.parse(lines.at(-1)).verdicts.find((verdict) => verdict.check === "response-hygiene");
 }
 
-// Strict expected-failure helper: the test PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 describe("The Stop hook and a result file that does not parse (skills#448)", () => {
-  red.fails("checks the turn and names a foreign order's result file that does not parse", () => {
+  it("checks the turn and names a foreign order's result file that does not parse", () => {
     const dir = stagedUnparsable(PASSING);
     const result = fire(dir, readSpec(dir));
     assert.equal(result.status, 0, result.stderr);
@@ -76,7 +62,7 @@ describe("The Stop hook and a result file that does not parse (skills#448)", () 
     assert.match(result.stderr, new RegExp(`results/${FOREIGN}\\.json.*does not parse`));
   });
 
-  red.fails("still blocks a reply that leaves a reference out, beside such a file", () => {
+  it("still blocks a reply that leaves a reference out, beside such a file", () => {
     const dir = stagedUnparsable(BLOCKING);
     const result = fire(dir, readSpec(dir));
     assert.equal(result.status, 2, result.stderr);

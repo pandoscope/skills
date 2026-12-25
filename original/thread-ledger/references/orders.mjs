@@ -79,6 +79,35 @@ function batch(repo, specs) {
 }
 
 /**
+ * What one result file says of its order.
+ *
+ * DECISION:FALLBACK: an order's result file does not parse (skills#448).
+ * Missing: the order's state, its session and its findings.
+ * In their place: a result that holds none of them.
+ * Told: `unread`, which `ledger references` prints to stderr and the Stop hook prints at the turn's end.
+ * Test: "checks the turn and names a foreign order's result file that does not parse"
+ * in test_unreadable_results_at_stop.mjs.
+ *
+ * @param {string} text the file's text
+ * @param {string} named the file, as a message names it
+ * @returns {{session: string|null, result: {state: string|null, findings: number|null}, unread: string|null}}
+ *   the session and what the file says of the order; `unread` says why
+ *   the file does not parse, and is null when it does
+ */
+function readResult(text, named) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (error) {
+    const unread = `${named} does not parse: ${String(error).replace(/\s+/g, " ")}`;
+    return { session: null, result: { state: null, findings: null }, unread };
+  }
+  const state = typeof data?.state === "string" ? data.state : null;
+  const findings = Array.isArray(data?.findings) ? data.findings.length : null;
+  return { session: data?.session_id ?? null, result: { state, findings }, unread: null };
+}
+
+/**
  * The orders the waybill clone holds.
  *
  * Every branch `order/<name>`, remote-tracking first: a fetch keeps
@@ -88,11 +117,12 @@ function batch(repo, specs) {
  * the result file says of the order's state and findings (skills#391).
  *
  * @param {string} waybill the waybill clone
- * @returns {{orders: Map<string, {name: string, subject: string|null, role: string|null, pass: string|null, tickets: string[], session: string|null, result: {state: string|null, findings: number|null}|null}>, note: string|null}}
- *   the orders by name, and why none were read when the checkout is not a
- *   clone; `result` is null when the branch holds no result file, and
- *   `findings` counts the result's findings, null when it holds no list
- * @throws {LedgerError} when an order's result file does not parse
+ * @returns {{orders: Map<string, {name: string, subject: string|null, role: string|null, pass: string|null, tickets: string[], session: string|null, result: {state: string|null, findings: number|null}|null}>, note: string|null, unread: string[]}}
+ *   the orders by name; why none were read when the checkout is not a
+ *   clone; and a line for each result file that does not parse, which
+ *   names the file. `result` is null when the branch holds no result
+ *   file, and `findings` counts the result's findings, null when it
+ *   holds no list
  */
 export function readOrders(waybill) {
   // The checkout must be its own repository: `git -C` would otherwise
@@ -109,7 +139,7 @@ export function readOrders(waybill) {
     // Told: `note`, which `ledger references` prints to stderr and the response check puts in its detail.
     // Test: "prints a shortcode ref, a bare number and a commit hash as links under their thread"
     // in test_references.mjs, whose waybill checkout holds only the shortcode map.
-    return { orders: new Map(), note: `the waybill checkout ${waybill} is not a git clone, so no order is listed` };
+    return { orders: new Map(), note: `the waybill checkout ${waybill} is not a git clone, so no order is listed`, unread: [] };
   }
   const byName = new Map();
   for (const ref of refs.split("\n").filter(Boolean)) {
@@ -120,25 +150,17 @@ export function readOrders(waybill) {
   const specs = names.flatMap((name) => [`${byName.get(name)}:orders/${name}.yml`, `${byName.get(name)}:results/${name}.json`]);
   const contents = batch(waybill, specs);
   const orders = new Map();
+  const unread = [];
   names.forEach((name, i) => {
     const file = contents[2 * i];
     if (file === null) return;
     const text = contents[2 * i + 1];
-    let session = null;
-    let result = null;
-    if (text !== null) {
-      let data;
-      try {
-        data = JSON.parse(text);
-      } catch (error) {
-        throw new LedgerError(`the result file results/${name}.json on ${byName.get(name)} in ${waybill} does not parse: ${error}`);
-      }
-      session = data.session_id ?? null;
-      result = { state: typeof data.state === "string" ? data.state : null, findings: Array.isArray(data.findings) ? data.findings.length : null };
-    }
-    orders.set(name, { name, ...orderFields(file), session, result });
+    let read = { session: null, result: null, unread: null };
+    if (text !== null) read = readResult(text, `the result file results/${name}.json on ${byName.get(name)} in ${waybill}`);
+    if (read.unread) unread.push(read.unread);
+    orders.set(name, { name, ...orderFields(file), session: read.session, result: read.result });
   });
-  return { orders, note: null };
+  return { orders, note: null, unread };
 }
 
 /** Where the waybill keeps its disposition files: the branch every session pushes them to. */
