@@ -6,14 +6,12 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   FINISHING="$REPO_ROOT/original/handoff-finishing"
-  TMP=$(mktemp -d)
-  export HOME="$TMP/home"
+  TEST_DIR=$BATS_TEST_TMPDIR
+  export HOME="$TEST_DIR/home"
   mkdir -p "$HOME"
-  export HANDOFF_STATE="$TMP/state.json"
+  export HANDOFF_STATE="$TEST_DIR/state.json"
   unset HANDOFF_TRANSCRIPT
 }
-
-teardown() { rm -rf "$TMP"; }
 
 # rule: the section "Requests while finishing" of SKILL.md, without
 # its heading.
@@ -61,21 +59,21 @@ rule() {
 }
 
 @test "the hook fails and names the path when handoff-persisting is missing" {
-  mkdir -p "$TMP/lone"
-  cp -r "$FINISHING" "$TMP/lone/handoff-finishing"
-  run "$TMP/lone/handoff-finishing/nudge.sh" <<< '{"session_id":"s1"}'
+  mkdir -p "$TEST_DIR/lone"
+  cp -r "$FINISHING" "$TEST_DIR/lone/handoff-finishing"
+  run "$TEST_DIR/lone/handoff-finishing/nudge.sh" <<< '{"session_id":"s1"}'
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$TMP/lone/handoff-finishing/../handoff-persisting/state.sh"* ]]
+  [[ "$output" == *"$TEST_DIR/lone/handoff-finishing/../handoff-persisting/state.sh"* ]]
 }
 
 @test "while the phase is listed, a SKILL.md without the rule fails and says so" {
-  mkdir -p "$TMP/skills"
-  cp -r "$FINISHING" "$TMP/skills/handoff-finishing"
-  cp -r "$REPO_ROOT/original/handoff-persisting" "$TMP/skills/handoff-persisting"
-  sed -i 's/^## Requests while finishing$/## Something else/' "$TMP/skills/handoff-finishing/SKILL.md"
+  mkdir -p "$TEST_DIR/skills"
+  cp -r "$FINISHING" "$TEST_DIR/skills/handoff-finishing"
+  cp -r "$REPO_ROOT/original/handoff-persisting" "$TEST_DIR/skills/handoff-persisting"
+  sed -i 's/^## Requests while finishing$/## Something else/' "$TEST_DIR/skills/handoff-finishing/SKILL.md"
   echo '{"phase":"listed"}' > "$HANDOFF_STATE"
-  run "$TMP/skills/handoff-finishing/nudge.sh" <<< '{"session_id":"s1"}'
+  run "$TEST_DIR/skills/handoff-finishing/nudge.sh" <<< '{"session_id":"s1"}'
   [ "$status" -eq 1 ]
   [[ "$output" == *"Requests while finishing"* ]]
-  [[ "$output" == *"$TMP/skills/handoff-finishing/SKILL.md"* ]]
+  [[ "$output" == *"$TEST_DIR/skills/handoff-finishing/SKILL.md"* ]]
 }

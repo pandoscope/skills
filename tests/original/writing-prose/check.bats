@@ -7,15 +7,13 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   CHECK="$REPO_ROOT/original/writing-prose/check.sh"
-  TMP=$(mktemp -d)
+  TEST_DIR=$BATS_TEST_TMPDIR
 }
 
-teardown() { rm -rf "$TMP"; }
-
-# Writes stdin to $TMP/$1 and prints the path.
+# Writes stdin to $TEST_DIR/$1 and prints the path.
 text() {
-  cat > "$TMP/$1"
-  printf '%s\n' "$TMP/$1"
+  cat > "$TEST_DIR/$1"
+  printf '%s\n' "$TEST_DIR/$1"
 }
 
 @test "an unknown surface is a usage error" {

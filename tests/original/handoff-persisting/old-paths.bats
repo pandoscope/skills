@@ -11,12 +11,10 @@ load store_helper
 setup() {
   store_setup
   OLD="$REPO_ROOT/original/handing-off"
-  export CLAUDE_SETTINGS="$TMP/settings.json"
-  sed -i 's/- \[ \]/- [x]/' "$TMP/state/s1.draft.md"
-  printf '\n## Persisted\n\n- none\n' >> "$TMP/state/s1.draft.md"
+  export CLAUDE_SETTINGS="$TEST_DIR/settings.json"
+  sed -i 's/- \[ \]/- [x]/' "$TEST_DIR/state/s1.draft.md"
+  printf '\n## Persisted\n\n- none\n' >> "$TEST_DIR/state/s1.draft.md"
 }
-
-teardown() { rm -rf "$TMP"; }
 
 # old_settings <verify path> <guard path>: a settings.json that
 # registers the two hooks at the given paths.
@@ -34,9 +32,9 @@ JSON
 # copy_without_old_dir: a copy of handoff-persisting with no
 # handing-off/ beside it, as after the directory goes. Sets COPY.
 copy_without_old_dir() {
-  mkdir -p "$TMP/skills"
-  cp -r "$SKILL" "$TMP/skills/handoff-persisting"
-  COPY="$TMP/skills/handoff-persisting"
+  mkdir -p "$TEST_DIR/skills"
+  cp -r "$SKILL" "$TEST_DIR/skills/handoff-persisting"
+  COPY="$TEST_DIR/skills/handoff-persisting"
 }
 
 @test "the old guard blocks a compaction without a marker, as the new one does" {
@@ -47,7 +45,7 @@ copy_without_old_dir() {
 
 @test "a session registered at the old paths compacts through them" {
   old_settings "$OLD/verify.sh" "$OLD/guard.sh"
-  "$SKILL/mark.sh" "$TMP/state/s1.draft.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
   "$SKILL/phase.sh" written > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 0 ]
@@ -55,26 +53,26 @@ copy_without_old_dir() {
   [ "$status" -eq 0 ]
   run "$OLD/verify.sh" <<< '{"session_id":"s1","source":"compact"}'
   [ "$status" -eq 0 ]
-  [[ "$output" == *"COMPACTION JUST COMPLETED. The latest handoff is $TMP/state/s1.draft.md"* ]]
+  [[ "$output" == *"COMPACTION JUST COMPLETED. The latest handoff is $TEST_DIR/state/s1.draft.md"* ]]
   [[ "$output" == *"repo#1 fix | open | merge it"* ]]
   [ -z "$(handoff_field phase)" ]
 }
 
 @test "check passes with the old paths registered while handing-off/ exists, and adds nothing" {
   old_settings "/x/skills/handing-off/verify.sh" "/x/skills/handing-off/guard.sh"
-  cp "$CLAUDE_SETTINGS" "$TMP/settings.before"
-  "$SKILL/mark.sh" "$TMP/state/s1.draft.md" > /dev/null
+  cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
+  "$SKILL/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
   "$SKILL/phase.sh" written > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"hooks registered: verify.sh + guard.sh reachable"* ]]
-  cmp "$CLAUDE_SETTINGS" "$TMP/settings.before"
+  cmp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
 }
 
 @test "check does not count the old paths once handing-off/ is gone" {
   copy_without_old_dir
   old_settings "/x/skills/handing-off/verify.sh" "/x/skills/handing-off/guard.sh"
-  "$COPY/mark.sh" "$TMP/state/s1.draft.md" > /dev/null
+  "$COPY/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
   "$COPY/phase.sh" written > /dev/null
   run "$COPY/check.sh"
   [ "$status" -eq 0 ]
@@ -93,11 +91,11 @@ copy_without_old_dir() {
     }
 }
 JSON
-  export REINSET_HOOKS="$TMP/reinset/hooks.json"
-  mkdir -p "$TMP/reinset"
+  export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
+  mkdir -p "$TEST_DIR/reinset"
   printf '{"SessionStart": [{"matcher": "compact", "command": "%s"}], "PreCompact": [{"command": "%s"}]}\n' \
     "/x/skills/handing-off/verify.sh" "/x/skills/handing-off/guard.sh" > "$REINSET_HOOKS"
-  "$SKILL/mark.sh" "$TMP/state/s1.draft.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
   "$SKILL/phase.sh" written > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 0 ]

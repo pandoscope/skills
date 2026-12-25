@@ -9,15 +9,13 @@ load store_helper
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handoff-persisting"
-  TMP=$(mktemp -d)
+  TEST_DIR=$BATS_TEST_TMPDIR
   store_isolate
   unset HANDOFF_STATE HANDOFF_TRANSCRIPT CLAUDE_PID CLAUDE_CODE_SESSION_ID
   PROJECTS="$HOME/.claude/projects/-work-repo"
   mkdir -p "$PROJECTS"
-  printf '# Handoff\n\n## Finish first\n\n## Persisted\n\n- none\n' > "$TMP/handoff.md"
+  printf '# Handoff\n\n## Finish first\n\n## Persisted\n\n- none\n' > "$TEST_DIR/handoff.md"
 }
-
-teardown() { rm -rf "$TMP"; }
 
 # transcript <path> <context-tokens>: one assistant turn of that size.
 transcript() {
@@ -30,27 +28,27 @@ transcript() {
   for i in $(seq 3000); do : > "$PROJECTS/older-session-$i.jsonl"; done
   touch -d '1 hour ago' "$PROJECTS"/*.jsonl
   transcript "$PROJECTS/live.jsonl" 1234
-  run env HANDOFF_STATE="$TMP/state.json" "$SKILL/mark.sh" "$TMP/handoff.md"
+  run env HANDOFF_STATE="$TEST_DIR/state.json" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ "$status" -eq 0 ]
-  grep -q "\"transcript_path\":\"$PROJECTS/live.jsonl\"" "$TMP/state.json"
-  grep -q '"context_tokens":1234' "$TMP/state.json"
+  grep -q "\"transcript_path\":\"$PROJECTS/live.jsonl\"" "$TEST_DIR/state.json"
+  grep -q '"context_tokens":1234' "$TEST_DIR/state.json"
 }
 
 @test "mark skips a subagent's transcript that was written last" {
   transcript "$PROJECTS/main.jsonl" 100
   touch -d '1 minute ago' "$PROJECTS/main.jsonl"
   transcript "$PROJECTS/main/subagents/agent-a1.jsonl" 5
-  run env HANDOFF_STATE="$TMP/state.json" "$SKILL/mark.sh" "$TMP/handoff.md"
+  run env HANDOFF_STATE="$TEST_DIR/state.json" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ "$status" -eq 0 ]
-  grep -q "\"transcript_path\":\"$PROJECTS/main.jsonl\"" "$TMP/state.json"
-  grep -q '"context_tokens":100' "$TMP/state.json"
+  grep -q "\"transcript_path\":\"$PROJECTS/main.jsonl\"" "$TEST_DIR/state.json"
+  grep -q '"context_tokens":100' "$TEST_DIR/state.json"
 }
 
 @test "each session's mark writes its own marker, named by the session" {
   transcript "$PROJECTS/session-a.jsonl" 200000
   transcript "$PROJECTS/session-b.jsonl" 1000
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TMP/handoff.md"
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-b.jsonl" "$SKILL/mark.sh" "$TMP/handoff.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-b.jsonl" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   grep -q '"context_tokens":200000' "$HOME/.claude/handoff-state/session-a.json"
   grep -q '"context_tokens":1000' "$HOME/.claude/handoff-state/session-b.json"
 }
@@ -65,8 +63,8 @@ hook_input() {
 @test "guard judges a session by its own marker, not the last one written" {
   transcript "$PROJECTS/session-a.jsonl" 200000
   transcript "$PROJECTS/session-b.jsonl" 1000
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TMP/handoff.md"
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-b.jsonl" "$SKILL/mark.sh" "$TMP/handoff.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-b.jsonl" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   run "$SKILL/guard.sh" < <(hook_input session-a)
   [ "$status" -eq 0 ]
 }
@@ -74,8 +72,8 @@ hook_input() {
 @test "guard takes the session from transcript_path when the input has no session_id" {
   transcript "$PROJECTS/session-a.jsonl" 200000
   transcript "$PROJECTS/session-b.jsonl" 1000
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TMP/handoff.md"
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-b.jsonl" "$SKILL/mark.sh" "$TMP/handoff.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-b.jsonl" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   run "$SKILL/guard.sh" <<< "{\"transcript_path\":\"$PROJECTS/session-a.jsonl\"}"
   [ "$status" -eq 0 ]
 }
@@ -83,13 +81,13 @@ hook_input() {
 @test "verify injects the compacted session's handoff, not the last one marked" {
   transcript "$PROJECTS/session-a.jsonl" 1000
   transcript "$PROJECTS/session-b.jsonl" 1000
-  echo "handoff of a" > "$TMP/a.md"
-  echo "handoff of b" > "$TMP/b.md"
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TMP/a.md"
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-b.jsonl" "$SKILL/mark.sh" "$TMP/b.md"
+  echo "handoff of a" > "$TEST_DIR/a.md"
+  echo "handoff of b" > "$TEST_DIR/b.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TEST_DIR/a.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-b.jsonl" "$SKILL/mark.sh" "$TEST_DIR/b.md"
   run "$SKILL/verify.sh" < <(hook_input session-a)
   [ "$status" -eq 0 ]
-  [[ "$output" == *"The latest handoff is $TMP/a.md"* ]]
+  [[ "$output" == *"The latest handoff is $TEST_DIR/a.md"* ]]
 }
 
 # pid_file <pid> <session-id>: Claude Code's record of a running session.
@@ -104,7 +102,7 @@ pid_file() {
   touch -d '1 minute ago' "$PROJECTS/session-a.jsonl"
   transcript "$PROJECTS/session-b.jsonl" 1000
   pid_file 4242 session-a
-  run env CLAUDE_PID=4242 "$SKILL/mark.sh" "$TMP/handoff.md"
+  run env CLAUDE_PID=4242 "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ "$status" -eq 0 ]
   grep -q '"context_tokens":200000' "$HOME/.claude/handoff-state/session-a.json"
   [ ! -e "$HOME/.claude/handoff-state/session-b.json" ]
@@ -114,7 +112,7 @@ pid_file() {
   transcript "$PROJECTS/session-a.jsonl" 200000
   touch -d '1 minute ago' "$PROJECTS/session-a.jsonl"
   transcript "$PROJECTS/session-b.jsonl" 1000
-  run env CLAUDE_CODE_SESSION_ID=session-a "$SKILL/mark.sh" "$TMP/handoff.md"
+  run env CLAUDE_CODE_SESSION_ID=session-a "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ "$status" -eq 0 ]
   grep -q '"context_tokens":200000' "$HOME/.claude/handoff-state/session-a.json"
   [ ! -e "$HOME/.claude/handoff-state/session-b.json" ]
@@ -124,7 +122,7 @@ pid_file() {
   transcript "$PROJECTS/session-a.jsonl" 200000
   transcript "$PROJECTS/session-b.jsonl" 1000
   pid_file 4242 session-a
-  run env CLAUDE_PID=4242 CLAUDE_CODE_SESSION_ID=session-b "$SKILL/mark.sh" "$TMP/handoff.md"
+  run env CLAUDE_PID=4242 CLAUDE_CODE_SESSION_ID=session-b "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ "$status" -eq 0 ]
   [ -e "$HOME/.claude/handoff-state/session-b.json" ]
   [ ! -e "$HOME/.claude/handoff-state/session-a.json" ]
@@ -133,7 +131,7 @@ pid_file() {
 
 @test "mark warns when it can only guess the newest transcript" {
   transcript "$PROJECTS/session-a.jsonl" 1000
-  run "$SKILL/mark.sh" "$TMP/handoff.md"
+  run "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ "$status" -eq 0 ]
   [ -e "$HOME/.claude/handoff-state/session-a.json" ]
   [[ "$output" == *"newest transcript"*"$PROJECTS/session-a.jsonl"*"HANDOFF_TRANSCRIPT"* ]]
@@ -142,10 +140,10 @@ pid_file() {
 @test "check verifies its own session's marker" {
   transcript "$PROJECTS/session-a.jsonl" 1000
   transcript "$PROJECTS/session-b.jsonl" 1000
-  echo "handoff of b" > "$TMP/b.md"
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TMP/handoff.md"
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-b.jsonl" "$SKILL/mark.sh" "$TMP/b.md"
-  rm "$TMP/b.md"
+  echo "handoff of b" > "$TEST_DIR/b.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-b.jsonl" "$SKILL/mark.sh" "$TEST_DIR/b.md"
+  rm "$TEST_DIR/b.md"
   record_written "$HOME/.claude/handoff-state/session-a.json"
   run env HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/check.sh"
   [ "$status" -eq 0 ]
@@ -156,7 +154,7 @@ pid_file() {
 # before markers were per session.
 legacy_marker() {
   printf '{"written_at":"%s","handoff_path":"%s","published_url":"","transcript_path":"%s","context_tokens":1000}\n' \
-    "$(date -u +%FT%TZ)" "$TMP/handoff.md" "$PROJECTS/$1.jsonl" > "$HOME/.claude/handoff-state.json"
+    "$(date -u +%FT%TZ)" "$TEST_DIR/handoff.md" "$PROJECTS/$1.jsonl" > "$HOME/.claude/handoff-state.json"
 }
 
 @test "an old shared marker still serves the session that wrote it" {
@@ -184,7 +182,7 @@ legacy_marker() {
 # --- edges of the lookup -------------------------------------------
 
 @test "mark fails when no session can be found" {
-  run "$SKILL/mark.sh" "$TMP/handoff.md"
+  run "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ "$status" -eq 1 ]
   [[ "$output" == *"no session to mark"* ]]
 }
@@ -211,7 +209,7 @@ legacy_marker() {
   transcript "$PROJECTS/session-a.jsonl" 1000
   transcript "$PROJECTS/session-b.jsonl" 1000
   pid_file 4242 session-b
-  run env CLAUDE_PID=4242 HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TMP/handoff.md"
+  run env CLAUDE_PID=4242 HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ "$status" -eq 0 ]
   [ -e "$HOME/.claude/handoff-state/session-a.json" ]
   [ ! -e "$HOME/.claude/handoff-state/session-b.json" ]
@@ -221,7 +219,7 @@ legacy_marker() {
   transcript "$PROJECTS/session-a.jsonl" 1000
   mkdir -p "$HOME/.claude/sessions"
   echo '{"pid":4242}' > "$HOME/.claude/sessions/4242.json"
-  run env CLAUDE_PID=4242 "$SKILL/mark.sh" "$TMP/handoff.md"
+  run env CLAUDE_PID=4242 "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ "$status" -eq 0 ]
   [ -e "$HOME/.claude/handoff-state/session-a.json" ]
   [[ "$output" == *"newest transcript"* ]]
@@ -229,25 +227,25 @@ legacy_marker() {
 
 @test "a session's own marker outranks an old shared marker naming it" {
   transcript "$PROJECTS/session-a.jsonl" 1000
-  echo "the new handoff" > "$TMP/new.md"
+  echo "the new handoff" > "$TEST_DIR/new.md"
   legacy_marker session-a
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TMP/new.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TEST_DIR/new.md"
   run "$SKILL/verify.sh" < <(hook_input session-a)
-  [[ "$output" == *"The latest handoff is $TMP/new.md"* ]]
+  [[ "$output" == *"The latest handoff is $TEST_DIR/new.md"* ]]
 }
 
 @test "HANDOFF_STATE outranks an old shared marker" {
   transcript "$PROJECTS/session-a.jsonl" 1000
   legacy_marker session-a
-  run env HANDOFF_STATE="$TMP/explicit.json" "$SKILL/guard.sh" < <(hook_input session-a)
+  run env HANDOFF_STATE="$TEST_DIR/explicit.json" "$SKILL/guard.sh" < <(hook_input session-a)
   [ "$status" -eq 2 ]
-  [[ "$output" == *"$TMP/explicit.json"* ]]
+  [[ "$output" == *"$TEST_DIR/explicit.json"* ]]
 }
 
 @test "marking retires the old shared marker of the same session" {
   transcript "$PROJECTS/session-a.jsonl" 1000
   legacy_marker session-a
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TMP/handoff.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   rm "$HOME/.claude/handoff-state/session-a.json"
   run "$SKILL/guard.sh" < <(hook_input session-a)
   [ "$status" -eq 2 ]
@@ -258,20 +256,20 @@ legacy_marker() {
   transcript "$PROJECTS/session-a.jsonl" 1000
   transcript "$PROJECTS/session-b.jsonl" 1000
   legacy_marker session-b
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TMP/handoff.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ -e "$HOME/.claude/handoff-state.json" ]
 }
 
 @test "a session id that climbs out of the marker directory names no session" {
-  run env CLAUDE_CODE_SESSION_ID='../../../escaped' "$SKILL/mark.sh" "$TMP/handoff.md"
+  run env CLAUDE_CODE_SESSION_ID='../../../escaped' "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ "$status" -eq 1 ]
-  [ ! -e "$TMP/escaped.json" ]
+  [ ! -e "$TEST_DIR/escaped.json" ]
   [[ "$output" == *"no session to mark"* ]]
 }
 
 @test "guard ignores a hook input whose session id climbs out of the marker directory" {
   transcript "$PROJECTS/session-a.jsonl" 1000
-  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TMP/handoff.md"
+  HANDOFF_TRANSCRIPT="$PROJECTS/session-a.jsonl" "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   cp "$HOME/.claude/handoff-state/session-a.json" "$HOME/outside.json"
   run "$SKILL/guard.sh" <<< '{"session_id":"../../outside"}'
   [ "$status" -eq 2 ]
@@ -279,7 +277,7 @@ legacy_marker() {
 
 @test "a glob as session id matches no transcript" {
   transcript "$PROJECTS/session-a.jsonl" 1000
-  run env CLAUDE_CODE_SESSION_ID='*' "$SKILL/mark.sh" "$TMP/handoff.md"
+  run env CLAUDE_CODE_SESSION_ID='*' "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ "$status" -eq 1 ]
   [ ! -e "$HOME/.claude/handoff-state/*.json" ]
 }
@@ -296,7 +294,7 @@ legacy_marker() {
     for frozen in "$HOME"/.claude/projects/*/session-a.jsonl; do
       [ "$frozen" = "$HOME/.claude/projects/$live/session-a.jsonl" ] || touch -d '1 hour ago' "$frozen"
     done
-    run env CLAUDE_CODE_SESSION_ID=session-a "$SKILL/mark.sh" "$TMP/handoff.md"
+    run env CLAUDE_CODE_SESSION_ID=session-a "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
     [ "$status" -eq 0 ]
     grep -q '"context_tokens":1000' "$HOME/.claude/handoff-state/session-a.json"
   done
