@@ -98,22 +98,23 @@ function rootThreads(nodes, shown) {
 
 /**
  * The result files a run could not read (skills#448): each one that does
- * not parse, whatever the tree holds, and each one whose order the tree
- * shows as `UNKNOWN`.
+ * not parse, whatever the list holds, and each one whose order the list
+ * has a line for as `UNKNOWN`.
  *
  * DECISION:SCOPE — a result without a state is named only where its
- * order stands in the tree: an order outside it has no line to lose, and
- * a result written before the review driver set `state` would otherwise
- * be named on every turn of every session.
+ * order has a line in the list: an order without one has no line to lose,
+ * and a result written before the review driver set `state` would
+ * otherwise be named on every turn of every session. The tree holds more
+ * than the list shows, as the orders under a finished thread.
  *
  * @param {string[]} unparsed the lines `readOrders` returned
- * @param {Map<string, object>} nodes the tree
+ * @param {object[]} listed the order nodes either part of the list has a line for
  * @param {{refs: object}} cache titles and states
  * @returns {string[]} a line for each such file, each once
  */
-function unreadResults(unparsed, nodes, cache) {
-  const unknown = [...nodes.values()]
-    .filter((node) => node.type === "order" && orderState(node, cache) === "UNKNOWN")
+function unreadResults(unparsed, listed, cache) {
+  const unknown = listed
+    .filter((node) => orderState(node, cache) === "UNKNOWN")
     .map((node) => node.result?.fault)
     .filter(Boolean);
   return [...new Set([...unparsed, ...unknown])];
@@ -223,15 +224,19 @@ export function referenceList(turn) {
   let { nodes, idOf } = build();
   const cloned = clonedRepos(clones, reading.repos);
   if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill, cloned)) ({ nodes, idOf } = build());
-  const unread = unreadResults(unparsed, nodes, cache);
-  const note = [noOrders, ...unread].filter(Boolean).join("; ") || null;
 
   const context = { cache, url: reading.url, sessionLink: sessionLinker(turn.root, turn.sessionUrl) };
-  const line = (node, level) => lineOf(node, context, level);
+  /** Every order either part of the list has a line for. */
+  const listed = [];
+  const lineIn = (form) => (node, level) => {
+    if (node.type === "order") listed.push(node);
+    return lineOf(node, form, level);
+  };
+  const line = lineIn(context);
   // DECISION:SCOPE — every section of the open file takes the file's form,
   // not the tree alone (skills#419): a ticket waiting for an answer or
   // blocked stands open there too, so its line drops OPEN as well.
-  const fileLine = (node, level) => lineOf(node, { ...context, whole: true }, level);
+  const fileLine = lineIn({ ...context, whole: true });
 
   const states = currentStates(events);
   const open = openNodes(nodes, cache);
@@ -256,16 +261,16 @@ export function referenceList(turn) {
   };
   let openText = NOTHING_OPEN;
   const failed = [];
-  let notes = note;
+  let sections = null;
+  let labelNote = null;
   let labels = [];
   if (openGroups.length) {
     cache.pulls ??= {};
     const tree = renderTree(nodes, open, openGroups, openLine, SECTION_LEVEL + 1).join("\n");
-    const sections = openSections({
+    sections = openSections({
       nodes, open, groups: openGroups, tree, line: fileLine, reading, events, cache, read, waybill, waybillRoot: turn.waybillRoot, now, turnStart,
     });
     openText = sections.text;
-    let labelNote = null;
     if (sections.reader && turn.write) {
       const inMap = new Set(Object.values(reading.repos));
       const reconciled = reconcileLabels({
@@ -277,14 +282,17 @@ export function referenceList(turn) {
       sections.failed.push(...reconciled.failed);
     }
     failed.push(...sections.failed);
-    unread.push(...sections.unread);
-    notes = [note, ...sections.unread, sections.note, labelNote].filter(Boolean).join("; ") || null;
   }
   if (lists) failed.unshift(...lists.failed);
-  if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note: notes, unread, missed, lookup, failed, labels };
-  const lines = [TURN_HEADING, ""];
-  lines.push(...(turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."]));
-  return { open: openText, tickets: tickets.size, turn: lines.join("\n"), owed, note: notes, unread, missed, lookup, failed, labels };
+  let turnText = "";
+  if (openGroups.length || turnGroups.length) {
+    const turnTree = turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."];
+    turnText = [TURN_HEADING, "", ...turnTree].join("\n");
+  }
+  // Read after both parts are rendered: `listed` then holds every order they name.
+  const unread = [...unreadResults(unparsed, listed, cache), ...(sections?.unread ?? [])];
+  const note = [noOrders, ...unread, sections?.note, labelNote].filter(Boolean).join("; ") || null;
+  return { open: openText, tickets: tickets.size, turn: turnText, owed, note, unread, missed, lookup, failed, labels };
 }
 
 /**

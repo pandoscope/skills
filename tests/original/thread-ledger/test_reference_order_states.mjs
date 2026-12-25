@@ -14,6 +14,7 @@ import { describe, it } from "node:test";
 
 import { SKILL } from "./helpers.mjs";
 import {
+  SESSION,
   URL,
   ghCalls,
   isSectionRead,
@@ -203,6 +204,45 @@ describe("ReferenceTree, the state of an order (skills#391)", () => {
     const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: undefined } }];
     const result = oneTurn(stateSession(orders, [[THREE, 13, "closed"]]), "Looked at sk#12.");
     assert.ok(turnLines(result).includes(`      - CLOSED: ${named(THREE, 13)}`), result.stdout);
+    assert.doesNotMatch(result.stderr, /names no state/);
+  });
+
+  /** A session whose finished thread owns sk#12 and sk!40, with one review of sk!40 whose result names no state. */
+  function finishedThread() {
+    const anchor = { session: SESSION, msg: 2, url: URL };
+    const events = [
+      opened("2026-12-10T09:00:00+00:00", { thread: "earlier-work" }),
+      { ...recordsPr("2026-12-10T09:00:30+00:00", "pandoscope/skills#40"), thread: "earlier-work" },
+      { ev: "completed", thread: "earlier-work", at: "2026-12-10T09:01:00+00:00", anchor },
+    ];
+    const extra = { "repos/pandoscope/skills/issues/99": issue(99, "Something else") };
+    const s = sessionRoot(events, { codes: CODES, replies: repliesFor([[THREE, 13, "open"]], extra) });
+    waybillOrders(s, [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: undefined } }]);
+    return s;
+  }
+
+  it("names no file for an order under a finished thread, whose line neither part holds (skills#448)", () => {
+    const result = oneTurn(finishedThread(), "Looked at sk#99.");
+    assert.doesNotMatch(result.openText, new RegExp(THREE));
+    assert.doesNotMatch(result.stdout, new RegExp(THREE));
+    assert.doesNotMatch(result.stderr, /names no state/);
+  });
+
+  it("names the file of an order under a finished thread once the turn's part holds its line (skills#448)", () => {
+    const result = oneTurn(finishedThread(), "Looked at sk!40.");
+    assert.ok(turnLines(result).includes(`      - UNKNOWN: ${named(THREE, 13)}`), result.stdout);
+    assert.match(result.stderr, new RegExp(`results/${THREE}\\.json.*names no state`));
+  });
+
+  it("names no file for an order without a waybill pull request that the turn does not name (skills#448)", () => {
+    const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: undefined } }];
+    const extra = {
+      "repos/pandoscope/skills/issues/99": issue(99, "Something else"),
+      [`repos/pandoscope/waybill/pulls?state=all&head=pandoscope:order/${THREE}`]: [],
+    };
+    const result = oneTurn(stateSession(orders, [], extra), "Looked at sk#99.");
+    assert.doesNotMatch(result.openText, new RegExp(THREE));
+    assert.doesNotMatch(result.stdout, new RegExp(THREE));
     assert.doesNotMatch(result.stderr, /names no state/);
   });
 
