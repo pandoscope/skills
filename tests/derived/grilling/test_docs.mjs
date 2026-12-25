@@ -543,7 +543,7 @@ test("promoting.md § A promotion on an older branch stops on records without a 
   );
 });
 
-red.fails("promoting.md § A promotion on an older branch keeps the sentence the principal's and states what the override does not cover", () => {
+test("promoting.md § A promotion on an older branch keeps the sentence the principal's and states what the override does not cover", () => {
   const older = skillSection("promoting.md", OLDER_BRANCH);
   assert.match(older, /session never writes the sentence itself/, "the sentence is the principal's own");
   assert.match(older, /record that names another session is refused with the override too/, "the tool's refusal that no override answers");

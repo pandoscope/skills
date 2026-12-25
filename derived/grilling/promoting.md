@@ -109,3 +109,6 @@ The store's `docs/conventions.md` § Promotion says which branches `record.py pr
 On an older branch of the session, the verb refuses when a record of the branch names no session.
 The session then stops and asks the principal for an override sentence, and quotes the refusal.
 With the principal's sentence, it runs `record.py promote --override "<sentence>"`, word for word.
+The session never writes the sentence itself.
+A record that names another session is refused with the override too.
+A promotion lands on an older branch only while that branch's pull request is open, with the override too.
