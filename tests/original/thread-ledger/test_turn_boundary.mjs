@@ -111,6 +111,30 @@ function meta(at, text, fields) {
 /** The user record a blocking Stop's feedback leaves. */
 const stopFeedback = (at) => meta(at, "Stop hook feedback: the turn is not complete.", { hookFeedback: 20 });
 
+/** The user record a Skill call leaves; only a skill's first load carries `invokedSkill`. */
+function skillRecord(at, text, fields = {}) {
+  return meta(at, text, { turnCompanion: true, sourceToolUseID: "toolu_skill", ...fields });
+}
+
+const firstLoad = (at) =>
+  skillRecord(at, "Base directory for this skill: /x", { invokedSkill: { name: "x", path: "/x/SKILL.md" } });
+const repeatedLoad = (at) => skillRecord(at, "Skill /x is already loaded above; instructions unchanged.");
+
+// Strict expected-failure helper, as in tests/derived/grilling/test_docs.mjs:
+// the test PASSES only while its body fails.
+const red = {
+  fails(name, fn) {
+    it(name, async () => {
+      try {
+        await fn();
+      } catch {
+        return;
+      }
+      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
+    });
+  },
+};
+
 describe("TurnBoundary over meta records (skills#473)", () => {
   it("a message from another session starts a turn", () => {
     const message = meta(NEXT, "A message from another session.", { origin: { kind: "peer" } });
@@ -126,5 +150,18 @@ describe("TurnBoundary over meta records (skills#473)", () => {
     const text = jsonl(user(OPENED, "the task"), stopFeedback(FEEDBACK));
     assert.equal(turnBoundary(log(BLOCKED), SESSION, text), OPENED);
     assert.equal(turnBoundary(log(BLOCKED), SESSION, text, true), OPENED);
+  });
+
+  red.fails("the first load of a skill leaves the turn's start where it was", () => {
+    assert.equal(lastUserTurnAt(jsonl(user(OPENED, "the task"), firstLoad(NEXT))), OPENED);
+  });
+
+  red.fails("a repeated load of a skill leaves the turn's start where it was", () => {
+    assert.equal(lastUserTurnAt(jsonl(user(OPENED, "the task"), repeatedLoad(NEXT))), OPENED);
+  });
+
+  red.fails("a skill load after a blocking Stop keeps the blocked turn", () => {
+    const text = jsonl(user(OPENED, "the task"), stopFeedback(FEEDBACK), firstLoad(NEXT));
+    assert.equal(turnBoundary(log(BLOCKED), SESSION, text), OPENED);
   });
 });
