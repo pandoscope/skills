@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const PROSE_CHECK = join(ROOT, "original/writing-prose/check.sh");
+const SKILL_CHECK = join(ROOT, "derived/writing-skills/check.sh");
 
 // Strict expected-failure helper, as in ../grilling/test_docs.mjs: the
 // test PASSES only while its body fails.
@@ -42,6 +43,10 @@ function proseCheck(skill) {
   return { status: run.status, findings };
 }
 
+red.fails("writing-skills passes the prose check with no candidate left", () => {
+  assert.deepEqual(proseCheck("writing-skills"), { status: 0, findings: [] });
+});
+
 // Both dismissed candidates count the commas of a plain enumeration,
 // which states one fact.
 test("caveman passes the prose check with only its dismissed candidates left", () => {
@@ -52,4 +57,10 @@ test("caveman passes the prose check with only its dismissed candidates left", (
       'H one-fact: hedging, "engaging" framing, meta-commentary, signposting.',
     ],
   });
+});
+
+test("writing-skills holds its approved ceiling of 2500 tokens", () => {
+  const run = spawnSync(SKILL_CHECK, [join(ROOT, "derived/writing-skills")], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /approved ceiling of 2500$/m);
 });
