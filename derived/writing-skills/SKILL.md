@@ -25,8 +25,7 @@ A skill buys predictability: every run takes the same *process*, while the outpu
 
 ## Invocation
 
-- The agent or another skill reaches a **[model-invoked](glossary/model-invoked.md)** skill unprompted.
-  It costs [context load](glossary/context-load.md).
+- A **[model-invoked](glossary/model-invoked.md)** skill costs [context load](glossary/context-load.md).
 - A **[user-invoked](glossary/user-invoked.md)** skill sets `disable-model-invocation: true`.
   It costs [cognitive load](glossary/cognitive-load.md).
   Once such skills outnumber what a human remembers, let one of them name the rest.

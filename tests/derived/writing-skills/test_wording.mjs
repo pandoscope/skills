@@ -45,3 +45,7 @@ test("the later-reader sentence names the skill that the reader lacks", () => {
   assert.match(line, /\ba skill posts\b/);
   assert.doesNotMatch(line, /\bthis skill\b/);
 });
+
+test("the model-invoked bullet leaves who reaches the skill to the glossary", () => {
+  assert.doesNotMatch(lineWith("(glossary/model-invoked.md)"), /agent|another skill|reach|unprompted/);
+});
