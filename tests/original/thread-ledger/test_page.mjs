@@ -17,6 +17,7 @@ import {
 import {
   renderPage,
   resolveSession,
+  append,
 } from "../../../original/thread-ledger/ledger.mjs";
 import {
   opened,
@@ -150,9 +151,11 @@ describe("SessionLink", () => {
     assert.doesNotMatch(body, /<script>bad\(\)<\/script>/);
   });
 
-  it("the url is remembered across calls", () => {
+  it("the url an accepted append states is remembered across calls", () => {
     const root = tempStore();
-    const first = resolveSession(root, "https://x.test/s/abc", null, null);
+    const url = "https://x.test/s/abc";
+    const first = resolveSession(root, url, null, null);
+    append(root, first[0], { ev: "opened", thread: "a", title: "x", conversation_only: true }, null, url, true);
     const second = resolveSession(root, null, null, null);
     // Identity and URL persist; the third element deliberately does
     // not — remembered is not stated, and only a stated identity may

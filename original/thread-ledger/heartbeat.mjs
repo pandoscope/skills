@@ -143,8 +143,6 @@ export function run(input) {
     // session's log — not a parameter, so not choosable flatteringly.
     const file = localFile("reminder-compliance.jsonl");
     const record = complianceRecord(file, ctx, reported, "sealed", null);
-    // Written before the seal, so the seal's push carries it (skills#459).
-    const cached = storeSessionCache(ctx.root, ctx.session);
     const { window, baseline } = stretchOf([...readLog(file), record], ctx.session);
     append(
       ctx.root,
@@ -157,6 +155,9 @@ export function run(input) {
       // the environment named must be able to seal its own log.
       ctx.namedItself,
     );
+    // Written after the append, so a refused seal leaves no file
+    // (skills#124), and before the push, which carries it (skills#459).
+    const cached = storeSessionCache(ctx.root, ctx.session);
     flushDiligence(ctx.root, ctx.session, window);
     // The seal protocol's third phase (skills#46): the checks gated the
     // seal — the render among them — and the seal gates this push, so
