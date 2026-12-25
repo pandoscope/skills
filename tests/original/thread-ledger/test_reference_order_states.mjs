@@ -200,10 +200,18 @@ describe("ReferenceTree, the state of an order (skills#391)", () => {
     assert.match(result.stderr, new RegExp(`results/${THREE}\\.json.*does not parse`));
   });
 
-  it("names no file for a closed order whose result names no state, which its line does not need (skills#448)", () => {
+  it("names the file of a closed order whose result names no state, where the list has its line (skills#448)", () => {
     const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: undefined } }];
     const result = oneTurn(stateSession(orders, [[THREE, 13, "closed"]]), "Looked at sk#12.");
     assert.ok(turnLines(result).includes(`      - CLOSED: ${named(THREE, 13)}`), result.stdout);
+    assert.match(result.stderr, new RegExp(`results/${THREE}\\.json.*names no state`));
+  });
+
+  it("names no file for a closed order whose result names no state, where the list has no line for it (skills#448)", () => {
+    const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: undefined } }];
+    const extra = { "repos/pandoscope/skills/issues/99": issue(99, "Something else") };
+    const result = oneTurn(stateSession(orders, [[THREE, 13, "closed"]], extra), "Looked at sk#99.");
+    assert.doesNotMatch(result.stdout, new RegExp(THREE));
     assert.doesNotMatch(result.stderr, /names no state/);
   });
 

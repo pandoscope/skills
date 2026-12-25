@@ -70,13 +70,13 @@ function recordEarlierThread(dir) {
 }
 
 /** Run `ledger references`, as the session does before its turn ends: the cache then holds what the Stop reads. */
-function listReferences(dir) {
+function listReferences(dir, waybillPr) {
   const bin = fakeGh(path.join(dir, "bin"), {
     "repos/pandoscope/skills/issues/99": issue(99, "Roll the hygiene rules out"),
     "repos/pandoscope/skills/issues/97": issue(97, "Hygiene rules, part one", "closed"),
     "repos/pandoscope/skills/issues/40": issue(40, "Earlier work"),
     "repos/pandoscope/skills/issues/41": pull(41, "Earlier work, part one", { body: "CLOSES #40" }),
-    [`repos/pandoscope/waybill/pulls?state=all&head=pandoscope:order/${REVIEW}`]: [orderPull(5, REVIEW)],
+    [`repos/pandoscope/waybill/pulls?state=all&head=pandoscope:order/${REVIEW}`]: [orderPull(5, REVIEW, waybillPr)],
   });
   const args = ["--root", path.join(dir, "store"), "--session-url", SESSION_URL, "--transcript", path.join(dir, "transcript.jsonl")];
   const result = spawnSync(
@@ -91,12 +91,23 @@ function listReferences(dir) {
  * The turn the ticket reports: after the session listed its references,
  * another session's review result arrives with neither a state nor a
  * session id.
+ *
+ * @param {object} [options]
+ * @param {string} [options.waybillPr] the state of the order's waybill pull request
+ * @param {string} [options.alsoNamed] a reference the turn's first text names besides its own
  */
-function stagedStateless() {
+function stagedStateless({ waybillPr = "open", alsoNamed = null } = {}) {
   const order = { name: REVIEW, subject: "pandoscope/skills#41", tickets: ["pandoscope/skills#40"], result: { state: "incomplete" } };
   const dir = stagedWaybill(PASSING, [order]);
   recordEarlierThread(dir);
-  listReferences(dir);
+  if (alsoNamed) {
+    const transcript = path.join(dir, "transcript.jsonl");
+    const own = "Opening the rollout thread for skills#99";
+    const text = fs.readFileSync(transcript, "utf8");
+    assert.ok(text.includes(own), text);
+    fs.writeFileSync(transcript, text.replace(own, `${own}, after a look at ${alsoNamed}`));
+  }
+  listReferences(dir, waybillPr);
   const result = { order_id: REVIEW, findings: [], head: "0123abc", model_tier: "opus", pass: "spec-fidelity", pr: "pandoscope/skills#41" };
   replaceResult({ base: dir }, REVIEW, JSON.stringify(result));
   return dir;
@@ -174,5 +185,14 @@ describe("The Stop hook and a result file that names no state (skills#448)", () 
     assert.match(result.stderr, new RegExp(`results/${REVIEW}\\.json.*names no state`));
     const open = fs.readFileSync(path.join(dir, "repos", "open-in-session.md"), "utf8");
     assert.ok(open.includes(`- UNKNOWN: [${REVIEW}](https://github.com/pandoscope/waybill/pull/5)`), open);
+  });
+
+  it("names the file of a closed order the turn's list holds", () => {
+    const dir = stagedStateless({ waybillPr: "closed", alsoNamed: "skills!41" });
+    const result = fire(dir, readSpec(dir));
+    // The staged reply lists only its own thread, so the list it is owed blocks the turn.
+    assert.equal(result.status, 2, result.stderr);
+    assert.ok(result.stderr.includes(`- CLOSED: [${REVIEW}](https://github.com/pandoscope/waybill/pull/5)`), result.stderr);
+    assert.match(result.stderr, new RegExp(`results/${REVIEW}\\.json.*names no state`));
   });
 });

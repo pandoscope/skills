@@ -19,7 +19,7 @@ import { namedTurns } from "./references/turns.mjs";
 import { reconcileLabels } from "./references/labels.mjs";
 import { readOrders } from "./references/orders.mjs";
 import { SECTION_LEVEL, openSections } from "./references/sections.mjs";
-import { buildTree, headLookup, isOpen, lineOf, orderState, renderTree, treeKeys } from "./references/tree.mjs";
+import { buildTree, headLookup, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
 
 export { commitOf } from "./references/named.mjs";
 export { OPEN_LINE, OPEN_TITLE, TURN_HEADING } from "./references/headings.mjs";
@@ -98,8 +98,8 @@ function rootThreads(nodes, shown) {
 
 /**
  * The result files a run could not read (skills#448): each one that does
- * not parse, whatever the list holds, and each one whose order the list
- * has a line for as `UNKNOWN`.
+ * not parse, whatever the list holds, and each one that names no state
+ * and whose order the list has a line for, whatever state that line reads.
  *
  * DECISION:SCOPE — a result without a state is named only where its
  * order has a line in the list: an order without one has no line to lose,
@@ -109,15 +109,11 @@ function rootThreads(nodes, shown) {
  *
  * @param {string[]} unparsed the lines `readOrders` returned
  * @param {object[]} listed the order nodes either part of the list has a line for
- * @param {{refs: object}} cache titles and states
  * @returns {string[]} a line for each such file, each once
  */
-function unreadResults(unparsed, listed, cache) {
-  const unknown = listed
-    .filter((node) => orderState(node, cache) === "UNKNOWN")
-    .map((node) => node.result?.fault)
-    .filter(Boolean);
-  return [...new Set([...unparsed, ...unknown])];
+function unreadResults(unparsed, listed) {
+  const faults = listed.map((node) => node.result?.fault).filter(Boolean);
+  return [...new Set([...unparsed, ...faults])];
 }
 
 /**
@@ -290,7 +286,7 @@ export function referenceList(turn) {
     turnText = [TURN_HEADING, "", ...turnTree].join("\n");
   }
   // Read after both parts are rendered: `listed` then holds every order they name.
-  const unread = [...unreadResults(unparsed, listed, cache), ...(sections?.unread ?? [])];
+  const unread = [...unreadResults(unparsed, listed), ...(sections?.unread ?? [])];
   const note = [noOrders, ...unread, sections?.note, labelNote].filter(Boolean).join("; ") || null;
   return { open: openText, tickets: tickets.size, turn: turnText, owed, note, unread, missed, lookup, failed, labels };
 }

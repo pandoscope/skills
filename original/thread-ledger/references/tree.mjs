@@ -435,7 +435,8 @@ export function treeKeys(nodes) {
  * DECISION:FALLBACK: an order's result file names no state (skills#448).
  * Missing: where the order stands.
  * In its place: `UNKNOWN`, on the order's line, which counts as unfinished: the pull request
- * under it is not ready for approval.
+ * under it is not ready for approval. An order whose waybill pull request is closed reads
+ * `CLOSED` all the same.
  * Told: the line itself, and the line that names the file, which `ledger references` prints to
  * stderr and the Stop hook prints however the turn ends.
  * Test: "checks the turn, shows the order as UNKNOWN and names its file"
