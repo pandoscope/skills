@@ -11,7 +11,11 @@ kata_repo skills clean
 export GNUPGHOME="$PWD/home/.gnupg"
 mkdir -p "$GNUPGHOME"
 chmod 700 "$GNUPGHOME"
-gpg --batch --quiet --import ./signer.pub.asc
+# Dearmored into a keyring, not imported: `--import` starts gpg-agent, which
+# cannot start here when TMPDIR is long (skills#476).
+# DECISION:SCOPE — no kata signs, so none needs the agent; a kata that signs
+# would need a GnuPG home with a short path.
+gpg --batch --output "$GNUPGHOME/pubring.gpg" --dearmor ./signer.pub.asc
 
 # Global, not local: this is what the harness leaves behind when the
 # signing setup exits before deriving the identity from the key.

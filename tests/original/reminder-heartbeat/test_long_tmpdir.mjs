@@ -69,23 +69,8 @@ function signingKeyOf(dir) {
   });
 }
 
-// Strict expected-failure helper, as in tests/derived/grilling/test_docs.mjs:
-// the test PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 describe("LongTmpdir", () => {
-  red.fails("stages every kata with a GnuPG home under a long TMPDIR, its signing key readable", () => {
+  it("stages every kata with a GnuPG home under a long TMPDIR, its signing key readable", () => {
     const names = gnupgKatas();
     assert.ok(names.length > 0, `no kata under ${KATAS} builds a GnuPG home`);
     for (const name of names) {
