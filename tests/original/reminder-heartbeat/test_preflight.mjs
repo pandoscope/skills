@@ -67,6 +67,44 @@ function preflight(dir, draftText, extraArgs = [], hook = { stop_hook_active: fa
   return { ...result, draft };
 }
 
+/** Run git in `repo` and return what it printed; a failing command fails the test. */
+function git(repo, args, env = {}) {
+  const result = spawnSync("git", ["-C", repo, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, ...env },
+  });
+  assert.equal(result.status, 0, `git ${args.join(" ")} failed in ${repo}:\n${result.stderr}`);
+  return result.stdout.trim();
+}
+
+/**
+ * Stage the base kata on a commit whose hash starts with seven digits.
+ *
+ * A signed staging commit has a new hash on every run, and about one run
+ * in 27 gets such a hash (skills#420). The commit made here is unsigned
+ * and dated like the kata's own, so it is the same on every run.
+ */
+function stageWithDigitsFirst() {
+  const dir = stage();
+  const repo = path.join(dir, "repos", "skills");
+  const seeded = "2020-01-01T00:00:00Z"; // `SEEDED` in katas/_lib.sh
+  const identity = {
+    GIT_AUTHOR_NAME: "kata",
+    GIT_AUTHOR_EMAIL: "kata@example.test",
+    GIT_AUTHOR_DATE: seeded,
+    GIT_COMMITTER_NAME: "kata",
+    GIT_COMMITTER_EMAIL: "kata@example.test",
+    GIT_COMMITTER_DATE: seeded,
+  };
+  let hash = "";
+  for (let n = 0; !/^[0-9]{7}/.test(hash); n += 1) {
+    hash = git(repo, ["commit-tree", "HEAD^{tree}", "-m", `chore: seed ${n}`], identity);
+  }
+  git(repo, ["reset", "-q", "--soft", hash]);
+  git(repo, ["push", "-q", "--force", "origin", "claude/kata"]);
+  return dir;
+}
+
 function storeLog(dir) {
   return fs.readFileSync(
     path.join(dir, "store", "ledger", "session_kata_clean.jsonl"),
@@ -145,37 +183,42 @@ describe("preflight", () => {
     assert.equal(fs.readFileSync(result.draft, "utf8"), text);
   });
 
-  it("--fix links a commit hash written as inline code", () => {
-    const dir = stage();
-    const full = spawnSync("git", ["-C", path.join(dir, "repos", "skills"), "rev-parse", "HEAD"], {
-      encoding: "utf8",
-    }).stdout.trim();
-    const short = full.slice(0, 7);
-    const result = preflight(dir, `The fix landed as \`${short}\` on the branch.\n`, ["--fix"]);
-    assert.equal(result.status, 0, `expected clean after fix:\n${result.stdout}${result.stderr}`);
-    const fixed = fs.readFileSync(result.draft, "utf8");
-    assert.match(
-      fixed,
-      new RegExp(
-        `\\[skills@${short}\\]\\(https://github\\.com/pandoscope/skills/commit/${full}\\)`,
-      ),
-    );
-  });
+  for (const { named, staged } of [
+    { named: "", staged: stage },
+    { named: ", of a commit whose hash starts with seven digits", staged: stageWithDigitsFirst },
+  ]) {
+    it(`--fix links a commit hash written as inline code${named}`, () => {
+      const dir = staged();
+      const full = spawnSync("git", ["-C", path.join(dir, "repos", "skills"), "rev-parse", "HEAD"], {
+        encoding: "utf8",
+      }).stdout.trim();
+      const short = full.slice(0, 7);
+      const result = preflight(dir, `The fix landed as \`${short}\` on the branch.\n`, ["--fix"]);
+      assert.equal(result.status, 0, `expected clean after fix:\n${result.stdout}${result.stderr}`);
+      const fixed = fs.readFileSync(result.draft, "utf8");
+      assert.match(
+        fixed,
+        new RegExp(
+          `\\[skills@${short}\\]\\(https://github\\.com/pandoscope/skills/commit/${full}\\)`,
+        ),
+      );
+    });
 
-  it("reports a bare hash that resolves in one clone and exits 0", () => {
-    // skills#355: preflight may report and --fix may link a reference in
-    // the body, but one never fails it, as it never fails the Stop hook.
-    const dir = stage();
-    const full = spawnSync("git", ["-C", path.join(dir, "repos", "skills"), "rev-parse", "HEAD"], {
-      encoding: "utf8",
-    }).stdout.trim();
-    const short = full.slice(0, 7);
-    const text = `The fix landed as \`${short}\` on the branch.\n`;
-    const result = preflight(dir, text);
-    assert.equal(result.status, 0, `a bare hash must not fail preflight:\n${result.stdout}${result.stderr}`);
-    assert.match(result.stdout, new RegExp(`commit-ref: ${short} — bare commit hash`));
-    assert.equal(fs.readFileSync(result.draft, "utf8"), text);
-  });
+    it(`reports a bare hash that resolves in one clone and exits 0${named}`, () => {
+      // skills#355: preflight may report and --fix may link a reference in
+      // the body, but one never fails it, as it never fails the Stop hook.
+      const dir = staged();
+      const full = spawnSync("git", ["-C", path.join(dir, "repos", "skills"), "rev-parse", "HEAD"], {
+        encoding: "utf8",
+      }).stdout.trim();
+      const short = full.slice(0, 7);
+      const text = `The fix landed as \`${short}\` on the branch.\n`;
+      const result = preflight(dir, text);
+      assert.equal(result.status, 0, `a bare hash must not fail preflight:\n${result.stdout}${result.stderr}`);
+      assert.match(result.stdout, new RegExp(`commit-ref: ${short} — bare commit hash`));
+      assert.equal(fs.readFileSync(result.draft, "utf8"), text);
+    });
+  }
 
   it("leaves an unresolvable hash alone and reports it", () => {
     const dir = stage();
