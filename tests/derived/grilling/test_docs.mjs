@@ -526,3 +526,19 @@ test("promoting.md § Rulings on a candidate has a promote-as-recommended option
     "the option follows the form it refers to",
   );
 });
+
+// The store's tool takes the principal's sentence for an older branch whose
+// records name no session (pandoscope/agentic-engineering-template#453), and
+// the skill's text is where a session learns of it (pandoscope/skills#463).
+const OLDER_BRANCH = "A promotion on an older branch";
+
+red.fails("promoting.md § A promotion on an older branch stops on records without a session and passes the principal's sentence", () => {
+  const older = skillSection("promoting.md", OLDER_BRANCH);
+  assert.match(older, /refuses[^.]*record[^.]*names no session/, "the refusal that the override answers");
+  assert.match(older, /session then stops and asks the principal/, "the stop and the question");
+  assert.match(
+    older,
+    /With the principal's sentence,? it runs `record\.py promote --override "<sentence>"`, word for word/,
+    "the override carries the principal's sentence as written",
+  );
+});
