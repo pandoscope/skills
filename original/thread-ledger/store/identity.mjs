@@ -82,12 +82,18 @@ export function storeUrl(root, explicit) {
 /**
  * Record a stated conversation URL in the store, as `ledger/<session>.url`.
  *
+ * `append` in `writes.mjs` calls it once the event is known to be
+ * legal. A later run that is told no URL reads the file back, in
+ * `resolveSession` and in `storeUrl`.
+ *
  * @param {string} root the store
  * @param {string} session the log name, as `sessionFromUrl` derives it
  * @param {string} url the conversation's URL
  */
 export function recordSessionUrl(root, session, url) {
-  throw new Error(`recordSessionUrl is a stub: root=${root} session=${session} url=${url}`);
+  const dir = ledgerDir(root);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${session}.url`), `${url.trim()}\n`, "utf8");
 }
 
 
@@ -96,14 +102,33 @@ export function recordSessionUrl(root, session, url) {
  *
  * The URL is the identity when one is known, and the log's filename is
  * derived from it. Everything else is a fallback that says so.
+ *
+ * Reads the store and writes nothing to it (skills#124).
+ * DECISION:IFACE — a stated URL is recorded by the append that it
+ * names, once that append is legal, and by no other caller: the Stop
+ * hook and `ledger references` resolve a session here too, and a file
+ * written here is in the root before the branch guard or the validation
+ * has run, where "Nothing was written" then says something untrue. The
+ * hook's seal is an append, so a sealed turn records the URL.
+ *
+ * @param {string} root the store
+ * @param {string|null|undefined} givenUrl the conversation's URL, when stated
+ * @param {string|null|undefined} givenId the log's name, when stated
+ * @param {string|null|undefined} transcript the transcript file, whose
+ *   name is the last fallback of a read
+ * @param {{write?: boolean}} [options] `write` refuses every fallback
+ *   but a stated name
+ * @returns {[string, string|null, boolean]} the log's name, the
+ *   conversation's URL or null when none is known, and whether the URL
+ *   was stated
+ * @throws {LedgerError} for a write without a URL or a name, for a read
+ *   that nothing identifies, and for a URL without a path
  */
 export function resolveSession(root, givenUrl, givenId, transcript, { write = false } = {}) {
   const dir = ledgerDir(root);
   if (givenUrl) {
     const url = givenUrl.trim();
     const session = sessionFromUrl(url);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${session}.url`), `${url}\n`, "utf8");
     // The third element says the identity was STATED, not inferred —
     // the one-log guard steps aside for a caller who answered the
     // question it exists to ask (skills#62).
