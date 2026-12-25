@@ -537,3 +537,21 @@ test("the claude:search text is two to four plain sentences that name only what 
   const [, secondText] = readFileSync(join(second.outDir, "session.html"), "utf8").match(SEARCH_TAG);
   assert.equal(secondText, text, "the text must carry nothing of the session");
 });
+
+// A session can give no option a score: its lineage is cold and no slot
+// carries an agent score or a none score. The tag's text is fixed, so it
+// must hold for that page too.
+test("the claude:search text announces no score on a page without one", () => {
+  const session = validSession();
+  const [question] = session.questions;
+  delete question.answer;
+  question.options = [{ label: "Postgres", kind: "pick", entails: "reuse existing ops tooling" }];
+  session.questions = [question];
+
+  const { status, stderr, outDir } = render(sessionFile(session));
+  assert.equal(status, 0, stderr);
+  const [view] = buildViewModel(session).questions;
+  assert.deepEqual(view.options.filter((option) => option.score), [], "the case needs a page without a score");
+  const [, text] = readFileSync(join(outDir, "session.html"), "utf8").match(SEARCH_TAG);
+  assert.doesNotMatch(text, /scor/i, `the text announces a score the page does not show: ${text}`);
+});
