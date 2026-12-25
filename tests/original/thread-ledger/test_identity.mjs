@@ -399,17 +399,21 @@ describe("StoreResolution", () => {
   });
 
   it("refuses rather than cloning a store of its own", () => {
-    const absent = path.join(os.tmpdir(), "ledger-absent-store-xyz");
-    fs.rmSync(absent, { recursive: true, force: true });
-    withEnv(
-      {
-        SESSION_MEMORY_ROOT: absent,
-        SESSION_MEMORY_URL: "https://x.test/pandoscope/session-memory.git",
-      },
-      () => {
-        assert.throws(() => resolveRoot(null), /does not clone one/);
-      },
-    );
-    assert.equal(fs.existsSync(absent), false);
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "ledger-absent-"));
+    const absent = path.join(parent, "store");
+    try {
+      withEnv(
+        {
+          SESSION_MEMORY_ROOT: absent,
+          SESSION_MEMORY_URL: "https://x.test/pandoscope/session-memory.git",
+        },
+        () => {
+          assert.throws(() => resolveRoot(null), /does not clone one/);
+        },
+      );
+      assert.equal(fs.existsSync(absent), false);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
   });
 });
