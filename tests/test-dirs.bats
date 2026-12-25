@@ -45,3 +45,14 @@ probe_teardown() {
     "$REPO_ROOT/tests"
   [ "$status" -eq 1 ] || { echo "$output"; false; }
 }
+
+@test "the ledger identity suite leaves a directory it finds under TMPDIR" {
+  found=$TEST_DIR/ledger-absent-store-xyz
+  mkdir -p "$found"
+  echo hello > "$found/file"
+  run env TMPDIR="$TEST_DIR" node --test --test-name-pattern='refuses rather than cloning' \
+    "$REPO_ROOT/tests/original/thread-ledger/test_identity.mjs"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pass 1"* ]]
+  [ -f "$found/file" ]
+}
