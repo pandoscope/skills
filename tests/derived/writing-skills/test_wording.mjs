@@ -35,3 +35,7 @@ test("the copied-format sentence says whose format it means", () => {
 test("the sentence on a split's description names the split", () => {
   assert.match(lineWith("costs **context load**"), /^The split adds a description\b/);
 });
+
+test("the user-invoked bullet leaves who reaches the skill to the glossary", () => {
+  assert.doesNotMatch(lineWith("disable-model-invocation"), /human|reach/);
+});
