@@ -194,6 +194,21 @@ describe("The open file, ready for your approval (skills#392, point 2)", () => {
     assert.deepEqual(sectionsOf(result)[READY], [`- OPEN: ${PR(40)} - Ready one`]);
   });
 
+  it("leaves out a pull request with a fix order whose state is UNKNOWN (skills#448)", () => {
+    const F40 = "implement_fix_opus_sk40_2";
+    const s = pullSession([40], {
+      titles: { 40: "Ready one" },
+      replies: { ...orderReplies([[R40, 1], [F40, 2]]), [CHECKS(SKILLS, 40)]: PASSING },
+    });
+    waybillOrders(s, [
+      review(R40, 40),
+      { name: F40, role: "implementer", pass: "fix", subject: `${SKILLS}#40`, tickets: [`${SKILLS}#12`], result: { state: undefined } },
+    ]);
+    dispositions(s, { [R40]: [] });
+    const { result } = oneTurn(s);
+    assert.equal(sectionsOf(result)[READY], undefined);
+  });
+
   it("leaves out a pull request whose check runs it cannot read, names the read on stderr, and exits 0", () => {
     const { result } = oneTurn(readySession({ [CHECKS(SKILLS, 40)]: { __fail: "gh: error connecting to api.github.com" } }));
     assert.equal(sectionsOf(result)[READY], undefined);
@@ -445,5 +460,41 @@ describe("The open file, a waiting thread's ticket, open pull requests only, and
     const { result } = oneTurn(s);
     assert.equal(sectionsOf(result)[READY], undefined);
     assert.match(result.stderr, new RegExp(`${R40}.*dispositions/findings/results`));
+  });
+
+  it("counts a closed review whose copied result does not parse as not answered, and names the copy (skills#448)", () => {
+    const s = closedSession();
+    copiedResults(s, { [R40]: 2 });
+    dispositions(s, { [R40]: [`fixed ${SKILLS}@abc1234`, "no-commit: wrong"] });
+    const waybill = path.join(s.base, "waybill");
+    fs.writeFileSync(path.join(waybill, "dispositions", "findings", "results", `${R40}.json`), "{ a torn copy");
+    git(waybill, "add", "-A");
+    git(waybill, "commit", "-q", "-m", "a torn copy");
+    git(waybill, "update-ref", "refs/remotes/origin/main", "HEAD");
+    const { result, transcript } = oneTurn(s);
+    assert.equal(sectionsOf(result)[READY], undefined);
+    const named = new RegExp(`dispositions/findings/results/${R40}\\.json.*does not parse`);
+    assert.match(result.stderr, named);
+    // The list the Stop builds names it too.
+    const events = fs
+      .readFileSync(path.join(s.root, "ledger", `${SESSION}.jsonl`), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const { unread } = referenceList({
+      events,
+      session: SESSION,
+      sessionUrl: URL,
+      turnStart: new Date(TURN),
+      transcriptText: fs.readFileSync(transcript, "utf8"),
+      clones: [],
+      config: CODES,
+      root: s.root,
+      waybillRoot: waybill,
+      cache: readCache(s.root),
+      read: null,
+    });
+    assert.equal(unread.length, 1, unread.join("\n"));
+    assert.match(unread[0], named);
   });
 });

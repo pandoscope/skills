@@ -79,6 +79,37 @@ function batch(repo, specs) {
 }
 
 /**
+ * What one result file says of its order.
+ *
+ * DECISION:FALLBACK: an order's result file does not parse (skills#448).
+ * Missing: the order's state, its session and its findings.
+ * In their place: a result that holds none of them, so the order's line reads UNKNOWN.
+ * Told: `unread`, which `ledger references` prints to stderr and the Stop hook prints however the turn ends.
+ * Test: "checks the turn and names a foreign order's result file that does not parse"
+ * in test_unreadable_results_at_stop.mjs.
+ *
+ * @param {string} text the file's text
+ * @param {string} named the file, as a message names it
+ * @returns {{session: string|null, result: {state: string|null, findings: number|null, fault: string|null}, unread: string|null}}
+ *   the session and what the file says of the order; `result.fault` says
+ *   why the order's state cannot be read, and is null when it can;
+ *   `unread` is that line when the file does not parse, else null
+ */
+function readResult(text, named) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (error) {
+    const unread = `${named} does not parse: ${String(error).replace(/\s+/g, " ")}`;
+    return { session: null, result: { state: null, findings: null, fault: unread }, unread };
+  }
+  const state = typeof data?.state === "string" ? data.state : null;
+  const findings = Array.isArray(data?.findings) ? data.findings.length : null;
+  const fault = state ? null : `${named} names no state, which the result schema requires`;
+  return { session: data?.session_id ?? null, result: { state, findings, fault }, unread: null };
+}
+
+/**
  * The orders the waybill clone holds.
  *
  * Every branch `order/<name>`, remote-tracking first: a fetch keeps
@@ -88,11 +119,12 @@ function batch(repo, specs) {
  * the result file says of the order's state and findings (skills#391).
  *
  * @param {string} waybill the waybill clone
- * @returns {{orders: Map<string, {name: string, subject: string|null, role: string|null, pass: string|null, tickets: string[], session: string|null, result: {state: string|null, findings: number|null}|null}>, note: string|null}}
- *   the orders by name, and why none were read when the checkout is not a
- *   clone; `result` is null when the branch holds no result file, and
- *   `findings` counts the result's findings, null when it holds no list
- * @throws {LedgerError} when an order's result file does not parse
+ * @returns {{orders: Map<string, {name: string, subject: string|null, role: string|null, pass: string|null, tickets: string[], session: string|null, result: {state: string|null, findings: number|null, fault: string|null}|null}>, note: string|null, unread: string[]}}
+ *   the orders by name; why none were read when the checkout is not a
+ *   clone; and a line for each result file that does not parse, which
+ *   names the file. `result` is null when the branch holds no result
+ *   file, and `findings` counts the result's findings, null when it
+ *   holds no list
  */
 export function readOrders(waybill) {
   // The checkout must be its own repository: `git -C` would otherwise
@@ -109,7 +141,7 @@ export function readOrders(waybill) {
     // Told: `note`, which `ledger references` prints to stderr and the response check puts in its detail.
     // Test: "prints a shortcode ref, a bare number and a commit hash as links under their thread"
     // in test_references.mjs, whose waybill checkout holds only the shortcode map.
-    return { orders: new Map(), note: `the waybill checkout ${waybill} is not a git clone, so no order is listed` };
+    return { orders: new Map(), note: `the waybill checkout ${waybill} is not a git clone, so no order is listed`, unread: [] };
   }
   const byName = new Map();
   for (const ref of refs.split("\n").filter(Boolean)) {
@@ -120,25 +152,17 @@ export function readOrders(waybill) {
   const specs = names.flatMap((name) => [`${byName.get(name)}:orders/${name}.yml`, `${byName.get(name)}:results/${name}.json`]);
   const contents = batch(waybill, specs);
   const orders = new Map();
+  const unread = [];
   names.forEach((name, i) => {
     const file = contents[2 * i];
     if (file === null) return;
     const text = contents[2 * i + 1];
-    let session = null;
-    let result = null;
-    if (text !== null) {
-      let data;
-      try {
-        data = JSON.parse(text);
-      } catch (error) {
-        throw new LedgerError(`the result file results/${name}.json on ${byName.get(name)} in ${waybill} does not parse: ${error}`);
-      }
-      session = data.session_id ?? null;
-      result = { state: typeof data.state === "string" ? data.state : null, findings: Array.isArray(data.findings) ? data.findings.length : null };
-    }
-    orders.set(name, { name, ...orderFields(file), session, result });
+    let read = { session: null, result: null, unread: null };
+    if (text !== null) read = readResult(text, `the result file results/${name}.json on ${byName.get(name)} in ${waybill}`);
+    if (read.unread) unread.push(read.unread);
+    orders.set(name, { name, ...orderFields(file), session: read.session, result: read.result });
   });
-  return { orders, note: null };
+  return { orders, note: null, unread };
 }
 
 /** Where the waybill keeps its disposition files: the branch every session pushes them to. */
@@ -182,16 +206,16 @@ const COPIED_RESULTS = "dispositions/findings/results";
  * @param {string} waybill the waybill clone
  * @param {string[]} names the reviews' order names
  * @param {string[]} [closed] those of `names` whose order is closed
- * @returns {{answered: Map<string, Set<number>>, copied: Map<string, number|null>, note: string|null}}
+ * @returns {{answered: Map<string, Set<number>>, copied: Map<string, number|null>, note: string|null, unread: string[]}}
  *   each name's answered findings, for a name with a disposition file
  *   only; each closed name's number of findings in its copied result,
- *   for a name with a copy only, null when the copy holds no list; and
- *   why a review's findings do not count as answered: the clone has no
- *   `origin/main`, or a closed review's result has no copy
- * @throws {LedgerError} when a copied result does not parse
+ *   for a name with a copy only, null when the copy holds no list or
+ *   does not parse; why a review's findings do not count as answered:
+ *   the clone has no `origin/main`, or a closed review's result has no
+ *   copy; and a line for each copy that does not parse, which names it
  */
 export function readDispositions(waybill, names, closed = []) {
-  if (!names.length) return { answered: new Map(), copied: new Map(), note: null };
+  if (!names.length) return { answered: new Map(), copied: new Map(), note: null, unread: [] };
   if (gitOrNull(waybill, "rev-parse", "--verify", "-q", DISPOSITIONS_REF) === null) {
     // DECISION:FALLBACK: the waybill clone has no `origin/main`.
     // Missing: the disposition files that answer a review's findings.
@@ -203,6 +227,7 @@ export function readDispositions(waybill, names, closed = []) {
       answered: new Map(),
       copied: new Map(),
       note: `the waybill clone ${waybill} has no origin/main, so no review's findings count as answered`,
+      unread: [],
     };
   }
   const specs = [
@@ -216,19 +241,27 @@ export function readDispositions(waybill, names, closed = []) {
   });
   const copied = new Map();
   const uncopied = [];
+  const unread = [];
   closed.forEach((name, at) => {
     const text = contents[names.length + at];
     if (text === null) {
       uncopied.push(name);
       return;
     }
-    let data;
+    // DECISION:FALLBACK: a closed review's copied result does not parse (skills#448).
+    // Missing: the number of findings its disposition file must answer.
+    // In its place: the review's findings do not count as answered, so its pull request is not ready for approval.
+    // Told: `unread`, which `ledger references` prints to stderr and the Stop hook prints however the turn ends.
+    // Test: "counts a closed review whose copied result does not parse as not answered, and names the copy"
+    // in test_reference_sections.mjs.
+    let data = null;
     try {
       data = JSON.parse(text);
     } catch (error) {
-      throw new LedgerError(`the copied result ${COPIED_RESULTS}/${name}.json on ${DISPOSITIONS_REF} in ${waybill} does not parse: ${error}`);
+      const copy = `${COPIED_RESULTS}/${name}.json on ${DISPOSITIONS_REF} in ${waybill}`;
+      unread.push(`the copied result ${copy} does not parse: ${String(error).replace(/\s+/g, " ")}`);
     }
-    copied.set(name, Array.isArray(data.findings) ? data.findings.length : null);
+    copied.set(name, Array.isArray(data?.findings) ? data.findings.length : null);
   });
   // DECISION:FALLBACK: a closed review's result has no copy on the waybill's `origin/main` (skills#421).
   // Missing: the copied result, whose findings a closed review's disposition file must answer.
@@ -239,7 +272,7 @@ export function readDispositions(waybill, names, closed = []) {
   const note = uncopied.length
     ? `the closed review${uncopied.length > 1 ? "s" : ""} ${uncopied.join(", ")} ha${uncopied.length > 1 ? "ve" : "s"} no result in ${COPIED_RESULTS}/ on the waybill's origin/main, so ${uncopied.length > 1 ? "their" : "its"} findings do not count as answered`
     : null;
-  return { answered, copied, note };
+  return { answered, copied, note, unread };
 }
 
 /**

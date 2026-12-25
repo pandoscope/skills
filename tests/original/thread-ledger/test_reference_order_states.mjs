@@ -14,6 +14,7 @@ import { describe, it } from "node:test";
 
 import { SKILL } from "./helpers.mjs";
 import {
+  SESSION,
   URL,
   ghCalls,
   isSectionRead,
@@ -24,6 +25,7 @@ import {
   pullFrom,
   recordsPr,
   references,
+  replaceResult,
   sessionRoot,
   transcriptOf,
   turnPart,
@@ -178,13 +180,78 @@ describe("ReferenceTree, the state of an order (skills#391)", () => {
     assert.deepEqual(strays, []);
   });
 
-  it("fails, naming the order, when its result file names no state", () => {
-    const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: undefined } }];
+  it("shows UNKNOWN for an order whose result file names no state, and names the file on stderr (skills#448)", () => {
+    const orders = [
+      { name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], session: "session_r3", result: { state: undefined } },
+    ];
+    const result = oneTurn(stateSession(orders, [[THREE, 13, "open"]]), "Looked at sk#12.");
+    const lines = turnLines(result);
+    assert.ok(lines.includes(`      - UNKNOWN: ${named(THREE, 13)} -> ${sessionLink("session_r3")}`), lines.join("\n"));
+    assert.match(result.stderr, new RegExp(`results/${THREE}\\.json.*names no state`));
+  });
+
+  it("shows UNKNOWN for an order whose result file does not parse (skills#448)", () => {
+    const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"] }];
     const s = stateSession(orders, [[THREE, 13, "open"]]);
-    const transcript = transcriptOf(s.base, work("2026-12-10T10:01:00.000Z", "Looked at sk#12.", "t1"));
-    const result = references(s, transcript);
-    assert.notEqual(result.status, 0, result.stdout);
-    assert.match(result.stderr, new RegExp(`${THREE}.*names no state`));
+    replaceResult(s, THREE, "{ a torn result");
+    const result = oneTurn(s, "Looked at sk#12.");
+    const lines = turnLines(result);
+    assert.ok(lines.includes(`      - UNKNOWN: ${named(THREE, 13)}`), lines.join("\n"));
+    assert.match(result.stderr, new RegExp(`results/${THREE}\\.json.*does not parse`));
+  });
+
+  it("names the file of a closed order whose result names no state, where the list has its line (skills#448)", () => {
+    const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: undefined } }];
+    const result = oneTurn(stateSession(orders, [[THREE, 13, "closed"]]), "Looked at sk#12.");
+    assert.ok(turnLines(result).includes(`      - CLOSED: ${named(THREE, 13)}`), result.stdout);
+    assert.match(result.stderr, new RegExp(`results/${THREE}\\.json.*names no state`));
+  });
+
+  it("names no file for a closed order whose result names no state, where the list has no line for it (skills#448)", () => {
+    const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: undefined } }];
+    const extra = { "repos/pandoscope/skills/issues/99": issue(99, "Something else") };
+    const result = oneTurn(stateSession(orders, [[THREE, 13, "closed"]], extra), "Looked at sk#99.");
+    assert.doesNotMatch(result.stdout, new RegExp(THREE));
+    assert.doesNotMatch(result.stderr, /names no state/);
+  });
+
+  /** A session whose finished thread owns sk#12 and sk!40, with one review of sk!40 whose result names no state. */
+  function finishedThread() {
+    const anchor = { session: SESSION, msg: 2, url: URL };
+    const events = [
+      opened("2026-12-10T09:00:00+00:00", { thread: "earlier-work" }),
+      { ...recordsPr("2026-12-10T09:00:30+00:00", "pandoscope/skills#40"), thread: "earlier-work" },
+      { ev: "completed", thread: "earlier-work", at: "2026-12-10T09:01:00+00:00", anchor },
+    ];
+    const extra = { "repos/pandoscope/skills/issues/99": issue(99, "Something else") };
+    const s = sessionRoot(events, { codes: CODES, replies: repliesFor([[THREE, 13, "open"]], extra) });
+    waybillOrders(s, [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: undefined } }]);
+    return s;
+  }
+
+  it("names no file for an order under a finished thread, whose line neither part holds (skills#448)", () => {
+    const result = oneTurn(finishedThread(), "Looked at sk#99.");
+    assert.doesNotMatch(result.openText, new RegExp(THREE));
+    assert.doesNotMatch(result.stdout, new RegExp(THREE));
+    assert.doesNotMatch(result.stderr, /names no state/);
+  });
+
+  it("names the file of an order under a finished thread once the turn's part holds its line (skills#448)", () => {
+    const result = oneTurn(finishedThread(), "Looked at sk!40.");
+    assert.ok(turnLines(result).includes(`      - UNKNOWN: ${named(THREE, 13)}`), result.stdout);
+    assert.match(result.stderr, new RegExp(`results/${THREE}\\.json.*names no state`));
+  });
+
+  it("names no file for an order without a waybill pull request that the turn does not name (skills#448)", () => {
+    const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], result: { state: undefined } }];
+    const extra = {
+      "repos/pandoscope/skills/issues/99": issue(99, "Something else"),
+      [`repos/pandoscope/waybill/pulls?state=all&head=pandoscope:order/${THREE}`]: [],
+    };
+    const result = oneTurn(stateSession(orders, [], extra), "Looked at sk#99.");
+    assert.doesNotMatch(result.openText, new RegExp(THREE));
+    assert.doesNotMatch(result.stdout, new RegExp(THREE));
+    assert.doesNotMatch(result.stderr, /names no state/);
   });
 
   it("ends a finished review whose result holds no findings list with `findings unknown`", () => {
@@ -252,6 +319,12 @@ describe("SKILL.md on the state of an order (skills#391)", () => {
     assert.match(section, /result file/);
     assert.match(section, /`incomplete`/);
     assert.match(section, /`complete`/);
+  });
+
+  it("says what a result file the heartbeat cannot read costs (skills#448)", () => {
+    assert.match(section, /does not parse, or names no `state`/);
+    assert.match(section, /`UNKNOWN`/);
+    assert.match(section, /checks the turn/);
   });
 
   it("names a finished review's finding count and the build order's work branch", () => {

@@ -32,7 +32,11 @@ import { missingReferences, referenceList } from "../references.mjs";
  * without a model turn (skills#401). A failed write changes no verdict;
  * the detail names it. The preflight writes nothing.
  *
- * @returns {{verdict: string, detail: string, reason?: string}}
+ * A result file the list could not read fails nothing: the detail names
+ * it, and the verdict carries its line as `unread`, which the hook
+ * prints however the turn ends (skills#448).
+ *
+ * @returns {{verdict: string, detail: string, reason?: string, unread?: string}}
  */
 export function checkResponseHygiene(ctx) {
   if (!ctx.turnStart) {
@@ -52,7 +56,7 @@ export function checkResponseHygiene(ctx) {
     return { verdict: "unconfigured", detail: `${map.note} — the response was not examined` };
   }
   const now = new Date().toISOString();
-  const { open, tickets, turn: list, owed, note } = referenceList({
+  const { open, tickets, turn: list, owed, note, unread } = referenceList({
     events: ctx.events,
     session: ctx.session,
     sessionUrl: ctx.sessionUrl ?? null,
@@ -68,15 +72,17 @@ export function checkResponseHygiene(ctx) {
   });
   const written = ctx.preflight ? null : writeOpen(ctx, open, tickets, now);
   const noted = [note, written].filter(Boolean).map((text) => `; ${text}`).join("");
+  const named = unread.length ? { unread: unread.join("\n") } : {};
   if (!owed || !list) {
-    return { verdict: "pass", detail: `no thread active and no reference named — no list owed${noted}` };
+    return { verdict: "pass", detail: `no thread active and no reference named — no list owed${noted}`, ...named };
   }
   const reply = ctx.assistantText ?? "";
   const missing = missingReferences(reply, list);
   if (!missing.length) {
-    return { verdict: "pass", detail: `the reply's list names every reference of the turn's list${noted}` };
+    return { verdict: "pass", detail: `the reply's list names every reference of the turn's list${noted}`, ...named };
   }
   return {
+    ...named,
     verdict: "fail",
     detail: reply.trim()
       ? `the reply's list leaves out ${missing.length} reference(s), first: ${missing[0]}${noted}`

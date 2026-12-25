@@ -25,6 +25,8 @@ export const SECTION_LEVEL = 2;
 
 /** The order states of an order that still runs. */
 const ACTIVE = ["PLACED", "RUNNING"];
+/** The states of an order that keep its pull request from being ready: running, or not known to be done. */
+const UNFINISHED = [...ACTIVE, "UNKNOWN"];
 
 /**
  * The sections of the open file.
@@ -53,12 +55,13 @@ const ACTIVE = ["PLACED", "RUNNING"];
  * @param {string} input.waybillRoot the waybill clone
  * @param {string} input.now the time of a read
  * @param {Date} input.turnStart where the turn began
- * @returns {{text: string, failed: string[], note: string|null, reader: ReturnType<typeof readPulls>|null}} the
+ * @returns {{text: string, failed: string[], note: string|null, unread: string[], reader: ReturnType<typeof readPulls>|null}} the
  *   sections in markdown without a trailing newline; a line for each
  *   forge read that failed, which a later read through `reader` appends
  *   to; why a review's findings do not count as answered: no disposition
- *   file was read, or a closed review's result has no copy; and the
- *   run's section reader, null when `read` is
+ *   file was read, or a closed review's result has no copy; a line for
+ *   each copied result that does not parse (skills#448); and the run's
+ *   section reader, null when `read` is
  */
 export function openSections({ nodes, open, groups, tree, line, reading, events, cache, read, waybill, waybillRoot, now, turnStart }) {
   const steps = treeWalk(nodes, open, groups);
@@ -103,7 +106,7 @@ export function openSections({ nodes, open, groups, tree, line, reading, events,
   const reviews = unique(openPulls.flatMap(reviewsOf));
   const closed = reviews.filter((node) => stateOf(node) === "CLOSED");
   const owed = reviews.filter((node) => stateOf(node) === "DONE" && (node.result?.findings ?? 0) > 0);
-  const { answered, copied, note } = readDispositions(
+  const { answered, copied, note, unread } = readDispositions(
     waybillRoot,
     [...owed, ...closed].map((node) => node.name),
     closed.map((node) => node.name),
@@ -130,7 +133,7 @@ export function openSections({ nodes, open, groups, tree, line, reading, events,
     const reviews = reviewsOf(pull);
     if (!reviews.length) return false;
     if (!reviews.every((review) => ["CLOSED", "DONE"].includes(stateOf(review)) && answeredAll(review))) return false;
-    return !branchOrders(pull).some((order) => ACTIVE.includes(stateOf(order)));
+    return !branchOrders(pull).some((order) => UNFINISHED.includes(stateOf(order)));
   });
   if (reader) for (const pull of candidates) if (repos.includes(repoOfKey(pull.key))) reader.checks(repoOfKey(pull.key), pull.key);
   const ready = candidates.filter((pull) => cache.pulls[pull.key]?.checks === "pass");
@@ -286,5 +289,5 @@ export function openSections({ nodes, open, groups, tree, line, reading, events,
   section(BLOCKED, lines(blocked, (item) => ` - waits for ${item.waits.join("; ")}`));
   section(TREE, tree.split("\n"));
   section(ADVANCE, advanceLines);
-  return { text: parts.join("\n").trimEnd(), failed, note, reader };
+  return { text: parts.join("\n").trimEnd(), failed, note, unread, reader };
 }

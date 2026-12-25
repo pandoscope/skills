@@ -97,6 +97,26 @@ function rootThreads(nodes, shown) {
 }
 
 /**
+ * The result files a run could not read (skills#448): each one that does
+ * not parse, whatever the list holds, and each one that names no state
+ * and whose order the list has a line for, whatever state that line reads.
+ *
+ * DECISION:SCOPE — a result without a state is named only where its
+ * order has a line in the list: an order without one has no line to lose,
+ * and a result written before the review driver set `state` would
+ * otherwise be named on every turn of every session. The tree holds more
+ * than the list shows, as the orders under a finished thread.
+ *
+ * @param {string[]} unparsed the lines `readOrders` returned
+ * @param {object[]} listed the order nodes either part of the list has a line for
+ * @returns {string[]} a line for each such file, each once
+ */
+function unreadResults(unparsed, listed) {
+  const faults = listed.map((node) => node.result?.fault).filter(Boolean);
+  return [...new Set([...unparsed, ...faults])];
+}
+
+/**
  * Build the reference list.
  *
  * DECISION:SCOPE — the first part holds every thread this session wrote
@@ -151,7 +171,7 @@ function rootThreads(nodes, shown) {
  * open tree's pull requests under a ticket of a thread (skills#435):
  * `reconcileLabels`.
  *
- * @returns {{open: string, tickets: number, turn: string, owed: boolean, note: string|null, missed: string[], lookup: ReturnType<typeof headLookup>, failed: string[], labels: string[]}}
+ * @returns {{open: string, tickets: number, turn: string, owed: boolean, note: string|null, unread: string[], missed: string[], lookup: ReturnType<typeof headLookup>, failed: string[], labels: string[]}}
  *   the first part's sections in markdown without the file's heading and
  *   without a trailing newline, "Nothing open in the session." when the
  *   tree is empty;
@@ -159,7 +179,8 @@ function rootThreads(nodes, shown) {
  *   heading and without a trailing newline, empty for a session with
  *   nothing to list; whether the turn owes the second part, because it
  *   wrote to a thread or named a reference; why no order was read, when
- *   none could be; the references the forge answered this run it
+ *   none could be, and the lines of `unread`; a line for each result
+ *   file the run could not read (skills#448); the references the forge answered this run it
  *   cannot find; how the run's build-state lookup went; a line for
  *   each forge read of a cold run's lists, the sections or the label that failed; and a line
  *   for each label added or removed
@@ -167,10 +188,10 @@ function rootThreads(nodes, shown) {
 export function referenceList(turn) {
   const { events, session, turnStart, transcriptText, clones, config, cache, read } = turn;
   const lookup = headLookup(turn.buildLookup !== false);
-  if (!turnStart) return { open: NOTHING_OPEN, tickets: 0, turn: "", owed: false, note: null, missed: [], lookup, failed: [], labels: [] };
+  if (!turnStart) return { open: NOTHING_OPEN, tickets: 0, turn: "", owed: false, note: null, unread: [], missed: [], lookup, failed: [], labels: [] };
   const now = turn.now ?? new Date().toISOString();
   const reading = sessionOf({ events, session, config });
-  const { orders, note } = readOrders(turn.waybillRoot);
+  const { orders, note: noOrders, unread: unparsed } = readOrders(turn.waybillRoot);
   const orderNames = new Set([...orders.keys(), ...Object.keys(cache.orders)]);
   const waybillName = path.basename(path.resolve(turn.waybillRoot));
   const waybill = Object.values(reading.repos).find((repo) => repo.split("/").pop() === waybillName) ?? null;
@@ -201,11 +222,17 @@ export function referenceList(turn) {
   if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill, cloned)) ({ nodes, idOf } = build());
 
   const context = { cache, url: reading.url, sessionLink: sessionLinker(turn.root, turn.sessionUrl) };
-  const line = (node, level) => lineOf(node, context, level);
+  /** Every order either part of the list has a line for. */
+  const listed = [];
+  const lineIn = (form) => (node, level) => {
+    if (node.type === "order") listed.push(node);
+    return lineOf(node, form, level);
+  };
+  const line = lineIn(context);
   // DECISION:SCOPE — every section of the open file takes the file's form,
   // not the tree alone (skills#419): a ticket waiting for an answer or
   // blocked stands open there too, so its line drops OPEN as well.
-  const fileLine = (node, level) => lineOf(node, { ...context, whole: true }, level);
+  const fileLine = lineIn({ ...context, whole: true });
 
   const states = currentStates(events);
   const open = openNodes(nodes, cache);
@@ -230,16 +257,16 @@ export function referenceList(turn) {
   };
   let openText = NOTHING_OPEN;
   const failed = [];
-  let notes = note;
+  let sections = null;
+  let labelNote = null;
   let labels = [];
   if (openGroups.length) {
     cache.pulls ??= {};
     const tree = renderTree(nodes, open, openGroups, openLine, SECTION_LEVEL + 1).join("\n");
-    const sections = openSections({
+    sections = openSections({
       nodes, open, groups: openGroups, tree, line: fileLine, reading, events, cache, read, waybill, waybillRoot: turn.waybillRoot, now, turnStart,
     });
     openText = sections.text;
-    let labelNote = null;
     if (sections.reader && turn.write) {
       const inMap = new Set(Object.values(reading.repos));
       const reconciled = reconcileLabels({
@@ -251,13 +278,17 @@ export function referenceList(turn) {
       sections.failed.push(...reconciled.failed);
     }
     failed.push(...sections.failed);
-    notes = [note, sections.note, labelNote].filter(Boolean).join("; ") || null;
   }
   if (lists) failed.unshift(...lists.failed);
-  if (!openGroups.length && !turnGroups.length) return { open: openText, tickets: 0, turn: "", owed, note: notes, missed, lookup, failed, labels };
-  const lines = [TURN_HEADING, ""];
-  lines.push(...(turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."]));
-  return { open: openText, tickets: tickets.size, turn: lines.join("\n"), owed, note: notes, missed, lookup, failed, labels };
+  let turnText = "";
+  if (openGroups.length || turnGroups.length) {
+    const turnTree = turnGroups.length ? renderTree(nodes, focus, turnGroups, line) : ["Nothing named this turn."];
+    turnText = [TURN_HEADING, "", ...turnTree].join("\n");
+  }
+  // Read after both parts are rendered: `listed` then holds every order they name.
+  const unread = [...unreadResults(unparsed, listed), ...(sections?.unread ?? [])];
+  const note = [noOrders, ...unread, sections?.note, labelNote].filter(Boolean).join("; ") || null;
+  return { open: openText, tickets: tickets.size, turn: turnText, owed, note, unread, missed, lookup, failed, labels };
 }
 
 /**

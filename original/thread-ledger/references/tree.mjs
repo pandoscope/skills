@@ -432,12 +432,24 @@ export function treeKeys(nodes) {
  * `failed` and `blocked`, which skills#387 does not name, and a session
  * must not read such an order as running.
  *
+ * DECISION:FALLBACK: an order's result file names no state (skills#448).
+ * Missing: where the order stands.
+ * In its place: `UNKNOWN`, on the order's line, which counts as unfinished: the pull request
+ * under it is not ready for approval. An order whose waybill pull request is closed reads
+ * `CLOSED` all the same.
+ * Told: the line itself, and the line that names the file, which `ledger references` prints to
+ * stderr and the Stop hook prints however the turn ends.
+ * Test: "checks the turn, shows the order as UNKNOWN and names its file"
+ * in test_unreadable_results_at_stop.mjs, and "leaves out a pull request with a fix order
+ * whose state is UNKNOWN" in test_reference_sections.mjs.
+ *
  * @param {object} node an order's node
  * @param {{refs: object}} cache titles and states
  * @returns {string} `CLOSED` when its waybill pull request is closed or
  *   merged; else `PLACED` without a result file, `DONE` for a complete
  *   result or a build whose work branch has a pull request, `RUNNING`
- *   for an incomplete result, and any other result state in capitals
+ *   for an incomplete result, `UNKNOWN` for a result without a state,
+ *   and any other result state in capitals
  */
 export function orderState(node, cache) {
   const state = node.pr ? cache.refs[node.pr]?.state : undefined;
@@ -446,9 +458,7 @@ export function orderState(node, cache) {
   if (!node.result) return "PLACED";
   if (result === "complete") return "DONE";
   if (result === "incomplete") return node.built ? "DONE" : "RUNNING";
-  if (!result) {
-    throw new LedgerError(`the result file of the order ${node.name} names no state, which the result schema requires`);
-  }
+  if (!result) return "UNKNOWN";
   return result.toUpperCase();
 }
 
@@ -520,7 +530,6 @@ export function cutTitle(title, room) {
  *   without a waybill pull request, and the item's own line for a commit,
  *   a comment or a bare number; a ticket or pull request without a
  *   cached state has no state
- * @throws {LedgerError} when an order's result file names no state
  */
 export function lineOf(node, { cache, url, sessionLink, whole = false }, level = 0) {
   if (node.type === "leaf") return node.line;

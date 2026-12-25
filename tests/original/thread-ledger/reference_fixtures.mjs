@@ -180,6 +180,26 @@ export function waybillOrders(s, orders) {
   }
 }
 
+/**
+ * Replace the result file an order's branch holds, as a fetch of another
+ * session's push does.
+ *
+ * @param {{base: string}} s the session root
+ * @param {string} name the order, placed by `waybillOrders`
+ * @param {string} text the file's new text, written as it stands
+ */
+export function replaceResult(s, name, text) {
+  const waybill = path.join(s.base, "waybill");
+  git(waybill, "checkout", "-q", "-b", `order/${name}`, `refs/remotes/origin/order/${name}`);
+  fs.mkdirSync(path.join(waybill, "results"), { recursive: true });
+  fs.writeFileSync(path.join(waybill, "results", `${name}.json`), text);
+  git(waybill, "add", "-A");
+  git(waybill, "commit", "-q", "-m", `chore: result of ${name}`);
+  git(waybill, "update-ref", `refs/remotes/origin/order/${name}`, "HEAD");
+  git(waybill, "checkout", "-q", "main");
+  git(waybill, "branch", "-q", "-D", `order/${name}`);
+}
+
 /** Replace the fake forge's answers. */
 export function setReplies(s, replies) {
   fs.writeFileSync(path.join(s.bin, "replies.json"), JSON.stringify(replies));
