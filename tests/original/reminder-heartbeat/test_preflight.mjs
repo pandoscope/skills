@@ -16,7 +16,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { forgeEnv } from "./staging.mjs";
+import { fire, forgeEnv, readSpec } from "./staging.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HEARTBEAT = path.join(HERE, "../../../original/thread-ledger/heartbeat.mjs");
@@ -231,7 +231,28 @@ describe("preflight", () => {
  * and its feedback is the user turn at `FEEDBACK` (skills#362).
  */
 const BLOCKED_KATA = "66-the-hooks-own-feedback-is-a-user-turn";
+const TURN_BEGAN = "2026-07-30T14:30:00.000Z";
 const FEEDBACK = "2026-07-30T14:33:00.000Z";
+
+// Strict expected-failure helper, as in tests/derived/grilling/test_docs.mjs:
+// the test PASSES only while its body fails.
+const red = {
+  fails(name, fn) {
+    it(name, async () => {
+      try {
+        await fn();
+      } catch {
+        return;
+      }
+      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
+    });
+  },
+};
+
+/** The `turn-summary` verdict a compliance record holds. */
+function turnSummaryOf(record) {
+  return record.verdicts.find((entry) => entry.check === "turn-summary");
+}
 
 describe("preflight after a block", () => {
   it("measures from the last user turn when the hook JSON says stop_hook_active false", () => {
@@ -240,5 +261,19 @@ describe("preflight after a block", () => {
     const record = complianceRecords(dir).at(-1);
     assert.equal(record.outcome, "preflight");
     assert.equal(record.turnKey, FEEDBACK);
+  });
+
+  red.fails("measures the blocked turn as the guarded fire does when the hook JSON names no stop_hook_active", () => {
+    const dir = stage(BLOCKED_KATA);
+    preflight(dir, "Pushed.\n", [], {});
+    const linted = complianceRecords(dir).at(-1);
+    assert.equal(linted.outcome, "preflight");
+    fire(dir, readSpec(dir));
+    const guarded = complianceRecords(dir).at(-1);
+
+    assert.equal(linted.turnKey, TURN_BEGAN);
+    assert.equal(guarded.turnKey, TURN_BEGAN);
+    assert.equal(turnSummaryOf(linted).verdict, "pass", turnSummaryOf(linted).detail);
+    assert.deepEqual(turnSummaryOf(linted), turnSummaryOf(guarded));
   });
 });
