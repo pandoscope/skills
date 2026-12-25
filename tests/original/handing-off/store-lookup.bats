@@ -8,19 +8,19 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handing-off"
   LEDGER_IO="$REPO_ROOT/original/thread-ledger/store/io.mjs"
-  TMP=$BATS_TEST_TMPDIR
+  TEST_DIR=$BATS_TEST_TMPDIR
   unset HANDOFF_STORE SESSION_MEMORY_ROOT DECISION_MEMORY_URL EVIDENCE_MEMORY_URL PUSH_BLOCKLIST
-  export HOME="$TMP/home"
+  export HOME="$TEST_DIR/home"
   mkdir -p "$HOME/.claude"
-  export HANDOFF_TRANSCRIPT="$TMP/s1.jsonl"
+  export HANDOFF_TRANSCRIPT="$TEST_DIR/s1.jsonl"
   echo '{"type":"user"}' > "$HANDOFF_TRANSCRIPT"
-  export HANDOFF_STATE="$TMP/state/s1.json"
-  mkdir -p "$TMP/state"
-  printf '# Handoff\n\n## Finish first\n\n- [ ] model: x\n' > "$TMP/state/s1.draft.md"
+  export HANDOFF_STATE="$TEST_DIR/state/s1.json"
+  mkdir -p "$TEST_DIR/state"
+  printf '# Handoff\n\n## Finish first\n\n- [ ] model: x\n' > "$TEST_DIR/state/s1.draft.md"
   # The remote is named like the real store, so the harness clone's
   # directory name comes from the URL as it does in a session.
-  git init -q --bare -b main "$TMP/remote/session-memory.git"
-  export SESSION_MEMORY_URL="$TMP/remote/session-memory.git"
+  git init -q --bare -b main "$TEST_DIR/remote/session-memory.git"
+  export SESSION_MEMORY_URL="$TEST_DIR/remote/session-memory.git"
 }
 
 # clone_at <dir>: a clone of the store remote with one commit on main.
@@ -43,8 +43,8 @@ store_root() {
 }
 
 @test "without HANDOFF_STORE, the push lands in the harness clone the session env names" {
-  clone_at "$TMP/root/session-memory"
-  echo "SESSION_ROOT=$TMP/root" > "$HOME/.claude/session.env"
+  clone_at "$TEST_DIR/root/session-memory"
+  echo "SESSION_ROOT=$TEST_DIR/root" > "$HOME/.claude/session.env"
   run "$SKILL/phase.sh" listed
   [ "$status" -eq 0 ]
   [[ "$output" != *"loses this run"* ]]
@@ -53,11 +53,11 @@ store_root() {
 }
 
 @test "SESSION_MEMORY_ROOT outranks the harness clone, as it does for the ledger" {
-  clone_at "$TMP/root/session-memory"
-  echo "SESSION_ROOT=$TMP/root" > "$HOME/.claude/session.env"
-  clone_at "$TMP/explicit"
-  export SESSION_MEMORY_ROOT="$TMP/explicit"
-  [ "$(store_root)" = "$TMP/explicit" ]
+  clone_at "$TEST_DIR/root/session-memory"
+  echo "SESSION_ROOT=$TEST_DIR/root" > "$HOME/.claude/session.env"
+  clone_at "$TEST_DIR/explicit"
+  export SESSION_MEMORY_ROOT="$TEST_DIR/explicit"
+  [ "$(store_root)" = "$TEST_DIR/explicit" ]
   [ "$(store_root)" = "$(ledger_root)" ]
 }
 
@@ -72,30 +72,30 @@ store_root() {
 # --- the lookup refuses where the ledger refuses (review of #274) -----
 
 @test "SESSION_MEMORY_ROOT naming a clone of another repository gets nothing" {
-  git init -q --bare -b main "$TMP/remote/other.git"
-  git clone -q "$TMP/remote/other.git" "$TMP/other" 2> /dev/null
-  git -C "$TMP/other" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
-  git -C "$TMP/other" push -q origin main
-  export SESSION_MEMORY_ROOT="$TMP/other"
+  git init -q --bare -b main "$TEST_DIR/remote/other.git"
+  git clone -q "$TEST_DIR/remote/other.git" "$TEST_DIR/other" 2> /dev/null
+  git -C "$TEST_DIR/other" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  git -C "$TEST_DIR/other" push -q origin main
+  export SESSION_MEMORY_ROOT="$TEST_DIR/other"
   run "$SKILL/phase.sh" listed
   [[ "$output" == *"loses this run"* ]]
-  ! git -C "$TMP/remote/other.git" show main:handoffs/sessions/s1/state.json 2> /dev/null || false
+  ! git -C "$TEST_DIR/remote/other.git" show main:handoffs/sessions/s1/state.json 2> /dev/null || false
   [ -z "$(store_root 2> /dev/null)" ]
   ! ledger_root 2> /dev/null || false
 }
 
 @test "SESSION_MEMORY_ROOT naming no clone stops the lookup, as it stops the ledger" {
-  clone_at "$TMP/root/session-memory"
-  echo "SESSION_ROOT=$TMP/root" > "$HOME/.claude/session.env"
-  export SESSION_MEMORY_ROOT="$TMP/nowhere"
+  clone_at "$TEST_DIR/root/session-memory"
+  echo "SESSION_ROOT=$TEST_DIR/root" > "$HOME/.claude/session.env"
+  export SESSION_MEMORY_ROOT="$TEST_DIR/nowhere"
   [ -z "$(store_root 2> /dev/null)" ]
   ! ledger_root 2> /dev/null || false
 }
 
 @test "a store clone off its default branch takes nothing" {
-  clone_at "$TMP/root/session-memory"
-  echo "SESSION_ROOT=$TMP/root" > "$HOME/.claude/session.env"
-  git -C "$TMP/root/session-memory" checkout -q -b feature
+  clone_at "$TEST_DIR/root/session-memory"
+  echo "SESSION_ROOT=$TEST_DIR/root" > "$HOME/.claude/session.env"
+  git -C "$TEST_DIR/root/session-memory" checkout -q -b feature
   run "$SKILL/phase.sh" listed
   [[ "$output" == *"not its default branch"* ]]
   [[ "$output" == *"loses this run"* ]]
@@ -103,9 +103,9 @@ store_root() {
 }
 
 @test "a store clone on a detached HEAD takes nothing" {
-  clone_at "$TMP/root/session-memory"
-  echo "SESSION_ROOT=$TMP/root" > "$HOME/.claude/session.env"
-  git -C "$TMP/root/session-memory" checkout -q --detach
+  clone_at "$TEST_DIR/root/session-memory"
+  echo "SESSION_ROOT=$TEST_DIR/root" > "$HOME/.claude/session.env"
+  git -C "$TEST_DIR/root/session-memory" checkout -q --detach
   run "$SKILL/phase.sh" listed
   [[ "$output" == *"a detached HEAD"* ]]
   [[ "$output" == *"loses this run"* ]]

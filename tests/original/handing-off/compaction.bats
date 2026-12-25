@@ -8,8 +8,8 @@ load store_helper
 
 setup() {
   store_setup
-  sed -i 's/- \[ \]/- [x]/' "$TMP/state/s1.draft.md"
-  cat >> "$TMP/state/s1.draft.md" <<'MD'
+  sed -i 's/- \[ \]/- [x]/' "$TEST_DIR/state/s1.draft.md"
+  cat >> "$TEST_DIR/state/s1.draft.md" <<'MD'
 
 ## Open state
 
@@ -34,7 +34,7 @@ boundary() {
 
 @test "after a compaction, the guard blocks the next one, manual or auto, while run 1 is under way" {
   usage 600000
-  "$SKILL/mark.sh" "$TMP/state/s1.draft.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
   boundary 2
   "$SKILL/verify.sh" <<< '{"session_id":"s1","source":"compact"}' > /dev/null
   usage 30000
@@ -47,7 +47,7 @@ boundary() {
 
 @test "the guard blocks a marker older than a compaction, even when verify did not run" {
   usage 600000
-  "$SKILL/mark.sh" "$TMP/state/s1.draft.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
   boundary 2
   usage 30000
   run "$SKILL/guard.sh" <<< '{"session_id":"s1","trigger":"auto"}'
@@ -58,13 +58,13 @@ boundary() {
 @test "a marker written after the last compaction still passes the guard" {
   boundary -60
   usage 30000
-  "$SKILL/mark.sh" "$TMP/state/s1.draft.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
   run "$SKILL/guard.sh" <<< '{"session_id":"s1","trigger":"auto"}'
   [ "$status" -eq 0 ]
 }
 
 @test "the state verify pushes after a compaction carries no marker, so a restored state passes nothing" {
-  "$SKILL/mark.sh" "$TMP/state/s1.draft.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
   "$SKILL/phase.sh" written > /dev/null
   "$SKILL/verify.sh" <<< '{"session_id":"s1","source":"compact"}' > /dev/null
   ! remote_file handoffs/sessions/s1/state.json | grep -q '"handoff_path"' || false
@@ -76,7 +76,7 @@ boundary() {
 }
 
 @test "a second compaction restates no table from the first one's handoff" {
-  "$SKILL/mark.sh" "$TMP/state/s1.draft.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
   run "$SKILL/verify.sh" <<< '{"session_id":"s1","source":"compact"}'
   [[ "$output" == *"| repo#1 fix | open | merge it |"* ]]
   run "$SKILL/verify.sh" <<< '{"session_id":"s1","source":"compact"}'
@@ -86,7 +86,7 @@ boundary() {
 }
 
 @test "verify restates no table from a handoff that predates an earlier compaction" {
-  "$SKILL/mark.sh" "$TMP/state/s1.draft.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
   boundary 2
   boundary 4
   run "$SKILL/verify.sh" <<< '{"session_id":"s1","source":"compact"}'

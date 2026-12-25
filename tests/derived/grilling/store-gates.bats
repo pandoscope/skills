@@ -6,8 +6,8 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/derived/grilling"
   RESOLVE="$SKILL/resolve-store.sh"
-  TMP=$BATS_TEST_TMPDIR
-  STORE="$TMP/decision-memory"
+  TEST_DIR=$BATS_TEST_TMPDIR
+  STORE="$TEST_DIR/decision-memory"
   # A store the harness would have cloned: a git repo with an origin/main.
   mkdir -p "$STORE"
   git init -q -b main "$STORE"
@@ -22,7 +22,7 @@ setup() {
   export DECISION_MEMORY_ROOT="$STORE"
   # The session id comes from the test that needs one, never from the
   # runner: no session.env of the runner's, no variable of its own.
-  export HOME="$TMP/home"
+  export HOME="$TEST_DIR/home"
   mkdir -p "$HOME/.claude"
   unset CLAUDE_SESSION_ID CLAUDE_CODE_REMOTE_SESSION_ID
 }
@@ -47,7 +47,7 @@ mksession() {
     const session = JSON.parse(text);
     session.preferences = ids.map((id) => ({ id, rule: texts.get(id) ?? "A rule the store does not hold." }));
     fs.writeFileSync(out, JSON.stringify(session));
-  ' "$REPO_ROOT/tests/derived/grilling/fixtures/session.json" "$STORE/preferences.txt" "$TMP/s.json" "$@"
+  ' "$REPO_ROOT/tests/derived/grilling/fixtures/session.json" "$STORE/preferences.txt" "$TEST_DIR/s.json" "$@"
 }
 
 # A record on a session branch, cut from the store's main as it is now.
@@ -88,7 +88,7 @@ record_on_main() {
 
 @test "a missing clone tells the user to add the store as a session source" {
   unset DECISION_MEMORY_ROOT
-  export HOME="$TMP"
+  export HOME="$TEST_DIR"
   run "$RESOLVE" path
   [ "$status" -ne 0 ]
   [[ "$output" == *"session sources"* || "$output" == *"SESSION_ROOT"* ]]
@@ -135,7 +135,7 @@ record_on_main() {
 
 @test "check.sh accepts citations by the store's rule ids" {
   mksession machine-over-model concrete-case
-  run "$SKILL/check.sh" "$TMP/s.json"
+  run "$SKILL/check.sh" "$TEST_DIR/s.json"
   [ "$status" -eq 0 ]
 }
 
@@ -144,13 +144,13 @@ record_on_main() {
 @test "check.sh accepts a citation by id after the store rewords the rule" {
   mksession machine-over-model concrete-case
   printf 'machine-over-model: Prefers a machine check to a model check wherever one is feasible.\nconcrete-case: Builds only what a concrete case demands.\n' > "$STORE/preferences.txt"
-  run "$SKILL/check.sh" "$TMP/s.json"
+  run "$SKILL/check.sh" "$TEST_DIR/s.json"
   [ "$status" -eq 0 ]
 }
 
 @test "check.sh rejects a citation whose id is not in the store" {
   mksession machine-over-model ghost-rule
-  run "$SKILL/check.sh" "$TMP/s.json"
+  run "$SKILL/check.sh" "$TEST_DIR/s.json"
   [ "$status" -eq 1 ]
   [[ "$output" == *"NOT IN THE STORE"* ]]
   [[ "$output" == *"ghost-rule"* ]]
@@ -166,8 +166,8 @@ record_on_main() {
     const s = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
     delete s.preferences[1].rule;
     fs.writeFileSync(process.argv[1], JSON.stringify(s));
-  ' "$TMP/s.json"
-  run "$SKILL/check.sh" "$TMP/s.json"
+  ' "$TEST_DIR/s.json"
+  run "$SKILL/check.sh" "$TEST_DIR/s.json"
   [ "$status" -eq 1 ]
   [ "$(grep -c 'concrete-case' <<<"$output")" -eq 1 ]
   [[ "$output" == *"resolve-store.sh preferences"* ]]
@@ -198,7 +198,7 @@ record_on_main() {
   mksession machine-over-model concrete-case
   record_on_branch session/1 '{"id": "x"}'
   record_on_main '{"id": "x"}'
-  run "$SKILL/check.sh" "$TMP/s.json"
+  run "$SKILL/check.sh" "$TEST_DIR/s.json"
   [ "$status" -eq 0 ]
   [[ "$output" != *"NOT MERGED"* ]]
 }
@@ -217,7 +217,7 @@ record_on_main() {
   echo '{}' > "$STORE/decisions/20260815T000000Z-x.json"
   git -C "$STORE" add -A
   git -C "$STORE" commit -qm "decision(x): x"
-  run "$SKILL/check.sh" "$TMP/s.json"
+  run "$SKILL/check.sh" "$TEST_DIR/s.json"
   [ "$status" -eq 1 ]
   [[ "$output" == *"NOT MERGED"* ]]
 }
@@ -235,14 +235,14 @@ record_on_main() {
 # around the banner are half of what makes it pop.
 @test "failures are loud: warning banner, bold headline, blank lines around" {
   unset DECISION_MEMORY_URL DECISION_MEMORY_ROOT
-  run bash -c '"$1" path 2>"$2"' _ "$RESOLVE" "$TMP/err"
+  run bash -c '"$1" path 2>"$2"' _ "$RESOLVE" "$TEST_DIR/err"
   [ "$status" -ne 0 ]
-  grep -Fq '⚠️  **GRILLING: NO DECISION STORE IS NAMED**  ⚠️' "$TMP/err"
-  banner=$(grep -Fn '⚠️  **GRILLING' "$TMP/err" | head -1 | cut -d: -f1)
-  [ -z "$(sed -n "$((banner - 1))p" "$TMP/err")" ]
-  [ -z "$(sed -n "$((banner + 1))p" "$TMP/err")" ]
+  grep -Fq '⚠️  **GRILLING: NO DECISION STORE IS NAMED**  ⚠️' "$TEST_DIR/err"
+  banner=$(grep -Fn '⚠️  **GRILLING' "$TEST_DIR/err" | head -1 | cut -d: -f1)
+  [ -z "$(sed -n "$((banner - 1))p" "$TEST_DIR/err")" ]
+  [ -z "$(sed -n "$((banner + 1))p" "$TEST_DIR/err")" ]
   # The fix is indented under the banner, not jammed against it.
-  [[ "$(sed -n "$((banner + 2))p" "$TMP/err")" == "    "* ]]
+  [[ "$(sed -n "$((banner + 2))p" "$TEST_DIR/err")" == "    "* ]]
 }
 
 # The store mode, stated before the first question (pandoscope/skills#325):
@@ -281,7 +281,7 @@ record_on_main() {
 
 @test "mode: a named store whose clone does not resolve blocks recording" {
   unset DECISION_MEMORY_ROOT
-  export HOME="$TMP"
+  export HOME="$TEST_DIR"
   run "$RESOLVE" mode
   [ "$status" -eq 3 ]
   [[ "$output" == *"recording blocked"* ]]
@@ -293,7 +293,7 @@ record_on_main() {
 # A store root the environment names by hand is trusted no further than
 # one found under SESSION_ROOT: no clone there, no recording.
 @test "mode: a DECISION_MEMORY_ROOT that holds no clone blocks recording" {
-  export DECISION_MEMORY_ROOT="$TMP/not-a-clone"
+  export DECISION_MEMORY_ROOT="$TEST_DIR/not-a-clone"
   mkdir -p "$DECISION_MEMORY_ROOT"
   run "$RESOLVE" mode
   [ "$status" -eq 3 ]
@@ -303,7 +303,7 @@ record_on_main() {
 }
 
 @test "path: a DECISION_MEMORY_ROOT that does not exist names the fix" {
-  export DECISION_MEMORY_ROOT="$TMP/nonexistent"
+  export DECISION_MEMORY_ROOT="$TEST_DIR/nonexistent"
   run "$RESOLVE" path
   [ "$status" -eq 1 ]
   [[ "$output" == *"DECISION_MEMORY_ROOT"* ]]
@@ -313,7 +313,7 @@ record_on_main() {
 # where predictions come from, and whether unmerged records block.
 @test "mode: the report for an unresolved clone names predictions and unmerged records" {
   unset DECISION_MEMORY_ROOT
-  export HOME="$TMP"
+  export HOME="$TEST_DIR"
   run "$RESOLVE" mode
   [ "$status" -eq 3 ]
   [[ "$output" == *"predictions: cold"* ]]
@@ -328,7 +328,7 @@ record_on_main() {
   echo '{}' > "$STORE/decisions/20260815T000000Z-x.json"
   git -C "$STORE" add -A
   git -C "$STORE" commit -qm "decision(x): x"
-  run "$SKILL/check.sh" "$TMP/s.json"
+  run "$SKILL/check.sh" "$TEST_DIR/s.json"
   [ "$status" -eq 1 ]
   [[ "$output" != *"no new grilling session may open"* ]]
   [[ "$output" == *"not finished until the records merge"* ]]
@@ -380,7 +380,7 @@ unmerged_record() {
   mksession machine-over-model concrete-case
   unmerged_record session/1 20260815T000000Z-x.json
   unmerged_record session/2 20261211T000000Z-y.json
-  run "$SKILL/check.sh" "$TMP/s.json" --override "$OVERRIDE"
+  run "$SKILL/check.sh" "$TEST_DIR/s.json" --override "$OVERRIDE"
   [ "$status" -eq 0 ]
   [[ "$output" == *"one session at a time: overridden by the principal"* ]]
   [[ "$output" == *"$OVERRIDE"* ]]
@@ -390,7 +390,7 @@ unmerged_record() {
 
 @test "check.sh --override without a sentence is refused" {
   mksession machine-over-model concrete-case
-  run "$SKILL/check.sh" "$TMP/s.json" --override
+  run "$SKILL/check.sh" "$TEST_DIR/s.json" --override
   [ "$status" -eq 2 ]
   [[ "$output" == *"sentence"* ]]
 }
