@@ -142,6 +142,20 @@ function pullSession(prs, { replies = {}, bodies = {}, titles = {}, events = [],
   });
 }
 
+// Strict expected-failure helper: the test PASSES only while its body fails.
+const red = {
+  fails(name, fn) {
+    it(name, async () => {
+      try {
+        await fn();
+      } catch {
+        return;
+      }
+      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
+    });
+  },
+};
+
 describe("The open file, pull requests that only advance (skills#392, point 1)", () => {
   it("lists an open pull request that closes no ticket once, in full, with its orders, and leaves out one that closes a ticket", () => {
     const name = "review_spec-fidelity_opus_sk50_1";
@@ -460,5 +474,41 @@ describe("The open file, a waiting thread's ticket, open pull requests only, and
     const { result } = oneTurn(s);
     assert.equal(sectionsOf(result)[READY], undefined);
     assert.match(result.stderr, new RegExp(`${R40}.*dispositions/findings/results`));
+  });
+
+  red.fails("counts a closed review whose copied result does not parse as not answered, and names the copy (skills#448)", () => {
+    const s = closedSession();
+    copiedResults(s, { [R40]: 2 });
+    dispositions(s, { [R40]: [`fixed ${SKILLS}@abc1234`, "no-commit: wrong"] });
+    const waybill = path.join(s.base, "waybill");
+    fs.writeFileSync(path.join(waybill, "dispositions", "findings", "results", `${R40}.json`), "{ a torn copy");
+    git(waybill, "add", "-A");
+    git(waybill, "commit", "-q", "-m", "a torn copy");
+    git(waybill, "update-ref", "refs/remotes/origin/main", "HEAD");
+    const { result, transcript } = oneTurn(s);
+    assert.equal(sectionsOf(result)[READY], undefined);
+    const named = new RegExp(`dispositions/findings/results/${R40}\\.json.*does not parse`);
+    assert.match(result.stderr, named);
+    // The list the Stop builds names it too.
+    const events = fs
+      .readFileSync(path.join(s.root, "ledger", `${SESSION}.jsonl`), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const { unread } = referenceList({
+      events,
+      session: SESSION,
+      sessionUrl: URL,
+      turnStart: new Date(TURN),
+      transcriptText: fs.readFileSync(transcript, "utf8"),
+      clones: [],
+      config: CODES,
+      root: s.root,
+      waybillRoot: waybill,
+      cache: readCache(s.root),
+      read: null,
+    });
+    assert.equal(unread.length, 1, unread.join("\n"));
+    assert.match(unread[0], named);
   });
 });
