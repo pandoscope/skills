@@ -2,7 +2,8 @@
 // The review driver — the hooks that make a waybill-fired session a review session (skills#195),
 // and the session start of every session a waybill order fired (skills#319).
 //
-// Registered for `SessionStart`, `PreToolUse` and `Stop`.
+// Handles `SessionStart`, `PreToolUse`, `Stop` and `SessionEnd`;
+// the environment registers each event (pandoscope/meta, `environment/setup.sh`).
 // Reads the hook's JSON on stdin.
 //
 // On `SessionStart` of a session that any waybill order fired, whatever its role,
@@ -16,9 +17,15 @@
 // On `Stop` of a session that a waybill order with `role: implementer` fired,
 // the driver runs `pandoscope result end`, which pushes the end of the result on the order's branch,
 // and reports its outcome in one line: `order/end.mjs` (skills#409).
-// It runs at every Stop with no background task still running (skills#446), and never blocks one.
+// It runs at every Stop with no background task still running (skills#446),
+// and at the SessionEnd, whatever still ran then. It never blocks a stop.
 //
 //     Stop         exit 0 + stderr        the end, a failed end, or why nothing is pushed
+//     SessionEnd   exit 0 + stderr        the same
+//
+// A SessionEnd hook gets 1.5 seconds unless its registration sets a `timeout`
+// (https://code.claude.com/docs/en/hooks#sessionend-input),
+// and the end makes several network calls.
 //
 // When the waybill order that fired the session names `role: reviewer` with its pass and model tier,
 // the session is a review session.
@@ -364,7 +371,8 @@ function publish(run) {
 // ---------------------------------------------------------------- end
 
 /**
- * Ends the result of the implementer order that fired the session (skills#409).
+ * Ends the result of the implementer order that fired the session (skills#409),
+ * at a Stop with no background task still running, and at the SessionEnd (skills#446).
  * Reports the outcome in one line on stderr and in the driver's log, and never blocks the stop.
  * @param {HookInput} input
  * @returns {0}
@@ -382,13 +390,18 @@ function endImplementer(input) {
     return 0;
   }
   if (!order || order.role !== "implementer") return 0;
+  // DECISION:SCOPE — the SessionEnd ends the result whatever its `reason`, and whatever tasks ran:
+  // no later turn is left to end it, and a task that never finishes, a server say,
+  // would otherwise keep it `incomplete` for good (skills#446). Its input names no tasks.
+  const sessionEnds = input.hook_event_name === "SessionEnd";
   // DECISION:FALLBACK — missing: `background_tasks` in the Stop input
   // (a Claude Code without the field, or its task registry out of reach).
   // In its place the driver ends the result as if no task ran: a result never ended would hide every worker's end.
   // The session is told in the outcome line, and the driver's log records the same line.
   // Test: test_end.mjs, "… when the input lacks background_tasks".
-  const known = Array.isArray(input.background_tasks);
-  const ended = endResult(order, process.env, input.background_tasks ?? []);
+  const known = sessionEnds || Array.isArray(input.background_tasks);
+  const tasks = sessionEnds ? [] : (input.background_tasks ?? []);
+  const ended = endResult(order, process.env, tasks);
   if (!known) ended.line += " The Stop input has no `background_tasks`, so a task may still run.";
   process.stderr.write(`${ended.line}\n`);
   logEnd(logFile, { event: "end", session, order: order.orderId, outcome: ended.outcome, exit: ended.exit, line: ended.line });
@@ -451,7 +464,8 @@ export function run(input) {
     return started.code;
   }
   const { text, orderFile, review } = session(input);
-  if (!review) return input.hook_event_name === "Stop" ? endImplementer(input) : 0;
+  const ends = input.hook_event_name === "Stop" || input.hook_event_name === "SessionEnd";
+  if (!review) return ends ? endImplementer(input) : 0;
   const ctx = {
     orderFile,
     env: process.env,

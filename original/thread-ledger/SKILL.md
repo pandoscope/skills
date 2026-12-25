@@ -640,7 +640,8 @@ On `Stop` of a session that an order with `role: implementer` fired,
 the driver runs `pandoscope result end`, which pushes the end of the result on the order's branch (skills#409).
 It reports the outcome in one line, never blocks the stop, and runs at every `Stop` with no background task still running.
 While one runs, the result stays as it is, so a turn that waits for its test suite does not end it
-([skills#446](https://github.com/pandoscope/skills/issues/446));
+([skills#446](https://github.com/pandoscope/skills/issues/446)).
+It runs at `SessionEnd` too, so a task that never finishes, such as a server, does not leave the result `incomplete`;
 `order/end.mjs` names each outcome.
 
 ## Review sessions

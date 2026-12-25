@@ -1,9 +1,10 @@
-// The end of an implementer's result at Stop (skills#409).
+// The end of an implementer's result at Stop and at SessionEnd (skills#409).
 //
 // `pandoscope result end` (pandoscope#175) reads the implementer's work from git
 // and pushes the end, `complete` or `failed` with `error`, as one commit on the order's branch.
 // The driver runs it at every Stop of an implementer session that an order fired and that has no background task running,
-// so a later turn's end overwrites an earlier one,
+// and at the SessionEnd of that session,
+// so a later end overwrites an earlier one,
 // and reports its outcome in one line. It never blocks the stop:
 //
 //     exit 0   the end is pushed, or origin's order branch holds it already
@@ -59,7 +60,7 @@ function said(text) {
  * unless a background task of the session still runs.
  * @param {Order} order
  * @param {Record<string, string | undefined>} env the hook's environment
- * @param {BackgroundTask[]} tasks the session's background tasks still in flight
+ * @param {BackgroundTask[]} tasks the session's background tasks still in flight, none at the SessionEnd
  * @returns {{ outcome: Outcome, exit: number | null, line: string }}
  *   `deferred` with a null exit when `tasks` holds one, nothing run — `line` names each task;
  *   `complete` on exit 0;

@@ -28,9 +28,14 @@ import {
 } from "./fixtures.mjs";
 
 const STOP = { hook_event_name: "Stop", background_tasks: [] };
+// The input of a SessionEnd names why the session ended, and no tasks
+// (https://code.claude.com/docs/en/hooks#sessionend-input).
+const SESSION_END = { hook_event_name: "SessionEnd", reason: "other" };
 // Entries of `background_tasks` as the hooks reference documents them.
 const SUITE = { id: "task-001", type: "shell", status: "running", description: "run\nthe suite", command: "make test" };
 const HELPER = { id: "task-002", type: "subagent", status: "pending", description: "read the docs", agent_type: "Explore" };
+// A task that never finishes: it still runs when the session ends.
+const SERVER = { id: "task-003", type: "shell", status: "running", description: "serve the site", command: "make serve" };
 
 const FAKE_PANDOSCOPE = `#!/usr/bin/env node
 "use strict";
@@ -77,7 +82,26 @@ function staged(answer, order = [IMPLEMENTER_ID, IMPLEMENTER_ORDER]) {
     fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
   /** @param {Record<string, unknown>} [input] @param {Record<string, string>} [more] */
   const stop = (input = {}, more = {}) => fire(s, { ...STOP, ...input }, { ...env, ...more });
-  return { s, calls, stop };
+  const sessionEnd = () => fire(s, SESSION_END, env);
+  return { s, calls, stop, sessionEnd };
+}
+
+/**
+ * A started implementer session whose pandoscope pushes a failed end to the order's branch.
+ * `state` reads the result on origin's order branch.
+ */
+function started() {
+  const { s } = staged({ exit: 0 });
+  const pushing = path.join(s.root, "pushing-pandoscope.cjs");
+  fs.writeFileSync(pushing, PUSHING_PANDOSCOPE);
+  const env = { REINSET_PANDOSCOPE: `node ${pushing}`, FAKE_RESULT: s.result, FAKE_WAYBILL: s.waybill };
+  assert.equal(fire(s, { hook_event_name: "SessionStart" }).code, 0);
+  return {
+    s,
+    state: () => JSON.parse(sh(s.root, "git", "--git-dir", s.origins.waybill, "show", `${s.ref}:results/${s.id}.json`)).state,
+    stop: (/** @type {Record<string, unknown>} */ input = {}) => fire(s, { ...STOP, ...input }, env),
+    sessionEnd: () => fire(s, SESSION_END, env),
+  };
 }
 
 /** The lines a hook wrote on stderr. @param {string} err */
@@ -261,16 +285,10 @@ describe("implementer Stop while a background task runs", () => {
   }
 
   it("leaves the pushed result incomplete until a Stop with no background task ends it", () => {
-    const { s, stop } = staged({ exit: 0 });
-    const pushing = path.join(s.root, "pushing-pandoscope.cjs");
-    fs.writeFileSync(pushing, PUSHING_PANDOSCOPE);
-    const env = { REINSET_PANDOSCOPE: `node ${pushing}`, FAKE_RESULT: s.result, FAKE_WAYBILL: s.waybill };
-    const state = () =>
-      JSON.parse(sh(s.root, "git", "--git-dir", s.origins.waybill, "show", `${s.ref}:results/${s.id}.json`)).state;
-    assert.equal(fire(s, { hook_event_name: "SessionStart" }).code, 0);
-    stop({ background_tasks: [SUITE] }, env);
+    const { state, stop } = started();
+    stop({ background_tasks: [SUITE] });
     assert.equal(state(), "incomplete");
-    stop({}, env);
+    stop();
     assert.equal(state(), "failed");
   });
 
@@ -300,6 +318,36 @@ describe("implementer Stop while a background task runs", () => {
     assert.equal(lines(r.err).length, 1, r.err);
     assert.match(r.err, /complete, pushed 1a2b3c4/);
     assert.match(r.err, /no `background_tasks`/);
+  });
+});
+
+describe("implementer SessionEnd", () => {
+  it("ends the result that a task running to the end of the session left incomplete", () => {
+    const { state, stop, sessionEnd } = started();
+    stop({ background_tasks: [SERVER] });
+    stop({ background_tasks: [SERVER] });
+    assert.equal(state(), "incomplete");
+    const r = sessionEnd();
+    assert.equal(r.code, 0, r.err);
+    assert.equal(state(), "failed");
+  });
+
+  it("reports the end in one line, without a word on the background tasks its input cannot name", () => {
+    const { s, calls, sessionEnd } = staged({ exit: 0, out: PUSHED });
+    const r = sessionEnd();
+    assert.equal(r.code, 0, r.err);
+    assert.equal(calls().length, 1);
+    assert.equal(lines(r.err).length, 1, r.err);
+    assert.match(r.err, /complete, pushed 1a2b3c4/);
+    assert.doesNotMatch(r.err, /background_tasks/);
+    assert.equal(driverLog(s).filter((e) => e.event === "end")[0].outcome, "complete");
+  });
+
+  it("does not run the end in a review session", () => {
+    const { calls, sessionEnd } = staged({ exit: 0, out: PUSHED }, [ORDER_ID, undefined]);
+    const r = sessionEnd();
+    assert.equal(r.code, 0, r.err);
+    assert.equal(calls().length, 0);
   });
 });
 
