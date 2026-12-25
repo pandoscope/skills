@@ -19,6 +19,7 @@ import {
   IMPLEMENTER_ID,
   IMPLEMENTER_ORDER,
   ORDER_ID,
+  SESSION_ID,
   driverLog,
   fire,
   resultFor,
@@ -46,18 +47,29 @@ process.stderr.write(process.env.FAKE_PANDOSCOPE_ERR || "");
 process.exit(Number(process.env.FAKE_PANDOSCOPE_EXIT || "0"));
 `;
 
-// Pushes a failed end on the order's branch, as `result end` does for a build whose branch is not on origin.
+// Pushes an end on the order's branch as `result end` does (pandoscope, reinset/result_push.py):
+// a commit on the tip of origin's order branch, made in a worktree of its own.
+// The end is `failed`, as for a build whose branch is not on origin, unless FAKE_STATE says `complete`.
 const PUSHING_PANDOSCOPE = `#!/usr/bin/env node
 "use strict";
 const fs = require("node:fs");
+const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const [file, cwd, ref] = [process.env.FAKE_RESULT, process.env.FAKE_WAYBILL, process.env.CCR_TRIGGER_HEAD_REF];
-const doc = JSON.parse(fs.readFileSync(file, "utf8"));
-fs.writeFileSync(file, JSON.stringify({ ...doc, state: "failed", error: "the branch is not on origin" }));
-execFileSync("git", ["commit", "-q", "-m", "result: end", "--", file], { cwd });
-execFileSync("git", ["push", "-q", "origin", "HEAD:refs/heads/" + ref], { cwd });
-process.stdout.write("result end: failed, pushed\\n");
-process.exit(2);
+const [clone, ref] = [process.env.FAKE_WAYBILL, process.env.CCR_TRIGGER_HEAD_REF];
+const rel = "results/" + ref.slice("order/".length) + ".json";
+const work = clone + "-end";
+const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args]);
+git(clone, "fetch", "-q", "origin", ref);
+git(clone, "worktree", "add", "-q", "--detach", work, "FETCH_HEAD");
+const { error, ...doc } = JSON.parse(fs.readFileSync(path.join(work, rel), "utf8"));
+const state = process.env.FAKE_STATE || "failed";
+const why = state === "failed" ? { error: "the branch is not on origin" } : {};
+fs.writeFileSync(path.join(work, rel), JSON.stringify({ ...doc, state, ...why }));
+git(work, "commit", "-q", "--allow-empty", "-m", "result: end", "--", rel);
+git(work, "push", "-q", "origin", "HEAD:refs/heads/" + ref);
+git(clone, "worktree", "remove", "--force", work);
+process.stdout.write("result end: " + state + ", pushed\\n");
+process.exit(state === "failed" ? 2 : 0);
 `;
 
 /**
@@ -87,19 +99,22 @@ function staged(answer, order = [IMPLEMENTER_ID, IMPLEMENTER_ORDER]) {
 }
 
 /**
- * A started implementer session whose pandoscope pushes a failed end to the order's branch.
- * `state` reads the result on origin's order branch.
+ * A started implementer session whose pandoscope pushes an end to the order's branch.
+ * `result` and `state` read the result on origin's order branch.
  */
 function started() {
   const { s } = staged({ exit: 0 });
   const pushing = path.join(s.root, "pushing-pandoscope.cjs");
   fs.writeFileSync(pushing, PUSHING_PANDOSCOPE);
-  const env = { REINSET_PANDOSCOPE: `node ${pushing}`, FAKE_RESULT: s.result, FAKE_WAYBILL: s.waybill };
+  const env = { REINSET_PANDOSCOPE: `node ${pushing}`, FAKE_WAYBILL: s.waybill };
   assert.equal(fire(s, { hook_event_name: "SessionStart" }).code, 0);
+  const result = () => JSON.parse(sh(s.root, "git", "--git-dir", s.origins.waybill, "show", `${s.ref}:results/${s.id}.json`));
   return {
     s,
-    state: () => JSON.parse(sh(s.root, "git", "--git-dir", s.origins.waybill, "show", `${s.ref}:results/${s.id}.json`)).state,
-    stop: (/** @type {Record<string, unknown>} */ input = {}) => fire(s, { ...STOP, ...input }, env),
+    result,
+    state: () => result().state,
+    stop: (/** @type {Record<string, unknown>} */ input = {}, /** @type {Record<string, string>} */ more = {}) =>
+      fire(s, { ...STOP, ...input }, { ...env, ...more }),
     sessionEnd: () => fire(s, SESSION_END, env),
   };
 }
@@ -318,6 +333,81 @@ describe("implementer Stop while a background task runs", () => {
     assert.equal(lines(r.err).length, 1, r.err);
     assert.match(r.err, /complete, pushed 1a2b3c4/);
     assert.match(r.err, /no `background_tasks`/);
+  });
+});
+
+describe("implementer Stop while a background task runs, after an earlier Stop ended the result", () => {
+  for (const end of ["failed", "complete"]) {
+    it(`sets the result from ${end} back to incomplete, and says so in one line`, () => {
+      const { s, result, stop } = started();
+      stop({}, { FAKE_STATE: end });
+      assert.equal(result().state, end);
+      const before = result();
+      const r = stop({ background_tasks: [SUITE] });
+      assert.equal(r.code, 0, r.err);
+      const { error: _error, ...kept } = before;
+      assert.deepEqual(result(), { ...kept, state: "incomplete" });
+      assert.equal(lines(r.err).length, 1, r.err);
+      assert.match(r.err, new RegExp(`from ${end} back to incomplete, pushed [0-9a-f]{7} to order/${IMPLEMENTER_ID}`));
+      assert.match(r.err, /shell task-001/);
+      assert.equal(driverLog(s).filter((e) => e.event === "end").at(-1)?.outcome, "reopened");
+    });
+  }
+
+  it("ends the result again at the next Stop with no background task", () => {
+    const { state, stop } = started();
+    stop();
+    stop({ background_tasks: [SUITE] });
+    assert.equal(state(), "incomplete");
+    stop({}, { FAKE_STATE: "complete" });
+    assert.equal(state(), "complete");
+  });
+
+  it("leaves the clone of the waybill and the worker's uncommitted result file as they are", () => {
+    const { s, stop } = started();
+    stop();
+    const clone = () => [sh(s.waybill, "git", "rev-parse", "HEAD"), sh(s.waybill, "git", "branch", "--show-current"), sh(s.waybill, "git", "status", "--porcelain")];
+    writeResult(s, { tickets_read: [], discoveries: ["kept"] });
+    const before = clone();
+    stop({ background_tasks: [SUITE] });
+    assert.deepEqual(clone(), before);
+    assert.deepEqual(JSON.parse(fs.readFileSync(s.result, "utf8")), { tickets_read: [], discoveries: ["kept"] });
+    assert.equal(sh(s.waybill, "git", "worktree", "list").split("\n").length, 1);
+  });
+
+  it("leaves another session's final result as it is, and names that session", () => {
+    const { state, stop } = started();
+    stop();
+    const r = stop({ background_tasks: [SUITE] }, { CLAUDE_CODE_REMOTE_SESSION_ID: "cse_01Another" });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(state(), "failed");
+    assert.equal(lines(r.err).length, 1, r.err);
+    assert.match(r.err, /nothing is pushed/);
+    assert.ok(r.err.includes(SESSION_ID), r.err);
+  });
+
+  it("says in one line why, and does not block the stop, when the push is refused", () => {
+    const { s, state, stop } = started();
+    stop();
+    fs.writeFileSync(path.join(s.origins.waybill, "hooks", "pre-receive"), "#!/bin/sh\necho refused by the kata >&2\nexit 1\n", { mode: 0o755 });
+    const r = stop({ background_tasks: [SUITE] });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(state(), "failed");
+    assert.equal(lines(r.err).length, 1, r.err);
+    assert.match(r.err, /nothing is pushed/);
+    assert.match(r.err, /refused by the kata/);
+    assert.equal(sh(s.waybill, "git", "worktree", "list").split("\n").length, 1);
+  });
+
+  it("says in one line why, and does not block the stop, when origin cannot be read", () => {
+    const { s, stop } = started();
+    stop();
+    sh(s.waybill, "git", "remote", "set-url", "origin", path.join(s.root, "no-such-origin"));
+    const r = stop({ background_tasks: [SUITE] });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(lines(r.err).length, 1, r.err);
+    assert.match(r.err, /nothing is pushed/);
+    assert.match(r.err, /no-such-origin/);
   });
 });
 

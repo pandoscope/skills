@@ -19,6 +19,7 @@
 // and reports its outcome in one line: `order/end.mjs` (skills#409).
 // It runs at every Stop with no background task still running (skills#446),
 // and at the SessionEnd, whatever still ran then. It never blocks a stop.
+// At a Stop with a task still running it sets a final result back to `incomplete`: `order/reopen.mjs`.
 //
 //     Stop         exit 0 + stderr        the end, a failed end, or why nothing is pushed
 //     SessionEnd   exit 0 + stderr        the same
