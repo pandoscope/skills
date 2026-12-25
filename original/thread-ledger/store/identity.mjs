@@ -80,6 +80,18 @@ export function storeUrl(root, explicit) {
 
 
 /**
+ * Record a stated conversation URL in the store, as `ledger/<session>.url`.
+ *
+ * @param {string} root the store
+ * @param {string} session the log name, as `sessionFromUrl` derives it
+ * @param {string} url the conversation's URL
+ */
+export function recordSessionUrl(root, session, url) {
+  throw new Error(`recordSessionUrl is a stub: root=${root} session=${session} url=${url}`);
+}
+
+
+/**
  * Decide which conversation this invocation is writing.
  *
  * The URL is the identity when one is known, and the log's filename is
