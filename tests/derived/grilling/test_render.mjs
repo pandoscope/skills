@@ -497,3 +497,14 @@ test("the rendered page starts with a doctype line", () => {
   const html = readFileSync(join(outDir, "session.html"), "utf8");
   assert.ok(html.startsWith("<!DOCTYPE html>\n"), `session.html starts with ${JSON.stringify(html.slice(0, 40))}`);
 });
+
+// The artifact service wants a `claude:search` tag right after the title
+// of a new page (pandoscope/skills#352).
+const SEARCH_TAG = /<title>[^<]*<\/title>\n<meta name="claude:search" content="([^"]*)">/;
+
+red.fails("the rendered page carries the claude:search tag right after its title", () => {
+  const { status, stderr, outDir } = render(join(FIXTURES, "session.json"));
+  assert.equal(status, 0, stderr);
+  const html = readFileSync(join(outDir, "session.html"), "utf8");
+  assert.match(html, SEARCH_TAG, "no claude:search tag follows the title");
+});
