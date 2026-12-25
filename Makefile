@@ -41,4 +41,5 @@ grilling-template:
 
 .PHONY: lint ## Run all linters
 lint:
+	python3 scripts/check_test_rm.py tests/
 	shellcheck $(shell find derived/ original/ -name '*.sh' -type f)
