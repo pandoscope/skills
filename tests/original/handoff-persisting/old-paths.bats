@@ -16,8 +16,6 @@ setup() {
   printf '\n## Persisted\n\n- none\n' >> "$TMP/state/s1.draft.md"
 }
 
-teardown() { rm -rf "$TMP"; }
-
 # old_settings <verify path> <guard path>: a settings.json that
 # registers the two hooks at the given paths.
 old_settings() {

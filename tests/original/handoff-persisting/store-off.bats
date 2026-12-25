@@ -10,7 +10,7 @@ load store_helper
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handoff-persisting"
-  TMP=$(mktemp -d)
+  TMP=$BATS_TEST_TMPDIR
   store_isolate
   export HANDOFF_STATE="$TMP/state.json"
   export HANDOFF_TRANSCRIPT="$TMP/transcript.jsonl"
@@ -20,8 +20,6 @@ setup() {
   printf 'SESSION_ROOT=%s\n' "$TMP/root" > "$HOME/.claude/session.env"
   export SESSION_MEMORY_URL="https://forge.example.test/org/session-memory.git"
 }
-
-teardown() { rm -rf "$TMP"; }
 
 @test "with the store off, the guard lets a compaction without a marker run" {
   run "$SKILL/guard.sh" <<< '{"session_id":"s1","trigger":"auto"}'

@@ -3,6 +3,10 @@
 # created. bats runs teardown() also when setup() failed before it set a
 # single variable, so a teardown that reads one reads whatever the
 # environment holds under that name.
+#
+# DECISION:SCOPE — A suite takes its directory from $BATS_TEST_TMPDIR
+# and has no teardown: bats makes that directory before setup() runs and
+# removes it itself, so no teardown reads a name setup() did not set.
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"

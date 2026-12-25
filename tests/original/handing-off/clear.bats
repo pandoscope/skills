@@ -7,8 +7,6 @@ load store_helper
 
 setup() { store_setup; }
 
-teardown() { rm -rf "$TMP"; }
-
 @test "verify clears the phase in the local state and in the pushed state" {
   sed -i 's/- \[ \]/- [x]/' "$TMP/state/s1.draft.md"
   "$SKILL/mark.sh" "$TMP/state/s1.draft.md" > /dev/null

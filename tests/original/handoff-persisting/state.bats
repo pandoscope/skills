@@ -6,14 +6,12 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handoff-persisting"
-  TMP=$(mktemp -d)
+  TMP=$BATS_TEST_TMPDIR
   export HANDOFF_STATE="$TMP/state.json"
   export HANDOFF_TRANSCRIPT="$TMP/transcript.jsonl"
   echo '{"type":"assistant","message":{"usage":{"input_tokens":5,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1}}}' \
     > "$TMP/transcript.jsonl"
 }
-
-teardown() { rm -rf "$TMP"; }
 
 @test "a state file with a double quote in the handoff path reads back unchanged" {
   dir="$TMP/a\"b"

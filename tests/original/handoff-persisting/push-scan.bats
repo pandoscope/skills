@@ -27,8 +27,6 @@ MD
   export CLAUDE_SETTINGS="$TMP/settings.json"
 }
 
-teardown() { rm -rf "$TMP"; }
-
 @test "a scan hit in check.sh leaves the phase short of complete and pushes nothing" {
   "$SKILL/phase.sh" written > /dev/null
   export PUSH_BLOCKLIST="Acme Corp"

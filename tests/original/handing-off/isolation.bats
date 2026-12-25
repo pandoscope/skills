@@ -6,7 +6,7 @@
 # store, and the three files must leave it untouched.
 
 setup() {
-  TMP=$(mktemp -d)
+  TMP=$BATS_TEST_TMPDIR
   export HOME="$TMP/home"
   mkdir -p "$HOME"
   git init -q --bare -b main "$TMP/decoy.git"
@@ -16,8 +16,6 @@ setup() {
   export SESSION_MEMORY_URL="$TMP/decoy.git" SESSION_MEMORY_ROOT="$TMP/decoy"
   unset HANDOFF_STORE
 }
-
-teardown() { rm -rf "$TMP"; }
 
 @test "the hook, check and session tests push nothing to a store the environment names" {
   run bats "$BATS_TEST_DIRNAME/mark-and-check.bats" "$BATS_TEST_DIRNAME/hooks.bats" \

@@ -8,7 +8,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handing-off"
-  TMP=$(mktemp -d)
+  TMP=$BATS_TEST_TMPDIR
   cat > "$TMP/draft.md" <<'MD'
 # Handoff
 
@@ -22,8 +22,6 @@ setup() {
 ## Open state
 MD
 }
-
-teardown() { rm -rf "$TMP"; }
 
 @test "without a ledger, run 1's ledger step prints one line that it skipped" {
   export HANDOFF_LEDGER="$TMP/no-ledger.mjs"

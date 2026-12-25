@@ -6,13 +6,11 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handoff-persisting"
-  TMP=$(mktemp -d)
+  TMP=$BATS_TEST_TMPDIR
   unset SESSION_MEMORY_URL DECISION_MEMORY_URL EVIDENCE_MEMORY_URL PUSH_BLOCKLIST
   printf '# Handoff\n\nnothing to hide\n' > "$TMP/draft.md"
   printf '{"phase":"listed"}\n' > "$TMP/state.json"
 }
-
-teardown() { rm -rf "$TMP"; }
 
 @test "the scan fails on a draft that holds a store URL and names the variable, not the value" {
   export SESSION_MEMORY_URL="https://forge.example/acme/memory-store"

@@ -6,14 +6,12 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   FINISHING="$REPO_ROOT/original/handoff-finishing"
-  TMP=$(mktemp -d)
+  TMP=$BATS_TEST_TMPDIR
   export HOME="$TMP/home"
   mkdir -p "$HOME"
   export HANDOFF_STATE="$TMP/state.json"
   unset HANDOFF_TRANSCRIPT
 }
-
-teardown() { rm -rf "$TMP"; }
 
 # rule: the section "Requests while finishing" of SKILL.md, without
 # its heading.

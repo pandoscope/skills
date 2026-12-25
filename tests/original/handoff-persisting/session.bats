@@ -9,15 +9,13 @@ load store_helper
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handoff-persisting"
-  TMP=$(mktemp -d)
+  TMP=$BATS_TEST_TMPDIR
   store_isolate
   unset HANDOFF_STATE HANDOFF_TRANSCRIPT CLAUDE_PID CLAUDE_CODE_SESSION_ID
   PROJECTS="$HOME/.claude/projects/-work-repo"
   mkdir -p "$PROJECTS"
   printf '# Handoff\n\n## Finish first\n\n## Persisted\n\n- none\n' > "$TMP/handoff.md"
 }
-
-teardown() { rm -rf "$TMP"; }
 
 # transcript <path> <context-tokens>: one assistant turn of that size.
 transcript() {

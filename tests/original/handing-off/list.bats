@@ -5,10 +5,8 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handing-off"
-  TMP=$(mktemp -d)
+  TMP=$BATS_TEST_TMPDIR
 }
-
-teardown() { rm -rf "$TMP"; }
 
 draft() {
   { echo "# Handoff"; echo; echo "## Finish first"; echo; cat; echo; echo "## Open state"; } > "$TMP/draft.md"

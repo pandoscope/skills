@@ -6,8 +6,6 @@ load store_helper
 
 setup() { store_setup; }
 
-teardown() { rm -rf "$TMP"; }
-
 @test "run 1 leaves a draft with a finish-first list, the phase listed, and no marker" {
   run "$SKILL/phase.sh" listed
   [ "$status" -eq 0 ]

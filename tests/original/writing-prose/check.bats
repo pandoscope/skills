@@ -7,10 +7,8 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   CHECK="$REPO_ROOT/original/writing-prose/check.sh"
-  TMP=$(mktemp -d)
+  TMP=$BATS_TEST_TMPDIR
 }
-
-teardown() { rm -rf "$TMP"; }
 
 # Writes stdin to $TMP/$1 and prints the path.
 text() {

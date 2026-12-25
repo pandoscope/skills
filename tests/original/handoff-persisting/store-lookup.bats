@@ -8,7 +8,7 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handoff-persisting"
   LEDGER_IO="$REPO_ROOT/original/thread-ledger/store/io.mjs"
-  TMP=$(mktemp -d)
+  TMP=$BATS_TEST_TMPDIR
   unset HANDOFF_STORE SESSION_MEMORY_ROOT DECISION_MEMORY_URL EVIDENCE_MEMORY_URL PUSH_BLOCKLIST
   export HOME="$TMP/home"
   mkdir -p "$HOME/.claude"
@@ -22,8 +22,6 @@ setup() {
   git init -q --bare -b main "$TMP/remote/session-memory.git"
   export SESSION_MEMORY_URL="$TMP/remote/session-memory.git"
 }
-
-teardown() { rm -rf "$TMP"; }
 
 # clone_at <dir>: a clone of the store remote with one commit on main.
 clone_at() {

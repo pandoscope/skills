@@ -19,8 +19,6 @@ setup() {
 MD
 }
 
-teardown() { rm -rf "$TMP"; }
-
 # usage <tokens>: an assistant line that measures the context at that size.
 usage() {
   printf '{"type":"assistant","message":{"usage":{"input_tokens":%s,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1}}}\n' "$1" \

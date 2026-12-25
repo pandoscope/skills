@@ -5,7 +5,7 @@ load store_helper
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handoff-persisting"
-  TMP=$(mktemp -d)
+  TMP=$BATS_TEST_TMPDIR
   store_isolate
   export HANDOFF_STATE="$TMP/state.json"
   export CLAUDE_SETTINGS="$TMP/settings.json"
@@ -34,8 +34,6 @@ MD
     echo '{"type":"assistant","message":{"usage":{"input_tokens":5,"cache_creation_input_tokens":2000,"cache_read_input_tokens":640000,"output_tokens":10}}}'
   } > "$TMP/transcript.jsonl"
 }
-
-teardown() { rm -rf "$TMP"; }
 
 @test "mark then check passes, marker carries url and context tokens" {
   run "$SKILL/mark.sh" "$TMP/handoff.md" "https://example.com/h"

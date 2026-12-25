@@ -6,7 +6,7 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/derived/grilling"
   RESOLVE="$SKILL/resolve-store.sh"
-  TMP=$(mktemp -d)
+  TMP=$BATS_TEST_TMPDIR
   STORE="$TMP/decision-memory"
   # A store the harness would have cloned: a git repo with an origin/main.
   mkdir -p "$STORE"
@@ -26,8 +26,6 @@ setup() {
   mkdir -p "$HOME/.claude"
   unset CLAUDE_SESSION_ID CLAUDE_CODE_REMOTE_SESSION_ID
 }
-
-teardown() { rm -rf "$TMP"; }
 
 # The fixture session with its two placeholder rule ids rewritten to the
 # given ids everywhere they appear -- citations, lineage and answer state
