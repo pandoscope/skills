@@ -584,7 +584,8 @@ next render carries your events.
 ### Identity
 
 **The conversation's URL is the log's identity.** Pass
-`--session-url` once; it is recorded in the store, names the log file,
+`--session-url` once; an accepted append records it in the store.
+It names the log file,
 and is stamped onto later events so every thread links back to where
 it was discussed.
 

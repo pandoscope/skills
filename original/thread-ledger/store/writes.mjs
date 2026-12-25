@@ -103,8 +103,22 @@ function requireDefaultBranch(root) {
 
 
 /**
- * Validate, stamp, append one event. Returns the stamped event; throws
- * without writing when validation fails.
+ * Validate, stamp and append one event, and record the session's URL
+ * when the caller stated it.
+ *
+ * Every check runs before the first write, so a refusal leaves the root
+ * as it was (skills#124).
+ *
+ * @param {string} root the store
+ * @param {string} session the log's name
+ * @param {object} event the event, unstamped
+ * @param {string|null} transcript the transcript file the message number is counted in
+ * @param {string|null} sessionUrl the conversation's URL, or null when none is known
+ * @param {boolean} [explicitIdentity] whether the caller stated `sessionUrl`
+ * @returns {object} the stamped event
+ * @throws {LedgerError} without writing, when the store is not on its
+ *   default branch, an inferred `session` would split a log, a log does
+ *   not parse, or the event is illegal
  */
 export function append(root, session, event, transcript, sessionUrl, explicitIdentity = false) {
   requireDefaultBranch(root);
@@ -120,6 +134,9 @@ export function append(root, session, event, transcript, sessionUrl, explicitIde
   const stamped = stamp(event, session, countUserMessages(transcript), sessionUrl);
   const dir = ledgerDir(root);
   fs.mkdirSync(dir, { recursive: true });
+  if (explicitIdentity && sessionUrl) {
+    fs.writeFileSync(path.join(dir, `${session}.url`), `${sessionUrl}\n`, "utf8");
+  }
   fs.appendFileSync(
     path.join(dir, `${session}.jsonl`),
     `${JSON.stringify(stamped)}\n`,
