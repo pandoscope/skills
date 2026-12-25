@@ -42,7 +42,7 @@ Without it, apply the Shared Rules below in flat sentences.
 
 ## Shared Rules
 
-Drop: filler (just/really/basically/actually/simply),
+Drop: filler ("just"/"really"/"basically"/"actually"/"simply"),
 pleasantries (sure/certainly/of course/happy to),
 hedging, "engaging" framing, meta-commentary, signposting.
 No "not just X but Y", no kickers.

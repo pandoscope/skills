@@ -44,7 +44,7 @@ function proseCheck(skill) {
 
 // Both dismissed candidates count the commas of a plain enumeration,
 // which states one fact.
-red.fails("caveman passes the prose check with only its dismissed candidates left", () => {
+test("caveman passes the prose check with only its dismissed candidates left", () => {
   assert.deepEqual(proseCheck("caveman"), {
     status: 0,
     findings: [
