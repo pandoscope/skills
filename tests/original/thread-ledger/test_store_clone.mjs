@@ -20,6 +20,9 @@ import { SKILL } from "./helpers.mjs";
 
 const SESSION = "session_one_clone";
 
+// A line of git's trace from a run that makes a repository.
+const MAKES_A_REPOSITORY = /built-in: git (clone|init)\b/;
+
 // Prints what the heartbeat's context() reads:
 // the store it uses, and the events it finds there.
 const CONTEXT_PROBE = `
@@ -100,7 +103,21 @@ describe("RecorderAndHeartbeatUseOneClone", () => {
       // The push line shows that git logged these runs,
       // so a trace without a clone line means that no clone was made.
       assert.match(commands, /built-in: git push /);
-      assert.doesNotMatch(commands, /built-in: git (clone|init) /);
+      assert.doesNotMatch(commands, MAKES_A_REPOSITORY);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("a `git init` with no argument counts as a repository being made", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "bare-init-"));
+    try {
+      const trace = path.join(base, "git-trace.log");
+      const env = { PATH: process.env.PATH, HOME: base, GIT_TRACE: trace };
+      // git traces this run as `git init`, with nothing after the word.
+      execFileSync("git", ["-C", base, "init"], { env, stdio: "pipe" });
+
+      assert.match(fs.readFileSync(trace, "utf8"), MAKES_A_REPOSITORY);
     } finally {
       fs.rmSync(base, { recursive: true, force: true });
     }
