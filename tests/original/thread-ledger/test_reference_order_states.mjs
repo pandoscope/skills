@@ -138,20 +138,6 @@ const REVIEW_PULLS = [
   [CLOSED, 16, "closed"],
 ];
 
-// Strict expected-failure helper: the test PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 describe("ReferenceTree, the state of an order (skills#391)", () => {
   it("shows PLACED for an order whose branch holds no result file", () => {
     const lines = turnLines(oneTurn(stateSession(REVIEWS, REVIEW_PULLS), "Looked at sk#12."));
@@ -193,7 +179,7 @@ describe("ReferenceTree, the state of an order (skills#391)", () => {
     assert.deepEqual(strays, []);
   });
 
-  red.fails("shows UNKNOWN for an order whose result file names no state, and names the file on stderr (skills#448)", () => {
+  it("shows UNKNOWN for an order whose result file names no state, and names the file on stderr (skills#448)", () => {
     const orders = [
       { name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"], session: "session_r3", result: { state: undefined } },
     ];
@@ -203,7 +189,7 @@ describe("ReferenceTree, the state of an order (skills#391)", () => {
     assert.match(result.stderr, new RegExp(`results/${THREE}\\.json.*names no state`));
   });
 
-  red.fails("shows UNKNOWN for an order whose result file does not parse (skills#448)", () => {
+  it("shows UNKNOWN for an order whose result file does not parse (skills#448)", () => {
     const orders = [{ name: THREE, subject: "pandoscope/skills#40", tickets: ["pandoscope/skills#12"] }];
     const s = stateSession(orders, [[THREE, 13, "open"]]);
     replaceResult(s, THREE, "{ a torn result");

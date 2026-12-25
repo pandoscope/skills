@@ -19,7 +19,7 @@ import { namedTurns } from "./references/turns.mjs";
 import { reconcileLabels } from "./references/labels.mjs";
 import { readOrders } from "./references/orders.mjs";
 import { SECTION_LEVEL, openSections } from "./references/sections.mjs";
-import { buildTree, headLookup, isOpen, lineOf, renderTree, treeKeys } from "./references/tree.mjs";
+import { buildTree, headLookup, isOpen, lineOf, orderState, renderTree, treeKeys } from "./references/tree.mjs";
 
 export { commitOf } from "./references/named.mjs";
 export { OPEN_LINE, OPEN_TITLE, TURN_HEADING } from "./references/headings.mjs";
@@ -97,6 +97,29 @@ function rootThreads(nodes, shown) {
 }
 
 /**
+ * The result files a run could not read (skills#448): each one that does
+ * not parse, whatever the tree holds, and each one whose order the tree
+ * shows as `UNKNOWN`.
+ *
+ * DECISION:SCOPE — a result without a state is named only where its
+ * order stands in the tree: an order outside it has no line to lose, and
+ * a result written before the review driver set `state` would otherwise
+ * be named on every turn of every session.
+ *
+ * @param {string[]} unparsed the lines `readOrders` returned
+ * @param {Map<string, object>} nodes the tree
+ * @param {{refs: object}} cache titles and states
+ * @returns {string[]} a line for each such file, each once
+ */
+function unreadResults(unparsed, nodes, cache) {
+  const unknown = [...nodes.values()]
+    .filter((node) => node.type === "order" && orderState(node, cache) === "UNKNOWN")
+    .map((node) => node.result?.fault)
+    .filter(Boolean);
+  return [...new Set([...unparsed, ...unknown])];
+}
+
+/**
  * Build the reference list.
  *
  * DECISION:SCOPE — the first part holds every thread this session wrote
@@ -171,8 +194,7 @@ export function referenceList(turn) {
   if (!turnStart) return { open: NOTHING_OPEN, tickets: 0, turn: "", owed: false, note: null, unread: [], missed: [], lookup, failed: [], labels: [] };
   const now = turn.now ?? new Date().toISOString();
   const reading = sessionOf({ events, session, config });
-  const { orders, note: noOrders, unread } = readOrders(turn.waybillRoot);
-  const note = [noOrders, ...unread].filter(Boolean).join("; ") || null;
+  const { orders, note: noOrders, unread: unparsed } = readOrders(turn.waybillRoot);
   const orderNames = new Set([...orders.keys(), ...Object.keys(cache.orders)]);
   const waybillName = path.basename(path.resolve(turn.waybillRoot));
   const waybill = Object.values(reading.repos).find((repo) => repo.split("/").pop() === waybillName) ?? null;
@@ -201,6 +223,8 @@ export function referenceList(turn) {
   let { nodes, idOf } = build();
   const cloned = clonedRepos(clones, reading.repos);
   if (read && refreshOpen(cache, treeKeys(nodes), read, turnStart, reading.repoOf, now, waybill, cloned)) ({ nodes, idOf } = build());
+  const unread = unreadResults(unparsed, nodes, cache);
+  const note = [noOrders, ...unread].filter(Boolean).join("; ") || null;
 
   const context = { cache, url: reading.url, sessionLink: sessionLinker(turn.root, turn.sessionUrl) };
   const line = (node, level) => lineOf(node, context, level);

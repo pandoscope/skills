@@ -83,16 +83,17 @@ function batch(repo, specs) {
  *
  * DECISION:FALLBACK: an order's result file does not parse (skills#448).
  * Missing: the order's state, its session and its findings.
- * In their place: a result that holds none of them.
+ * In their place: a result that holds none of them, so the order's line reads UNKNOWN.
  * Told: `unread`, which `ledger references` prints to stderr and the Stop hook prints at the turn's end.
  * Test: "checks the turn and names a foreign order's result file that does not parse"
  * in test_unreadable_results_at_stop.mjs.
  *
  * @param {string} text the file's text
  * @param {string} named the file, as a message names it
- * @returns {{session: string|null, result: {state: string|null, findings: number|null}, unread: string|null}}
- *   the session and what the file says of the order; `unread` says why
- *   the file does not parse, and is null when it does
+ * @returns {{session: string|null, result: {state: string|null, findings: number|null, fault: string|null}, unread: string|null}}
+ *   the session and what the file says of the order; `result.fault` says
+ *   why the order's state cannot be read, and is null when it can;
+ *   `unread` is that line when the file does not parse, else null
  */
 function readResult(text, named) {
   let data;
@@ -100,11 +101,12 @@ function readResult(text, named) {
     data = JSON.parse(text);
   } catch (error) {
     const unread = `${named} does not parse: ${String(error).replace(/\s+/g, " ")}`;
-    return { session: null, result: { state: null, findings: null }, unread };
+    return { session: null, result: { state: null, findings: null, fault: unread }, unread };
   }
   const state = typeof data?.state === "string" ? data.state : null;
   const findings = Array.isArray(data?.findings) ? data.findings.length : null;
-  return { session: data?.session_id ?? null, result: { state, findings }, unread: null };
+  const fault = state ? null : `${named} names no state, which the result schema requires`;
+  return { session: data?.session_id ?? null, result: { state, findings, fault }, unread: null };
 }
 
 /**
@@ -117,7 +119,7 @@ function readResult(text, named) {
  * the result file says of the order's state and findings (skills#391).
  *
  * @param {string} waybill the waybill clone
- * @returns {{orders: Map<string, {name: string, subject: string|null, role: string|null, pass: string|null, tickets: string[], session: string|null, result: {state: string|null, findings: number|null}|null}>, note: string|null, unread: string[]}}
+ * @returns {{orders: Map<string, {name: string, subject: string|null, role: string|null, pass: string|null, tickets: string[], session: string|null, result: {state: string|null, findings: number|null, fault: string|null}|null}>, note: string|null, unread: string[]}}
  *   the orders by name; why none were read when the checkout is not a
  *   clone; and a line for each result file that does not parse, which
  *   names the file. `result` is null when the branch holds no result
