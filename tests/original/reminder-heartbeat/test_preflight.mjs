@@ -78,6 +78,25 @@ function git(repo, args, env = {}) {
 }
 
 /**
+ * The staged commit's hash: full, and as a draft writes it in short.
+ *
+ * The hash scan reads a run of hex digits as a commit hash only when a
+ * letter is among them; digits alone are a number. The first seven
+ * characters can be digits alone (skills#420), so the short form then
+ * goes on to the first letter. Fails on a hash that holds no letter.
+ *
+ * @param {string} dir a staged kata
+ * @returns {{full: string, short: string}} the full hash, and its shortest
+ *   prefix of seven or more characters that holds a letter
+ */
+function stagedCommit(dir) {
+  const full = git(path.join(dir, "repos", "skills"), ["rev-parse", "HEAD"]);
+  const firstLetter = full.search(/[a-f]/);
+  assert.notEqual(firstLetter, -1, `the staged commit's hash ${full} holds no letter`);
+  return { full, short: full.slice(0, Math.max(7, firstLetter + 1)) };
+}
+
+/**
  * Stage the base kata on a commit whose hash starts with seven digits.
  *
  * A signed staging commit has a new hash on every run, and about one run
@@ -189,10 +208,7 @@ describe("preflight", () => {
   ]) {
     it(`--fix links a commit hash written as inline code${named}`, () => {
       const dir = staged();
-      const full = spawnSync("git", ["-C", path.join(dir, "repos", "skills"), "rev-parse", "HEAD"], {
-        encoding: "utf8",
-      }).stdout.trim();
-      const short = full.slice(0, 7);
+      const { full, short } = stagedCommit(dir);
       const result = preflight(dir, `The fix landed as \`${short}\` on the branch.\n`, ["--fix"]);
       assert.equal(result.status, 0, `expected clean after fix:\n${result.stdout}${result.stderr}`);
       const fixed = fs.readFileSync(result.draft, "utf8");
@@ -208,10 +224,7 @@ describe("preflight", () => {
       // skills#355: preflight may report and --fix may link a reference in
       // the body, but one never fails it, as it never fails the Stop hook.
       const dir = staged();
-      const full = spawnSync("git", ["-C", path.join(dir, "repos", "skills"), "rev-parse", "HEAD"], {
-        encoding: "utf8",
-      }).stdout.trim();
-      const short = full.slice(0, 7);
+      const { short } = stagedCommit(dir);
       const text = `The fix landed as \`${short}\` on the branch.\n`;
       const result = preflight(dir, text);
       assert.equal(result.status, 0, `a bare hash must not fail preflight:\n${result.stdout}${result.stderr}`);
@@ -258,10 +271,7 @@ describe("preflight", () => {
 
   it("never touches hashes inside fenced blocks", () => {
     const dir = stage();
-    const full = spawnSync("git", ["-C", path.join(dir, "repos", "skills"), "rev-parse", "HEAD"], {
-      encoding: "utf8",
-    }).stdout.trim();
-    const short = full.slice(0, 7);
+    const { short } = stagedCommit(dir);
     const text = "Quoted log output:\n\n```\ncommit " + short + "\n```\n";
     const result = preflight(dir, text, ["--fix"]);
     assert.equal(result.status, 0, `fenced hash must not fail preflight:\n${result.stdout}`);
