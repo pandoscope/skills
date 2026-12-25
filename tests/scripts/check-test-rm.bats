@@ -80,3 +80,12 @@ suite() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"usage:"* ]]
 }
+
+@test "make lint refuses a recursive rm on TMP in a test file" {
+  mkdir "$TEST_DIR/repo"
+  cp -r "$REPO_ROOT"/{Makefile,scripts,derived,original,tests} "$TEST_DIR/repo"
+  printf 'teardown() { rm -rf "$%s"; }\n' TMP > "$TEST_DIR/repo/tests/new.bats"
+  run make -C "$TEST_DIR/repo" lint
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"tests/new.bats:1: rm -rf "* ]]
+}
