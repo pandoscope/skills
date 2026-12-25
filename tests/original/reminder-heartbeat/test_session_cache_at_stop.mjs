@@ -195,6 +195,21 @@ describe("The turn's end pushes the session's part of the reference cache (skill
     assert.equal(git(s.origin, "rev-parse", "main"), head);
   });
 
+  for (const [what, checkout] of [["another branch", ["-b", "feature"]], ["a detached HEAD", ["--detach"]]]) {
+    it(`writes no file into a store on ${what} when SESSION_MEMORY_URL is set (skills#506)`, () => {
+      const s = stagedStore(BLOCKING);
+      listReferences(s);
+      git(s.store, "checkout", "-q", ...checkout);
+      const env = { SESSION_MEMORY_URL: s.origin };
+      const first = stop(s, {}, env);
+      assert.equal(first.status, 2, first.stderr);
+      assert.match(first.stderr, /not its default branch/);
+      const second = stop(s, { stop_hook_active: true }, env);
+      assert.equal(second.status, 0, second.stderr);
+      assert.equal(fs.existsSync(path.join(s.store, partOf(SESSION))), false);
+    });
+  }
+
   it("writes one file per session when two sessions end their turns at the same time", async () => {
     const a = stagedStore(PASSING);
     const b = stagedStore(PASSING, { session: "session_kata_other", origin: a.origin });
