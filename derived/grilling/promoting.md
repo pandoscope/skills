@@ -102,3 +102,10 @@ When the Promote step is through, the session marks its pull request ready for r
 also when no rule was promoted, per [recording.md](recording.md#session-end).
 The merge bot merges it once the store's checks pass.
 The session itself never merges.
+
+## A promotion on an older branch
+
+The store's `docs/conventions.md` § Promotion says which branches `record.py promote` writes on.
+On an older branch of the session, the verb refuses when a record of the branch names no session.
+The session then stops and asks the principal for an override sentence, and quotes the refusal.
+With the principal's sentence, it runs `record.py promote --override "<sentence>"`, word for word.

@@ -532,7 +532,7 @@ test("promoting.md § Rulings on a candidate has a promote-as-recommended option
 // the skill's text is where a session learns of it (pandoscope/skills#463).
 const OLDER_BRANCH = "A promotion on an older branch";
 
-red.fails("promoting.md § A promotion on an older branch stops on records without a session and passes the principal's sentence", () => {
+test("promoting.md § A promotion on an older branch stops on records without a session and passes the principal's sentence", () => {
   const older = skillSection("promoting.md", OLDER_BRANCH);
   assert.match(older, /refuses[^.]*record[^.]*names no session/, "the refusal that the override answers");
   assert.match(older, /session then stops and asks the principal/, "the stop and the question");
