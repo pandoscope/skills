@@ -526,3 +526,30 @@ test("promoting.md § Rulings on a candidate has a promote-as-recommended option
     "the option follows the form it refers to",
   );
 });
+
+// The store's tool takes the principal's sentence for an older branch whose
+// records name no session (pandoscope/agentic-engineering-template#453), and
+// the skill's text is where a session learns of it (pandoscope/skills#463).
+const OLDER_BRANCH = "A promotion on an older branch";
+
+test("promoting.md § A promotion on an older branch stops on records without a session and passes the principal's sentence", () => {
+  const older = skillSection("promoting.md", OLDER_BRANCH);
+  assert.match(older, /refuses[^.]*record[^.]*names no session/, "the refusal that the override answers");
+  assert.match(older, /session then stops and asks the principal/, "the stop and the question");
+  assert.match(
+    older,
+    /With the principal's sentence,? it runs `record\.py promote --override "<sentence>"`, word for word/,
+    "the override carries the principal's sentence as written",
+  );
+});
+
+test("promoting.md § A promotion on an older branch keeps the sentence the principal's and states what the override does not cover", () => {
+  const older = skillSection("promoting.md", OLDER_BRANCH);
+  assert.match(older, /session never writes the sentence itself/, "the sentence is the principal's own");
+  assert.match(older, /record that names another session is refused with the override too/, "the tool's refusal that no override answers");
+  assert.match(
+    older,
+    /only while that branch's pull request is open, with the override too/,
+    "the tool asks an open pull request of an older branch, override or not",
+  );
+});
