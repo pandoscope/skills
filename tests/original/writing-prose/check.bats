@@ -193,6 +193,28 @@ candidate() {
 @test "H hard-wrap flags a wrapped tracker paragraph" { candidate tracker hard-wrap 1 'The hook runs first and\nthen exits.\n'; }
 @test "H ticket-code flags a path in a ticket" { candidate ticket ticket-code 2 'Not grilled.\nEdit original/writing-prose/check.awk.\n'; }
 
+# The awk implementations differ in their regular expressions.
+# Runs the check with `awk` naming the implementation $1,
+# and expects the verb-distance candidate and no other.
+verb_distance_under() {
+  local awk_path
+  # DECISION:FALLBACK — missing: the implementation $1 (skills#499).
+  # In its place: nothing, the test skips.
+  # The session is told: the skip line names $1.
+  # Test: "H verb-distance flags the words before a comma under gawk",
+  # which takes this path where gawk is not installed.
+  awk_path=$(command -v "$1") || skip "$1 is not installed"
+  mkdir "$TEST_DIR/bin"
+  ln -s "$awk_path" "$TEST_DIR/bin/awk"
+  f=$(printf 'A human reads chat, so write it in natural language, tersely.\n' | text a.md)
+  PATH="$TEST_DIR/bin:$PATH" run "$CHECK" skill "$f"
+  [ "$status" -eq 0 ]
+  [ "$(grep -E '^[^ ]+: [FH] ' <<< "$output")" = "$f:1: H verb-distance: bring the verb within four words of its subject" ]
+}
+
+@test "H verb-distance flags the words before a comma under gawk" { verb_distance_under gawk; }
+@test "H verb-distance flags the words before a comma under mawk" { verb_distance_under mawk; }
+
 @test "H sembr stays quiet on lines a rewrite left unchanged" {
   old=$(printf 'The hook runs. It exits.\n' | text old.md)
   f=$(printf 'The hook runs. It exits.\n\nA new line.\n' | text a.md)
