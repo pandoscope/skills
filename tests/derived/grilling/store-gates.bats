@@ -157,6 +157,28 @@ without_base_ref() {
   [[ "$output" == *"origin/trunk"* ]]
 }
 
+@test "mode on a clone without a base ref reports recording blocked, with the error of unmerged" {
+  without_base_ref
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"THE STORE'S BASE REF CANNOT BE VERIFIED"* ]]
+  [[ "$output" == *"origin/main"* ]]
+  [[ "$output" == *"store mode: repo, recording blocked"* ]]
+  [[ "$output" == *"recorded: "* ]]
+  [[ "$output" == *"predictions: "* ]]
+  [[ "$output" == *"unmerged records: "* ]]
+  [[ "$output" != *"nothing blocks recording"* ]]
+}
+
+# The override lifts "one session at a time" for records the report can
+# name. Without a base ref there are none to name.
+@test "mode --override does not unblock a clone without a base ref" {
+  without_base_ref
+  run "$RESOLVE" mode --override "$OVERRIDE"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"recording blocked"* ]]
+}
+
 @test "check.sh accepts citations by the store's rule ids" {
   mksession machine-over-model concrete-case
   run "$SKILL/check.sh" "$TEST_DIR/s.json"
