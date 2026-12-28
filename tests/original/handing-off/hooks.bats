@@ -394,6 +394,80 @@ refused() {
   refused "no file exists at ~/.claude/skills/handing-off/verify.sh"
 }
 
+# direct_settings <verify command> <guard command>: a settings.json that
+# registers the two hooks itself.
+direct_settings() {
+  cat > "$CLAUDE_SETTINGS" <<JSON
+{"hooks": {
+    "SessionStart": [{"matcher": "compact", "hooks": [{"type": "command", "command": "$1"}]}],
+    "PreCompact": [{"hooks": [{"type": "command", "command": "$2"}]}]
+}}
+JSON
+}
+
+# check_registered: runs a ready handoff's check on the settings.json
+# the test wrote.
+check_registered() {
+  cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+}
+
+@test "check fails on a directly registered script that is not executable" {
+  registered_scripts
+  chmod -x "$REG/guard.sh"
+  direct_settings "$REG/verify.sh" "$REG/guard.sh"
+  check_registered
+  refused "$REG/guard.sh is not executable"
+}
+
+@test "check fails on a directly registered script that does not exist" {
+  registered_scripts
+  rm "$REG/verify.sh"
+  direct_settings "$REG/verify.sh" "$REG/guard.sh"
+  check_registered
+  refused "no file exists at $REG/verify.sh"
+}
+
+@test "check reads the path behind ~, a quoted \$HOME and an argument" {
+  registered_scripts
+  mkdir -p "$HOME/.claude/skills/handing-off"
+  cp "$REG/verify.sh" "$REG/guard.sh" "$HOME/.claude/skills/handing-off/"
+  chmod -x "$HOME/.claude/skills/handing-off/verify.sh" "$HOME/.claude/skills/handing-off/guard.sh"
+  direct_settings "bash ~/.claude/skills/handing-off/verify.sh --quiet" \
+    '\"$HOME\"/.claude/skills/handing-off/guard.sh;true'
+  check_registered
+  refused "$HOME/.claude/skills/handing-off/verify.sh is not executable"
+  refused "$HOME/.claude/skills/handing-off/guard.sh is not executable"
+}
+
+@test "check fails on a settings.json that names the scripts and does not parse" {
+  printf '{"hooks": {"PreCompact": "%s/guard.sh" "%s/verify.sh"\n' \
+    "/x/handing-off" "/x/handing-off" > "$CLAUDE_SETTINGS"
+  check_registered
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"CANNOT READ THE REGISTERED PATH"* ]]
+  [[ "$output" == *"$CLAUDE_SETTINGS"* ]]
+  ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+  cmp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
+}
+
+@test "check installs no registration for a script of its own that cannot run" {
+  mkdir -p "$TEST_DIR/copy"
+  cp -r "$SKILL" "$TEST_DIR/copy/handing-off"
+  SKILL="$TEST_DIR/copy/handing-off"
+  chmod -x "$SKILL/guard.sh"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HOOK SCRIPT CANNOT RUN"* ]]
+  [[ "$output" == *"$SKILL/guard.sh is not executable"* ]]
+  ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+  [ ! -e "$CLAUDE_SETTINGS" ]
+}
+
 # --- mark.sh path handling (skills#174) ---------------------------
 
 @test "a relative handoff path is stored absolute, so verify reads it from any cwd" {
