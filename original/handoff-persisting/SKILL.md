@@ -166,5 +166,7 @@ The ledger steps need the session's identity, from `--session-url` or `LEDGER_SE
 This session's URL is the value of `LEDGER_SESSION_URL` when it is set; otherwise, the URL that the session's own commits name in their `Claude-Session:` trailer.
 Without either, ask the principal for it, or let the ledger steps skip.
 A handoff completes no thread: a done item leaves its thread open, and only a dropped or postponed item writes an event.
+A thread is dropped only when every item that names it is dropped.
+A dropped item beside others is recorded as progress on the thread, and a postponed item parks the thread with its trigger.
 `HANDOFF_STORE` names the installing project's own place for session artifacts.
 Every push records the store's location in the state, so the hooks find a store named only in a run's shell.

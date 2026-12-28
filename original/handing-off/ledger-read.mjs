@@ -8,13 +8,17 @@
 //          separator (\x1f), which keeps empty fields apart where a tab
 //          would let `read` merge them:
 //          <slug> <state> <title> <ticket> <"yes" when conversation_only>
-//          <the trigger of its last parked event>
+//          <the trigger of its last parked event> <percentage>
+//          <what it is blocked on> <the blocker> <its last note>
+//        node ledger-read.mjs noted <state.json> <slug> <note>
+//          exits 0 when a progress event of the thread holds the note,
+//          1 when none does
 // <state.json> is the output of `ledger.mjs state`. A file that does
 // not parse reads as no threads.
 
 import fs from "node:fs";
 
-const [mode, file, url] = process.argv.slice(2);
+const [mode, file, subject, note] = process.argv.slice(2);
 let threads = [];
 try {
   threads = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -36,7 +40,7 @@ function sessionOf(text) {
 }
 
 if (mode === "view") {
-  const session = sessionOf(url);
+  const session = sessionOf(subject);
   for (const t of threads) {
     const events = Array.isArray(t.events) ? t.events : [];
     if (["completed", "dropped"].includes(t.state)) continue;
@@ -51,9 +55,14 @@ if (mode === "view") {
     const o = opening(t);
     const parked = [...(t.events || [])].reverse().find((e) => e && e.ev === "parked") || {};
     console.log([t.thread, t.state, o.title || "", o.ticket || "",
-      o.conversation_only ? "yes" : "", parked.trigger || ""].join("\x1f"));
+      o.conversation_only ? "yes" : "", parked.trigger || "", t.pct ?? 0,
+      t.blocked?.on || "", t.blocked?.what || "", t.note || ""].join("\x1f"));
   }
+} else if (mode === "noted") {
+  const thread = threads.find((t) => t && t.thread === subject);
+  const held = (thread?.events || []).some((e) => e && e.ev === "progress" && e.note === note);
+  process.exit(held ? 0 : 1);
 } else {
-  console.error("usage: ledger-read.mjs view <state.json> <session-url> | rows <state.json>");
+  console.error("usage: ledger-read.mjs view <state.json> <session-url> | rows <state.json> | noted <state.json> <slug> <note>");
   process.exit(2);
 }
