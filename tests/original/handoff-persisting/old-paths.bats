@@ -116,3 +116,54 @@ JSON
 handoff_field() {
   bash -c '. "$1/state.sh"; handoff_json_field "$2" "$(cat "$3")"' _ "$SKILL" "$1" "$HANDOFF_STATE"
 }
+
+# check_old_scripts: runs a ready handoff's check from the copy that
+# old_scripts made, on the settings.json the test wrote.
+check_old_scripts() {
+  cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
+  "$COPY/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
+  "$COPY/phase.sh" written > /dev/null
+  run "$COPY/check.sh"
+}
+
+@test "check fails on an old-path registration whose script is not executable" {
+  old_scripts
+  chmod -x "$COPY_OLD/guard.sh"
+  old_settings "$COPY_OLD/verify.sh" "$COPY_OLD/guard.sh"
+  check_old_scripts
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$COPY_OLD/guard.sh is not executable"* ]]
+  cmp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
+}
+
+@test "check fails on an old-path registration whose script does not exist" {
+  old_scripts
+  rm "$COPY_OLD/verify.sh"
+  old_settings "$COPY_OLD/verify.sh" "$COPY_OLD/guard.sh"
+  check_old_scripts
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no file exists at $COPY_OLD/verify.sh"* ]]
+  cmp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
+}
+
+@test "check fails on an old path in the hooks file whose script is not executable" {
+  old_scripts
+  chmod -x "$COPY_OLD/verify.sh"
+  cat > "$CLAUDE_SETTINGS" <<'JSON'
+{
+    "managedBy": "meta/environment/setup.sh",
+    "hooks": {
+        "SessionStart": [{"matcher": "compact", "hooks": [{"type": "command", "command": "~/.claude/reinset-hook.sh SessionStart"}]}],
+        "PreCompact": [{"hooks": [{"type": "command", "command": "~/.claude/reinset-hook.sh PreCompact"}]}]
+    }
+}
+JSON
+  export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
+  mkdir -p "$TEST_DIR/reinset"
+  printf '{"SessionStart": [{"matcher": "compact", "command": "%s"}], "PreCompact": [{"command": "%s"}]}\n' \
+    "$COPY_OLD/verify.sh" "$COPY_OLD/guard.sh" > "$REINSET_HOOKS"
+  check_old_scripts
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HOOK SCRIPT CANNOT RUN"* ]]
+  [[ "$output" == *"$COPY_OLD/verify.sh is not executable"* ]]
+}
