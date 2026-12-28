@@ -402,12 +402,13 @@ unmerged_record() {
 # runs that hook, with the token cap its configuration names and with
 # no allowlist.
 @test "resolve-store.sh and its library stay under the repo's bash code-line limit" {
-  [ -f "$SKILL/store-lib.sh" ] && [ -f "$SKILL/session-branch-lib.sh" ]
+  [ -f "$SKILL/store-lib.sh" ] && [ -f "$SKILL/session-branch-lib.sh" ] && [ -f "$SKILL/unmerged-lib.sh" ]
   cap=$(sed -n 's/.*check_file_length\.py --max-tokens \([0-9][0-9]*\).*/\1/p' "$REPO_ROOT/.pre-commit-config.yaml")
   [ -n "$cap" ]
   cd "$REPO_ROOT"
   run python3 scripts/check_file_length.py --max-tokens "$cap" --allowlist /dev/null \
-    derived/grilling/resolve-store.sh derived/grilling/store-lib.sh derived/grilling/session-branch-lib.sh
+    derived/grilling/resolve-store.sh derived/grilling/store-lib.sh derived/grilling/session-branch-lib.sh \
+    derived/grilling/unmerged-lib.sh
   [ "$status" -eq 0 ] || { echo "$output"; false; }
 }
 
