@@ -20,6 +20,7 @@ import {
 } from "./core.mjs";
 import { readAnswers } from "./answers.mjs";
 import { readAll, resolveRoot, resolveSession, tail } from "./ledger.mjs";
+import { requireDefaultBranch } from "./store/writes.mjs";
 import { clonesUnder } from "./store/io.mjs";
 import { turnBoundary } from "./compliance.mjs";
 import { localFile } from "./paths.mjs";
@@ -330,8 +331,9 @@ export function observedThreads(ctx) {
  *   hook holds the turn
  * @returns {Record<string, any>} the observed state the checks read
  * @throws {LedgerError} when SESSION_MEMORY_ROOT names a directory that
- *   does not exist, when SESSION_MEMORY_URL is set and `resolveRoot`
- *   refuses the store, or when the session's log cannot be resolved
+ *   does not exist, when SESSION_MEMORY_URL is set and `resolveRoot` or
+ *   `requireDefaultBranch` refuses the store, or when the session's log
+ *   cannot be resolved
  */
 export function context(input, { asToolCall = false } = {}) {
   // A store root that is set and wrong is worse than one that is unset:
@@ -349,7 +351,8 @@ export function context(input, { asToolCall = false } = {}) {
   }
   // With SESSION_MEMORY_URL set, the recorder judges the named directory:
   // the seal is pushed, so a clone of another repository must not get it
-  // (skills#494).
+  // (skills#494), and a clone off its default branch gets no write
+  // (skills#506).
   // DECISION:FALLBACK: SESSION_MEMORY_URL is unset.
   // Missing: the store to compare the named directory with.
   // In its place: the directory SESSION_MEMORY_ROOT names is taken unchecked.
@@ -357,7 +360,9 @@ export function context(input, { asToolCall = false } = {}) {
   // names the unset variable to the session.
   // Test: "goes on with any clone when SESSION_MEMORY_URL is unset" in
   // test_store_origin.mjs.
-  const root = named && !process.env.SESSION_MEMORY_URL ? named : resolveRoot(null);
+  const unchecked = named && !process.env.SESSION_MEMORY_URL;
+  const root = unchecked ? named : resolveRoot(null);
+  if (!unchecked) requireDefaultBranch(root);
   const transcript = input.transcript_path ?? null;
   const text = transcript && fs.existsSync(transcript) ? fs.readFileSync(transcript, "utf8") : "";
   // The conversation's URL is the log's identity, and the hook is not

@@ -1,5 +1,5 @@
 // The heartbeat writes only to a clone of the store SESSION_MEMORY_URL names
-// (skills#494).
+// (skills#494), on the store's default branch (skills#506).
 //
 // SESSION_MEMORY_ROOT names a directory. With the URL set, the hook and the
 // preflight accept that directory only where `ledger.mjs append` without
@@ -51,6 +51,13 @@ function cloneStore(dir, name) {
   return bare;
 }
 
+/** A clone of the store, taken off its default branch by `git checkout`. */
+function checkedOut(dir, ...checkout) {
+  const bare = cloneStore(dir, STORE);
+  git(path.join(dir, "store"), "checkout", "-q", ...checkout);
+  return bare;
+}
+
 /**
  * The states the recorder refuses, each with the words that name it.
  * `clone` builds the state and returns the bare repository behind it.
@@ -70,6 +77,16 @@ const REFUSED = [
     what: "a clone without an origin",
     clone: (dir) => cloneStore(dir, null),
     says: ["No such remote 'origin'"],
+  },
+  {
+    what: "a clone on a branch other than the default",
+    clone: (dir) => checkedOut(dir, "-b", "feature"),
+    says: ['on "feature"', 'not its default branch "main"'],
+  },
+  {
+    what: "a clone on a detached HEAD",
+    clone: (dir) => checkedOut(dir, "--detach"),
+    says: ["on a detached HEAD", 'not its default branch "main"'],
   },
 ];
 
