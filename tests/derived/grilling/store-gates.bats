@@ -197,6 +197,22 @@ without_base_ref() {
   [[ "$output" == *"THE STORE'S BASE REF CANNOT BE VERIFIED"* ]]
 }
 
+# The default branch need not be main: origin/HEAD names it.
+@test "a base that origin/HEAD alone names answers as a settled store" {
+  mksession machine-over-model concrete-case
+  git -C "$STORE" update-ref refs/remotes/origin/trunk HEAD
+  git -C "$STORE" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+  git -C "$STORE" update-ref -d refs/remotes/origin/main
+  run "$RESOLVE" unmerged
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run "$RESOLVE" mode
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing blocks recording"* ]]
+  run "$SKILL/check.sh" "$TEST_DIR/s.json"
+  [ "$status" -eq 0 ]
+}
+
 @test "check.sh accepts citations by the store's rule ids" {
   mksession machine-over-model concrete-case
   run "$SKILL/check.sh" "$TEST_DIR/s.json"
