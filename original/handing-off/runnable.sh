@@ -15,3 +15,21 @@ handoff_unrunnable() {
         return 1
     fi
 }
+
+# DECISION:SCOPE — One registration that cannot run fails the check,
+# even where another registration of the same hook runs: the ticket has
+# the check fail when one is not executable, and a dead entry is a
+# broken setup.
+#
+# handoff_unrunnable_among <paths>: returns 0 and prints why each of
+# <paths> (one per line, empty lines skipped) cannot run, joined by
+# " ; ". Returns 1, printing nothing, when all of them can.
+handoff_unrunnable_among() {
+    local path why broken=""
+    while IFS= read -r path; do
+        if [ -n "$path" ] && why=$(handoff_unrunnable "$path"); then
+            broken="${broken:+$broken ; }$why"
+        fi
+    done <<< "$1"
+    [ -n "$broken" ] && echo "$broken"
+}

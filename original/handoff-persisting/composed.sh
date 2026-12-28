@@ -57,7 +57,7 @@ handoff_composed_registration() {
     local verify_entry="{\"matcher\": \"compact\", \"command\": \"$skill/verify.sh\"}"
     local guard_entry="{\"command\": \"$skill/guard.sh\"}"
     local dispatch_verify=0 dispatch_guard=0 found="" missing="" why
-    local commands listed="" command broken=""
+    local commands listed="" broken
     if [ "$need_verify" = 1 ] && handoff_dispatches "$settings" SessionStart; then
         dispatch_verify=1
     fi
@@ -97,12 +97,7 @@ handoff_composed_registration() {
             "add to $hooks: $missing"
         return 1
     fi
-    while read -r command; do
-        if [ -n "$command" ] && why=$(handoff_unrunnable "$command"); then
-            broken="${broken:+$broken ; }$why"
-        fi
-    done <<< "$listed"
-    if [ -n "$broken" ]; then
+    if broken=$(handoff_unrunnable_among "$listed"); then
         printf '%s\n' "HOOK SCRIPT CANNOT RUN" \
             "$hooks registers a hook that never runs: $broken" \
             "make each path an executable file, or register the path of one"

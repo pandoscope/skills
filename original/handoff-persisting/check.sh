@@ -15,6 +15,8 @@ skill_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$skill_dir/store.sh"
 # shellcheck source=original/handoff-persisting/runnable.sh
 . "$skill_dir/runnable.sh"
+# shellcheck source=original/handoff-persisting/direct.sh
+. "$skill_dir/direct.sh"
 # shellcheck source=original/handoff-persisting/composed.sh
 . "$skill_dir/composed.sh"
 # shellcheck source=original/handoff-persisting/legacy.sh
@@ -37,24 +39,22 @@ fail() {
 }
 
 # --- Registration: the skill ships the hooks, settings.json must
-# reach them (skills#170). Checked by name, not by path, so a
-# registration through any prefix (a manager's ~, an absolute install
-# path) counts. Where nothing manages settings.json this check IS the
+# reach them (skills#170). Found by name, so a registration through any
+# prefix (a manager's ~, an absolute install path) counts, and the path
+# it names must run (direct.sh). Where nothing manages settings.json this check IS the
 # installer; under a manager it only diagnoses — a merged-in entry
 # would be erased by the manager's next wholesale rewrite, so the one
 # honest move is naming what its template must carry.
 verify_entry="{\"matcher\": \"compact\", \"hooks\": [{\"type\": \"command\", \"command\": \"$skill_dir/verify.sh\"}]}"
 guard_entry="{\"hooks\": [{\"type\": \"command\", \"command\": \"$skill_dir/guard.sh\"}]}"
 need_verify=1; need_guard=1
-if [ -f "$settings" ]; then
-    # The old paths count while their directory exists (legacy.sh).
-    while read -r name; do
-        if grep -qF "$name" "$settings"; then need_verify=0; fi
-    done < <(handoff_hook_names "$skill_dir" verify.sh)
-    while read -r name; do
-        if grep -qF "$name" "$settings"; then need_guard=0; fi
-    done < <(handoff_hook_names "$skill_dir" guard.sh)
+# The old paths count while their directory exists (legacy.sh).
+if ! direct=$(handoff_direct_registration "$settings" "$skill_dir"); then
+    mapfile -t reason <<< "$direct"
+    fail "${reason[@]}"
 fi
+[[ " $direct " == *" verify "* ]] && need_verify=0
+[[ " $direct " == *" guard "* ]] && need_guard=0
 
 # --- Registration through the reinset dispatcher (skills#302): a
 # composed session's settings.json reaches the hooks through
@@ -79,6 +79,14 @@ if [ "$need_verify" = 1 ] || [ "$need_guard" = 1 ]; then
         fail "HOOKS NOT REGISTERED UNDER A MANAGED settings.json" \
             "$settings is owned by a manager — an entry merged in here would be erased on its next rewrite" \
             "add to the manager's template: SessionStart += $verify_entry ; PreCompact += $guard_entry"
+    fi
+    own=""
+    [ "$need_verify" = 0 ] || own+="$skill_dir/verify.sh"$'\n'
+    [ "$need_guard" = 0 ] || own+="$skill_dir/guard.sh"$'\n'
+    if broken=$(handoff_unrunnable_among "$own"); then
+        fail "HOOK SCRIPT CANNOT RUN" \
+            "registering the skill's own hook would register one that never runs: $broken" \
+            "restore the skill's files with their executable bits"
     fi
     command -v python3 >/dev/null || fail "HOOKS NOT REGISTERED, NO python3 TO MERGE" \
         "cannot edit $settings without python3" \
