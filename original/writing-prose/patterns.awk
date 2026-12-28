@@ -78,6 +78,10 @@ function prose_line(s) { return s !~ /^[ \t]*$/ && s !~ /^[ \t]*([-*+>|#<]|[0-9]
 
 # H rules: patterns that find candidates; the agent confirms or dismisses.
 function candidates(    t, tok, lab, plain, rest, n, i, parts, comma) {
+    if (has_word(low, "just"))
+        h("filler-sense", "\"just\": keep it in its time sense, else cut it")
+    if (has_word(low, "actually"))
+        h("filler-sense", "\"actually\": keep it in its contrast sense, else cut it")
     if (low ~ /(^|[^a-z])(might|perhaps|possibly|probably|arguably|somewhat|seems to|appears to|i think|i believe|note that|it's worth noting|importantly|let's|in this section|as mentioned|as noted|first of all|in summary|to summarize|before we|as we'll see|in other words)([^a-z]|$)/)
         h("hedging", "cut the hedge, signpost or meta-comment")
     if (low ~ /not (just|only|merely|simply) [^.]* but /)
@@ -221,7 +225,7 @@ in_front { if (/^---[ \t]*$/) in_front = 0; next }
     gsub(/"[^"]*"/, "\"\"", prose)
     low = tolower(prose)
 
-    if (has_word(low, "just|really|basically|actually|simply"))
+    if (has_word(low, "really|basically|simply"))
         f("filler", "cut the filler word")
     if (low ~ /(^|[.!?][ \t]+)(sure|certainly|of course|absolutely|great question)([ ,.!]|$)/ \
         || low ~ /(happy|glad) to help|i'd be happy|hope this helps|feel free to/)
