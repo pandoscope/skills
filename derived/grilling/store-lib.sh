@@ -134,7 +134,18 @@ store_mode() {
     fi
     find_session_branch "$dir"
     [ -z "$session_branch" ] || check_session_branch "$dir"
-    unmerged=$(unmerged_records)
+    # unmerged_records names the error and its fix on stderr.
+    # DECISION:SCOPE — the override does not lift this block:
+    # it sets "one session at a time" aside for records that the report names,
+    # and without a base ref the report can name none.
+    if ! unmerged=$(unmerged_records); then
+        echo "store mode: repo, recording blocked (the unmerged records cannot be read; the fix is stated above)"
+        echo "recorded: nothing reaches the store until the base ref verifies; rulings go to the session's target artifact."
+        echo "predictions: from the store's active preference set."
+        echo "unmerged records: not readable until the base ref verifies."
+        echo "decide before the first question: fix the configuration and run mode again, or go on in mode none."
+        return "$NEEDS_DECISION"
+    fi
     if [ -z "$unmerged" ]; then
         echo "store mode: repo"
         echo "recorded: each ruling as a record in the decision store at $dir, on this session's branch, where the session marks its pull request ready, and the merge bot merges it once the store's checks pass; rejection reasons also in the session's target artifact."
