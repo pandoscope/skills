@@ -8,8 +8,11 @@
 //          separator (\x1f), which keeps empty fields apart where a tab
 //          would let `read` merge them:
 //          <slug> <state> <title> <ticket> <"yes" when conversation_only>
+//          <urgency> <importance> <parent> <deps, joined by ",">
 //          <the trigger of its last parked event> <percentage>
 //          <what it is blocked on> <the blocker> <its last note>
+//          Title to deps are the thread's as they are now, so a
+//          later promoted or reprioritized event counts.
 //        node ledger-read.mjs noted <state.json> <slug> <note>
 //          exits 0 when a progress event of the thread holds the note,
 //          1 when none does
@@ -26,10 +29,6 @@ try {
   threads = [];
 }
 if (!Array.isArray(threads)) threads = [];
-
-// The opening fields: a reopened event needs the title and the ticket,
-// or conversation_only, again.
-const opening = (t) => [...(t.events || [])].reverse().find((e) => e && e.title) || {};
 
 // The session id of a URL as the ledger derives it: sessionFromUrl in
 // thread-ledger/core/schema.mjs, mirrored here.
@@ -52,10 +51,10 @@ if (mode === "view") {
 } else if (mode === "rows") {
   for (const t of threads) {
     if (!t || !t.thread) continue;
-    const o = opening(t);
     const parked = [...(t.events || [])].reverse().find((e) => e && e.ev === "parked") || {};
-    console.log([t.thread, t.state, o.title || "", o.ticket || "",
-      o.conversation_only ? "yes" : "", parked.trigger || "", t.pct ?? 0,
+    console.log([t.thread, t.state, t.title || "", t.ticket || "",
+      t.conversation_only ? "yes" : "", t.urgency || "", t.importance || "",
+      t.parent || "", (t.deps || []).join(","), parked.trigger || "", t.pct ?? 0,
       t.blocked?.on || "", t.blocked?.what || "", t.note || ""].join("\x1f"));
   }
 } else if (mode === "noted") {

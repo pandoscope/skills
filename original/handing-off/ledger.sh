@@ -146,7 +146,8 @@ while IFS=$'\t' read -r event slug detail; do
         continue
     fi
     row=$(printf '%s\n' "$states" | awk -F'\037' -v slug="$slug" '$1 == slug { print; exit }')
-    IFS=$'\037' read -r _ held title ticket conversation trigger pct on what note <<< "$row" || true
+    IFS=$'\037' read -r _ held title ticket conversation urgency importance parent deps \
+        trigger pct on what note <<< "$row" || true
     outcome=$event
     # An event the ledger already holds is not written again; a parked
     # thread is parked again when its trigger changed (review of
@@ -168,9 +169,13 @@ while IFS=$'\t' read -r event slug detail; do
     case "${held:-}" in
         parked|blocked) append_event unblocked "$slug" ;;
         completed|dropped)
-            set -- --title "$title"
+            # The ledger takes a reopened thread's fields from that event
+            # alone, so the ones the thread has now go back in.
+            set -- --title "$title" --urgency "$urgency" --importance "$importance"
             if [ -n "$ticket" ]; then set -- "$@" --ticket "$ticket"
             elif [ -n "$conversation" ]; then set -- "$@" --conversation-only; fi
+            if [ -n "$parent" ]; then set -- "$@" --parent "$parent"; fi
+            if [ -n "$deps" ]; then set -- "$@" --deps "$deps"; fi
             append_event reopened "$slug" "$@" ;;
     esac
     while IFS= read -r record; do

@@ -393,3 +393,25 @@ events_of() { thread_field "$1" '[.events[].ev] | join(" ")'; }
   run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [[ "$output" == *"ledger: 0 events written"* ]]
 }
+
+@test "a closed thread the step reopens keeps its ticket, priorities, parent and deps" {
+  real_ledger
+  node "$LEDGER" append --ev opened --thread stamp --title "Write the stamp" --conversation-only \
+    --urgency high --parent fix-auth > /dev/null 2>&1
+  node "$LEDGER" append --ev promoted --thread stamp --ticket o/r#2 > /dev/null 2>&1
+  node "$LEDGER" append --ev reprioritized --thread stamp --importance low \
+    --deps readme,probes > /dev/null 2>&1
+  node "$LEDGER" append --ev completed --thread stamp > /dev/null 2>&1
+  node "$LEDGER" append --ev opened --thread idea --title "An idea" --conversation-only > /dev/null 2>&1
+  node "$LEDGER" append --ev dropped --thread idea --note "no reader" > /dev/null 2>&1
+  finish_first "[x] model: a (dropped: r1) (thread: stamp)" "[x] model: b (thread: stamp)" \
+    "[x] model: c (dropped: r2) (thread: idea)" "[x] model: d (thread: idea)"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
+  [ "$status" -eq 0 ]
+  local kept='[.title, .ticket, .conversation_only, .urgency, .importance, .parent, .deps] | tojson'
+  [ "$(events_of stamp)" = "opened promoted reprioritized completed reopened progress completed" ]
+  [ "$(thread_field stamp "$kept")" = \
+    '["Write the stamp","o/r#2",false,"high","low","fix-auth",["readme","probes"]]' ]
+  [ "$(events_of idea)" = "opened dropped reopened progress dropped" ]
+  [ "$(thread_field idea "$kept")" = '["An idea",null,true,"normal","normal",null,[]]' ]
+}
