@@ -133,6 +133,30 @@ record_on_main() {
   [[ "$output" == *"decisions/20260815T000000Z-x.json"* ]]
 }
 
+# pandoscope/skills#359: the records are compared with the store's base
+# ref, so a clone that does not hold it answers nothing about them. An
+# empty list would read as a settled store.
+without_base_ref() {
+  unmerged_record session/1 20260815T000000Z-x.json
+  git -C "$STORE" update-ref -d refs/remotes/origin/main
+}
+
+@test "unmerged on a clone without a base ref fails, naming the ref and the fix" {
+  without_base_ref
+  run "$RESOLVE" unmerged
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"origin/main"* ]]
+  [[ "$output" == *"Fetch the store's default branch"* ]]
+}
+
+@test "unmerged fails, naming the ref, when origin/HEAD names one the clone lacks" {
+  without_base_ref
+  git -C "$STORE" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+  run "$RESOLVE" unmerged
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"origin/trunk"* ]]
+}
+
 @test "check.sh accepts citations by the store's rule ids" {
   mksession machine-over-model concrete-case
   run "$SKILL/check.sh" "$TEST_DIR/s.json"
