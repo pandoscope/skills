@@ -9,14 +9,31 @@ import { counter, stamp } from "./schema.mjs";
 // ------------------------------------------------- transcript positions
 
 /**
- * True for a message the principal actually typed.
+ * True for a user record that a tool call leaves beside its result.
+ *
+ * A Skill call leaves the skill's text this way, or a line saying the
+ * skill is already loaded (skills#473). `isMeta` does not tell it apart:
+ * a blocking Stop's feedback, a message from another session and a
+ * scheduled wake-up carry it too, and each of those is a user turn.
+ */
+function isToolCompanion(record) {
+  return record.turnCompanion === true && Boolean(record.sourceToolUseID);
+}
+
+/**
+ * True for a record that opens a turn, such as a message the principal typed.
  *
  * Tool results are recorded with `type: "user"` too and outnumber real
  * turns roughly six to one, so counting the type alone yields an index
- * that points nowhere in the conversation.
+ * that points nowhere in the conversation. The text a skill load leaves
+ * belongs to the turn that loaded the skill.
+ *
+ * @param {object|null|undefined} record a transcript record
+ * @returns {boolean} false for a record of another type, a tool result,
+ *   a tool call's companion record and a blank message
  */
 export function isUserTurn(record) {
-  if (record?.type !== "user") return false;
+  if (record?.type !== "user" || isToolCompanion(record)) return false;
   const content = record.message?.content;
   if (typeof content === "string") return Boolean(content.trim());
   if (Array.isArray(content)) {
