@@ -23,18 +23,20 @@ text() {
   [[ "$output" == *"surface"* ]]
 }
 
-@test "F filler fails on a filler word, naming file, line and rule" {
-  f=$(printf 'First line.\nThe hook just runs.\n' | text a.md)
+@test "F filler fails on basically, really and simply, naming file, line and rule" {
+  f=$(printf 'This is basically a wrapper.\nThe hook really runs.\nIt simply exits.\n' | text a.md)
   run "$CHECK" markdown "$f"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a.md:2: F filler"* ]]
+  [[ "$output" == *"a.md:1: F filler:"* ]]
+  [[ "$output" == *"a.md:2: F filler:"* ]]
+  [[ "$output" == *"a.md:3: F filler:"* ]]
 }
 
 @test "F filler passes clean text and ignores code" {
-  f=$(printf 'The hook runs.\nIt calls `just build`.\n\n```sh\njust test\n```\n' | text a.md)
+  f=$(printf 'The hook runs.\nIt calls `just build --simply`.\n\n```sh\njust test --really\n```\n' | text a.md)
   run "$CHECK" markdown "$f"
   [ "$status" -eq 0 ]
-  [[ "$output" != *"F filler"* ]]
+  [[ "$output" != *"filler"* ]]
 }
 
 @test "F pleasantry fails on an opener or offer" {
@@ -167,6 +169,21 @@ candidate() {
   [[ "$output" == *"x.md:$line: H $id"* ]]
 }
 
+@test "H filler-sense flags just in its time sense, without failing the run" {
+  candidate markdown filler-sense 1 'Reading it is how the session gets the content it just asked for.\n'
+  [[ "$output" != *"F filler:"* ]]
+}
+@test "H filler-sense flags actually in its contrast sense, without failing the run" {
+  candidate markdown filler-sense 1 'The review compares what was actually built with the spec.\n'
+  [[ "$output" != *"F filler:"* ]]
+}
+@test "H filler-sense flags each of just and actually on one line" {
+  f=$(printf 'It just ran what was actually built.\n' | text a.md)
+  run "$CHECK" markdown "$f"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'a.md:1: H filler-sense: "just"' <<< "$output")" -eq 1 ]
+  [ "$(grep -c 'a.md:1: H filler-sense: "actually"' <<< "$output")" -eq 1 ]
+}
 @test "H hedging flags hedges and signposts" { candidate markdown hedging 1 'Note that the hook might run twice.\n'; }
 @test "H not-just flags the not-just-but escalation" { candidate markdown not-just 1 'It is not only a bug but a design flaw.\n'; }
 @test "H ai-pattern flags stock rhetorical frames" { candidate markdown ai-pattern 1 'Not because it fails, but because it drifts.\n'; }
@@ -233,6 +250,16 @@ rules_ids() {
   sed -n 's/^- `\([a-z-]*\)` \[\([FHM]\)\] .*/\2 \1/p' "$REPO_ROOT"/original/writing-prose/rules/*.md | sort
 }
 
+@test "the shared rules list just and actually under filler-sense, with the sense that passes" {
+  shared="$REPO_ROOT/original/writing-prose/rules/shared.md"
+  sense=$(grep '^- `filler-sense` \[H\] ' "$shared")
+  [[ "$sense" == *'"just"'*"time sense"* ]]
+  [[ "$sense" == *'"actually"'*"contrast sense"* ]]
+  filler=$(grep '^- `filler` \[F\] ' "$shared")
+  [[ "$filler" != *'"just"'* ]]
+  [[ "$filler" != *'"actually"'* ]]
+}
+
 @test "every rule id appears once across the rules files" {
   run bash -c "$(declare -f rules_ids); REPO_ROOT=$REPO_ROOT; rules_ids | awk '{print \$2}' | sort | uniq -d"
   [ -n "$(rules_ids)" ]
@@ -296,7 +323,7 @@ rules_ids() {
   f=$(printf 'Cut filler words such as "just" and "really".\nCut openers like “sure”.\n' | text a.md)
   run "$CHECK" markdown "$f"
   [ "$status" -eq 0 ]
-  [[ "$output" != *"F filler"* ]]
+  [[ "$output" != *"filler"* ]]
   [[ "$output" != *"F pleasantry"* ]]
 }
 
