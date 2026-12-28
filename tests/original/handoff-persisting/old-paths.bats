@@ -29,6 +29,16 @@ old_settings() {
 JSON
 }
 
+# old_scripts: a copy of both skills side by side, so a test can name
+# the old paths and change the scripts there. Sets COPY and COPY_OLD.
+old_scripts() {
+  mkdir -p "$TEST_DIR/skills"
+  cp -r "$SKILL" "$TEST_DIR/skills/handoff-persisting"
+  cp -r "$OLD" "$TEST_DIR/skills/handing-off"
+  COPY="$TEST_DIR/skills/handoff-persisting"
+  COPY_OLD="$TEST_DIR/skills/handing-off"
+}
+
 # copy_without_old_dir: a copy of handoff-persisting with no
 # handing-off/ beside it, as after the directory goes. Sets COPY.
 copy_without_old_dir() {
@@ -59,7 +69,7 @@ copy_without_old_dir() {
 }
 
 @test "check passes with the old paths registered while handing-off/ exists, and adds nothing" {
-  old_settings "/x/skills/handing-off/verify.sh" "/x/skills/handing-off/guard.sh"
+  old_settings "$OLD/verify.sh" "$OLD/guard.sh"
   cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
   "$SKILL/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
   "$SKILL/phase.sh" written > /dev/null
@@ -94,7 +104,7 @@ JSON
   export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
   mkdir -p "$TEST_DIR/reinset"
   printf '{"SessionStart": [{"matcher": "compact", "command": "%s"}], "PreCompact": [{"command": "%s"}]}\n' \
-    "/x/skills/handing-off/verify.sh" "/x/skills/handing-off/guard.sh" > "$REINSET_HOOKS"
+    "$OLD/verify.sh" "$OLD/guard.sh" > "$REINSET_HOOKS"
   "$SKILL/mark.sh" "$TEST_DIR/state/s1.draft.md" > /dev/null
   "$SKILL/phase.sh" written > /dev/null
   run "$SKILL/check.sh"

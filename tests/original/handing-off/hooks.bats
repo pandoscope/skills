@@ -124,6 +124,16 @@ MD
   [ "$status" -eq 0 ]
 }
 
+# registered_scripts: executable stand-ins for the two hooks, at
+# paths a registration may name. Sets REG.
+registered_scripts() {
+  REG="$TEST_DIR/registered/handing-off"
+  mkdir -p "$REG"
+  printf '#!/bin/sh\nexit 0\n' > "$REG/verify.sh"
+  printf '#!/bin/sh\nexit 0\n' > "$REG/guard.sh"
+  chmod +x "$REG/verify.sh" "$REG/guard.sh"
+}
+
 # --- check.sh registration -----------------------------------------
 
 @test "check installs both registrations into an absent settings.json and warns" {
@@ -153,6 +163,7 @@ MD
 }
 
 @test "check refuses to edit a managed settings.json and names the entries" {
+  registered_scripts
   printf '{"managedBy": "meta/environment/setup.sh", "hooks": {}}\n' > "$CLAUDE_SETTINGS"
   "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
@@ -161,6 +172,26 @@ MD
   [[ "$output" == *"verify.sh"* ]]
   [[ "$output" == *"guard.sh"* ]]
   grep -q '"hooks": {}' "$CLAUDE_SETTINGS"
+}
+
+@test "check counts a registration that names the scripts through ~ and \$HOME" {
+  mkdir -p "$HOME/.claude/skills/handing-off"
+  registered_scripts
+  cp "$REG/verify.sh" "$REG/guard.sh" "$HOME/.claude/skills/handing-off/"
+  cat > "$CLAUDE_SETTINGS" <<'JSON'
+{
+    "managedBy": "meta/environment/setup.sh",
+    "hooks": {
+        "SessionStart": [{"matcher": "compact", "hooks": [{"type": "command", "command": "~/.claude/skills/handing-off/verify.sh"}]}],
+        "PreCompact": [{"hooks": [{"type": "command", "command": "\"$HOME\"/.claude/skills/handing-off/guard.sh"}]}]
+    }
+}
+JSON
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"hooks registered: verify.sh + guard.sh reachable"* ]]
 }
 
 # --- check.sh registration through the reinset dispatcher (skills#302)
@@ -202,9 +233,10 @@ hooks_file() {
 }
 
 @test "check counts both hooks reached through the dispatcher and completes" {
+  registered_scripts
   dispatcher_settings
   export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
-  hooks_file "$REINSET_HOOKS" "/x/skills/handing-off/verify.sh" "/x/skills/handing-off/guard.sh"
+  hooks_file "$REINSET_HOOKS" "$REG/verify.sh" "$REG/guard.sh"
   cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
@@ -218,10 +250,11 @@ hooks_file() {
 }
 
 @test "check reads the dispatcher's default hooks file when REINSET_HOOKS is unset" {
+  registered_scripts
   dispatcher_settings
   unset REINSET_HOOKS
   hooks_file "$HOME/.claude/reinset/hooks.json" \
-    "/x/skills/handing-off/verify.sh" "/x/skills/handing-off/guard.sh"
+    "$REG/verify.sh" "$REG/guard.sh"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
@@ -232,9 +265,10 @@ hooks_file() {
 }
 
 @test "check names the missing guard entry and the hooks file it belongs in" {
+  registered_scripts
   dispatcher_settings
   export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
-  hooks_file "$REINSET_HOOKS" "/x/skills/handing-off/verify.sh" ""
+  hooks_file "$REINSET_HOOKS" "$REG/verify.sh" ""
   cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
@@ -249,9 +283,10 @@ hooks_file() {
 }
 
 @test "check names the missing verify entry and the hooks file it belongs in" {
+  registered_scripts
   dispatcher_settings
   export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
-  hooks_file "$REINSET_HOOKS" "" "/x/skills/handing-off/guard.sh"
+  hooks_file "$REINSET_HOOKS" "" "$REG/guard.sh"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
@@ -264,9 +299,10 @@ hooks_file() {
 }
 
 @test "check does not count a hook the hooks file lists under another event" {
+  registered_scripts
   dispatcher_settings
   export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
-  hooks_file "$REINSET_HOOKS" "/x/skills/handing-off/guard.sh" "/x/skills/handing-off/verify.sh"
+  hooks_file "$REINSET_HOOKS" "$REG/guard.sh" "$REG/verify.sh"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
