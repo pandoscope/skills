@@ -179,6 +179,24 @@ without_base_ref() {
   [[ "$output" == *"recording blocked"* ]]
 }
 
+@test "check.sh on a clone without a base ref fails and shows the error of unmerged" {
+  mksession machine-over-model concrete-case
+  without_base_ref
+  run "$SKILL/check.sh" "$TEST_DIR/s.json"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"THE STORE'S BASE REF CANNOT BE VERIFIED"* ]]
+  [[ "$output" == *"origin/main"* ]]
+  [[ "$output" != *"residue"* ]]
+}
+
+@test "check.sh --override does not pass a clone without a base ref" {
+  mksession machine-over-model concrete-case
+  without_base_ref
+  run "$SKILL/check.sh" "$TEST_DIR/s.json" --override "$OVERRIDE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"THE STORE'S BASE REF CANNOT BE VERIFIED"* ]]
+}
+
 @test "check.sh accepts citations by the store's rule ids" {
   mksession machine-over-model concrete-case
   run "$SKILL/check.sh" "$TEST_DIR/s.json"
