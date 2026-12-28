@@ -13,6 +13,8 @@ skill_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$skill_dir/state.sh"
 # shellcheck source=original/handoff-persisting/store.sh
 . "$skill_dir/store.sh"
+# shellcheck source=original/handoff-persisting/runnable.sh
+. "$skill_dir/runnable.sh"
 # shellcheck source=original/handoff-persisting/composed.sh
 . "$skill_dir/composed.sh"
 # shellcheck source=original/handoff-persisting/legacy.sh

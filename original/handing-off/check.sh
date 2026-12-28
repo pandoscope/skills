@@ -13,6 +13,8 @@ skill_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$skill_dir/state.sh"
 # shellcheck source=original/handing-off/store.sh
 . "$skill_dir/store.sh"
+# shellcheck source=original/handing-off/runnable.sh
+. "$skill_dir/runnable.sh"
 # shellcheck source=original/handing-off/composed.sh
 . "$skill_dir/composed.sh"
 # With HANDOFF_STATE set, the marker needs no session, and the lookup

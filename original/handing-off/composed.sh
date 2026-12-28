@@ -28,12 +28,13 @@ handoff_composed_unusable() {
     fi
 }
 
-# handoff_composed_lists <hooks file> <event> <script>: returns 0 when
-# the hooks file lists handing-off's <script> under <event>, 1 otherwise.
-handoff_composed_lists() {
-    jq -e --arg e "$2" --arg n "handing-off/$3" \
-        '.[$e] // [] | any(.[]; (.command // "") | endswith($n))' \
-        "$1" >/dev/null
+# handoff_composed_commands <hooks file> <event> <script>: prints, one
+# per line, the commands the hooks file lists under <event> that end in
+# handing-off/<script>. Returns 0; a jq error prints to stderr and lists
+# nothing.
+handoff_composed_commands() {
+    jq -r --arg e "$2" --arg n "handing-off/$3" \
+        '.[$e] // [] | .[] | .command // "" | select(endswith($n))' "$1"
 }
 
 # handoff_composed_registration <settings> <hooks file> <skill dir>
@@ -42,8 +43,10 @@ handoff_composed_lists() {
 # space-separated ("verify", "guard", both, or nothing when <settings>
 # registers no dispatcher for their events). Returns 1 and prints three
 # lines, check.sh's fail arguments (headline, finding, fix), when the
-# hooks file is unusable or lacks an entry; the fix names each missing
-# entry and the file it belongs in. A missing entry is the hooks file's
+# hooks file is unusable, lacks an entry or lists a script that cannot
+# run (runnable.sh). The fix names each missing entry and the file it
+# belongs in; the finding names each script that cannot run, with its
+# path. A missing entry is the hooks file's
 # to carry: one merged into settings.json would run twice once the
 # hooks file gains it.
 handoff_composed_registration() {
@@ -51,6 +54,7 @@ handoff_composed_registration() {
     local verify_entry="{\"matcher\": \"compact\", \"command\": \"$skill/verify.sh\"}"
     local guard_entry="{\"command\": \"$skill/guard.sh\"}"
     local dispatch_verify=0 dispatch_guard=0 found="" missing="" why
+    local commands listed="" command broken=""
     if [ "$need_verify" = 1 ] && handoff_dispatches "$settings" SessionStart; then
         dispatch_verify=1
     fi
@@ -67,14 +71,18 @@ handoff_composed_registration() {
         return 1
     fi
     if [ "$dispatch_verify" = 1 ]; then
-        if handoff_composed_lists "$hooks" SessionStart verify.sh; then
+        commands=$(handoff_composed_commands "$hooks" SessionStart verify.sh)
+        listed+="$commands"$'\n'
+        if [ -n "$commands" ]; then
             found="verify"
         else
             missing="SessionStart += $verify_entry"
         fi
     fi
     if [ "$dispatch_guard" = 1 ]; then
-        if handoff_composed_lists "$hooks" PreCompact guard.sh; then
+        commands=$(handoff_composed_commands "$hooks" PreCompact guard.sh)
+        listed+="$commands"$'\n'
+        if [ -n "$commands" ]; then
             found="${found:+$found }guard"
         else
             missing="${missing:+$missing ; }PreCompact += $guard_entry"
@@ -84,6 +92,17 @@ handoff_composed_registration() {
         printf '%s\n' "HOOKS NOT IN THE REINSET HOOKS FILE" \
             "$settings reaches the hooks through reinset-hook.sh, and its hooks file $hooks lacks an entry" \
             "add to $hooks: $missing"
+        return 1
+    fi
+    while read -r command; do
+        if [ -n "$command" ] && why=$(handoff_unrunnable "$command"); then
+            broken="${broken:+$broken ; }$why"
+        fi
+    done <<< "$listed"
+    if [ -n "$broken" ]; then
+        printf '%s\n' "HOOK SCRIPT CANNOT RUN" \
+            "$hooks registers a hook that never runs: $broken" \
+            "make each path an executable file, or register the path of one"
         return 1
     fi
     echo "$found"
