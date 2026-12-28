@@ -3,14 +3,12 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   PATH="${BATS_TEST_DIRNAME/#$REPO_ROOT\/tests/$REPO_ROOT}:$PATH"
-  REPO=$(mktemp -d)
+  REPO=$BATS_TEST_TMPDIR
   cd "$REPO"
   git init -q
   git config user.email t@t && git config user.name t
   git commit -q --allow-empty -m "root"   # so HEAD~1 exists
 }
-
-teardown() { rm -rf "$REPO"; }
 
 # helper: make a commit with given message and files
 mkcommit() {

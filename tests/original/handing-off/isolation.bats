@@ -6,22 +6,20 @@
 # store, and the three files must leave it untouched.
 
 setup() {
-  TMP=$(mktemp -d)
-  export HOME="$TMP/home"
+  TEST_DIR=$BATS_TEST_TMPDIR
+  export HOME="$TEST_DIR/home"
   mkdir -p "$HOME"
-  git init -q --bare -b main "$TMP/decoy.git"
-  git clone -q "$TMP/decoy.git" "$TMP/decoy" 2> /dev/null
-  git -C "$TMP/decoy" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
-  git -C "$TMP/decoy" push -q origin main
-  export SESSION_MEMORY_URL="$TMP/decoy.git" SESSION_MEMORY_ROOT="$TMP/decoy"
+  git init -q --bare -b main "$TEST_DIR/decoy.git"
+  git clone -q "$TEST_DIR/decoy.git" "$TEST_DIR/decoy" 2> /dev/null
+  git -C "$TEST_DIR/decoy" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  git -C "$TEST_DIR/decoy" push -q origin main
+  export SESSION_MEMORY_URL="$TEST_DIR/decoy.git" SESSION_MEMORY_ROOT="$TEST_DIR/decoy"
   unset HANDOFF_STORE
 }
-
-teardown() { rm -rf "$TMP"; }
 
 @test "the hook, check and session tests push nothing to a store the environment names" {
   run bats "$BATS_TEST_DIRNAME/mark-and-check.bats" "$BATS_TEST_DIRNAME/hooks.bats" \
     "$BATS_TEST_DIRNAME/session.bats"
   [ "$status" -eq 0 ]
-  [ "$(git -C "$TMP/decoy.git" rev-list --count main)" -eq 1 ]
+  [ "$(git -C "$TEST_DIR/decoy.git" rev-list --count main)" -eq 1 ]
 }

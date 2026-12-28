@@ -8,8 +8,8 @@ bats_require_minimum_version 1.5.0
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handoff-persisting"
-  TMP=$(mktemp -d)
-  cat > "$TMP/draft.md" <<'MD'
+  TEST_DIR=$BATS_TEST_TMPDIR
+  cat > "$TEST_DIR/draft.md" <<'MD'
 # Handoff
 
 ## Finish first
@@ -23,28 +23,26 @@ setup() {
 MD
 }
 
-teardown() { rm -rf "$TMP"; }
-
 @test "without a ledger, run 1's ledger step prints one line that it skipped" {
-  export HANDOFF_LEDGER="$TMP/no-ledger.mjs"
+  export HANDOFF_LEDGER="$TEST_DIR/no-ledger.mjs"
   run --separate-stderr "$SKILL/ledger.sh" view
   [ "$status" -eq 0 ]
   [ "$output" = "handoff-persisting: no thread ledger available; this run skips its ledger step" ]
-  [[ "$stderr" == *"no ledger at $TMP/no-ledger.mjs"* ]]
+  [[ "$stderr" == *"no ledger at $TEST_DIR/no-ledger.mjs"* ]]
 }
 
 @test "without a ledger, run 2's ledger step prints one line that it skipped" {
-  export HANDOFF_LEDGER="$TMP/no-ledger.mjs"
-  run --separate-stderr "$SKILL/ledger.sh" events "$TMP/draft.md"
+  export HANDOFF_LEDGER="$TEST_DIR/no-ledger.mjs"
+  run --separate-stderr "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   [ "$output" = "handoff-persisting: no thread ledger available; this run skips its ledger step" ]
-  [[ "$stderr" == *"no ledger at $TMP/no-ledger.mjs"* ]]
+  [[ "$stderr" == *"no ledger at $TEST_DIR/no-ledger.mjs"* ]]
 }
 
 # fake_ledger: a ledger that renders a fixed view and logs each append
-# as one line of arguments in $TMP/appends.
+# as one line of arguments in $TEST_DIR/appends.
 fake_ledger() {
-  cat > "$TMP/ledger.mjs" <<'JS'
+  cat > "$TEST_DIR/ledger.mjs" <<'JS'
 import fs from "node:fs";
 const args = process.argv.slice(2);
 if (args[0] === "render") {
@@ -60,8 +58,8 @@ if (args[0] === "render") {
   fs.appendFileSync(process.env.APPENDS, JSON.stringify(args.slice(1)) + "\n");
 }
 JS
-  export HANDOFF_LEDGER="$TMP/ledger.mjs"
-  export APPENDS="$TMP/appends"
+  export HANDOFF_LEDGER="$TEST_DIR/ledger.mjs"
+  export APPENDS="$TEST_DIR/appends"
   export LEDGER_SESSION_URL="https://claude.ai/code/session_01Test"
 }
 
@@ -91,7 +89,7 @@ JS
 
 @test "with a ledger, run 2 writes an event for each dropped or postponed item with a thread slug" {
   fake_ledger
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   [ "$(wc -l < "$APPENDS")" -eq 2 ]
   grep -qx '\["--ev","dropped","--thread","readme","--note","a ticket covers it","--session-url","https://claude.ai/code/session_01Test"\]' "$APPENDS"
@@ -100,7 +98,7 @@ JS
 
 @test "run 2 appends no completion: a handoff does not end a thread" {
   fake_ledger
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   ! grep -q '"completed"' "$APPENDS" || false
   [[ "$output" == *"fix-auth stays open"* ]]
@@ -109,20 +107,20 @@ JS
 @test "run 2 passes the session's identity it was given to the ledger" {
   fake_ledger
   unset LEDGER_SESSION_URL
-  run "$SKILL/ledger.sh" events --session-url https://claude.ai/code/session_01Given "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events --session-url https://claude.ai/code/session_01Given "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   [ "$(grep -c '"--session-url","https://claude.ai/code/session_01Given"\]$' "$APPENDS")" -eq 2 ]
 }
 
 @test "a ledger that refuses an event fails the step with its error" {
   fake_ledger
-  cat > "$TMP/ledger.mjs" <<'JS'
+  cat > "$TEST_DIR/ledger.mjs" <<'JS'
 import fs from "node:fs";
 const args = process.argv.slice(2);
 if (args[0] === "state") console.log("[]");
 else { console.error("illegal transition for \"readme\""); process.exit(1); }
 JS
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 1 ]
   [[ "$output" == *"illegal transition"* ]]
 }
@@ -132,13 +130,13 @@ JS
 # writes to, with the draft's three threads opened.
 real_ledger() {
   unset HANDOFF_LEDGER
-  export HOME="$TMP/home"
+  export HOME="$TEST_DIR/home"
   mkdir -p "$HOME/.claude"
-  git init -q --bare -b main "$TMP/session-memory.git"
-  git clone -q "$TMP/session-memory.git" "$TMP/sm" 2> /dev/null
-  git -C "$TMP/sm" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
-  git -C "$TMP/sm" push -q origin main
-  export SESSION_MEMORY_URL="$TMP/session-memory.git" SESSION_MEMORY_ROOT="$TMP/sm"
+  git init -q --bare -b main "$TEST_DIR/session-memory.git"
+  git clone -q "$TEST_DIR/session-memory.git" "$TEST_DIR/sm" 2> /dev/null
+  git -C "$TEST_DIR/sm" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  git -C "$TEST_DIR/sm" push -q origin main
+  export SESSION_MEMORY_URL="$TEST_DIR/session-memory.git" SESSION_MEMORY_ROOT="$TEST_DIR/sm"
   export LEDGER_SESSION_URL="https://claude.ai/code/session_01Test"
   LEDGER="$REPO_ROOT/original/thread-ledger/ledger.mjs"
   for thread in fix-auth readme probes; do
@@ -150,7 +148,7 @@ thread_state() { node "$LEDGER" state 2> /dev/null | jq -r --arg t "$1" '.[] | s
 
 @test "run 2 writes its events to the real ledger and leaves a done item's thread open" {
   real_ledger
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   [ "$(thread_state fix-auth)" = opened ]
   [ "$(thread_state readme)" = dropped ]
@@ -160,7 +158,7 @@ thread_state() { node "$LEDGER" state 2> /dev/null | jq -r --arg t "$1" '.[] | s
 @test "with the identity passed and none in the environment, run 2 writes to the real ledger" {
   real_ledger
   unset LEDGER_SESSION_URL
-  run "$SKILL/ledger.sh" events --session-url https://claude.ai/code/session_01Test "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events --session-url https://claude.ai/code/session_01Test "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   [ "$(thread_state readme)" = dropped ]
   [ "$(thread_state probes)" = parked ]
@@ -168,8 +166,8 @@ thread_state() { node "$LEDGER" state 2> /dev/null | jq -r --arg t "$1" '.[] | s
 
 @test "a second pass of run 2 writes no event twice" {
   real_ledger
-  "$SKILL/ledger.sh" events "$TMP/draft.md" > /dev/null
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  "$SKILL/ledger.sh" events "$TEST_DIR/draft.md" > /dev/null
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   [[ "$output" == *"ledger: 0 events written"* ]]
   [ "$(thread_state readme)" = dropped ]
@@ -178,7 +176,7 @@ thread_state() { node "$LEDGER" state 2> /dev/null | jq -r --arg t "$1" '.[] | s
 @test "without a session identity, run 2 skips its ledger step in one line" {
   real_ledger
   unset LEDGER_SESSION_URL
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 1 ]
   [[ "$output" == *"skips its ledger step"* ]]
@@ -198,8 +196,8 @@ thread_state() { node "$LEDGER" state 2> /dev/null | jq -r --arg t "$1" '.[] | s
 
 @test "a dropped item without a reason writes no event and is named" {
   real_ledger
-  sed -i 's/(dropped: a ticket covers it)/(dropped)/' "$TMP/draft.md"
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  sed -i 's/(dropped: a ticket covers it)/(dropped)/' "$TEST_DIR/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 1 ]
   [[ "$output" == *"dropped without a reason: model: correct the README (dropped) (thread: readme)"* ]]
   [ "$(thread_state readme)" = opened ]
@@ -207,8 +205,8 @@ thread_state() { node "$LEDGER" state 2> /dev/null | jq -r --arg t "$1" '.[] | s
 
 @test "run 2 writes parked for a postponed item in any letter case (item 5)" {
   fake_ledger
-  sed -i 's/(postponed until:/(Postponed until:/' "$TMP/draft.md"
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  sed -i 's/(postponed until:/(Postponed until:/' "$TEST_DIR/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   grep -q '"--ev","parked","--thread","probes","--trigger","the probe ticket closes"' "$APPENDS"
 }
@@ -219,7 +217,7 @@ thread_state() { node "$LEDGER" state 2> /dev/null | jq -r --arg t "$1" '.[] | s
   node "$LEDGER" append --ev blocked --thread probes --on external --what "a review" > /dev/null 2>&1
   [ "$(thread_state readme)" = parked ]
   [ "$(thread_state probes)" = blocked ]
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   [ "$(thread_state readme)" = dropped ]
   [ "$(thread_state probes)" = parked ]
@@ -227,7 +225,7 @@ thread_state() { node "$LEDGER" state 2> /dev/null | jq -r --arg t "$1" '.[] | s
 
 @test "run 2 reads the finish-first list by the rules of the list check (D3)" {
   fake_ledger
-  cat > "$TMP/draft.md" <<'MD'
+  cat > "$TEST_DIR/draft.md" <<'MD'
 # Handoff
 
 ## Finish first
@@ -244,9 +242,9 @@ thread_state() { node "$LEDGER" state 2> /dev/null | jq -r --arg t "$1" '.[] | s
 
 ## Open state
 MD
-  run "$SKILL/list.sh" "$TMP/draft.md"
+  run "$SKILL/list.sh" "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   grep -q '"--ev","parked","--thread","probes"' "$APPENDS"
   ! grep -q '"example"' "$APPENDS" || false
@@ -258,7 +256,7 @@ MD
   node "$LEDGER" append --ev dropped --thread probes --note "an earlier cycle" > /dev/null 2>&1
   [ "$(thread_state readme)" = completed ]
   [ "$(thread_state probes)" = dropped ]
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   [ "$(thread_state readme)" = dropped ]
   [ "$(thread_state probes)" = parked ]
@@ -266,10 +264,10 @@ MD
 
 @test "a note with whitespace after its bracket gets its event, as the list check reads it (E3)" {
   fake_ledger
-  sed -i 's/(postponed until:/( postponed until:/; s/(dropped:/( dropped:/' "$TMP/draft.md"
-  run "$SKILL/list.sh" "$TMP/draft.md"
+  sed -i 's/(postponed until:/( postponed until:/; s/(dropped:/( dropped:/' "$TEST_DIR/draft.md"
+  run "$SKILL/list.sh" "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   grep -q '"--ev","parked","--thread","probes","--trigger","the probe ticket closes"' "$APPENDS"
   grep -q '"--ev","dropped","--thread","readme","--note","a ticket covers it"' "$APPENDS"
@@ -284,11 +282,11 @@ held_trigger() {
 @test "a postponed item with a new trigger re-parks a parked thread (E5)" {
   real_ledger
   node "$LEDGER" append --ev parked --thread probes --trigger "an earlier cycle" > /dev/null 2>&1
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   [ "$(thread_state probes)" = parked ]
   [ "$(held_trigger probes)" = "the probe ticket closes" ]
-  run "$SKILL/ledger.sh" events "$TMP/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
   [ "$status" -eq 0 ]
   [[ "$output" == *"ledger: 0 events written"* ]]
 }

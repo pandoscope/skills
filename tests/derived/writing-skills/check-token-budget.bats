@@ -6,13 +6,11 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   CHECK="$REPO_ROOT/derived/writing-skills/check.sh"
-  SKILL=$(mktemp -d)/skill
+  SKILL=$BATS_TEST_TMPDIR/skill
   mkdir -p "$SKILL"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$SKILL/check.sh"
   chmod +x "$SKILL/check.sh"
 }
-
-teardown() { rm -rf "$(dirname "$SKILL")"; }
 
 # Writes SKILL.md: frontmatter, the check.sh invocation every skill
 # needs to pass the wiring check, then $1 bytes of filler body.

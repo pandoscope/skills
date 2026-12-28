@@ -10,18 +10,16 @@ load store_helper
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handing-off"
-  TMP=$(mktemp -d)
+  TEST_DIR=$BATS_TEST_TMPDIR
   store_isolate
-  export HANDOFF_STATE="$TMP/state.json"
-  export HANDOFF_TRANSCRIPT="$TMP/transcript.jsonl"
+  export HANDOFF_STATE="$TEST_DIR/state.json"
+  export HANDOFF_TRANSCRIPT="$TEST_DIR/transcript.jsonl"
   echo '{"type":"user"}' > "$HANDOFF_TRANSCRIPT"
   # The session root holds no clone of the store.
-  mkdir -p "$HOME/.claude" "$TMP/root"
-  printf 'SESSION_ROOT=%s\n' "$TMP/root" > "$HOME/.claude/session.env"
+  mkdir -p "$HOME/.claude" "$TEST_DIR/root"
+  printf 'SESSION_ROOT=%s\n' "$TEST_DIR/root" > "$HOME/.claude/session.env"
   export SESSION_MEMORY_URL="https://forge.example.test/org/session-memory.git"
 }
-
-teardown() { rm -rf "$TMP"; }
 
 @test "with the store off, the guard lets a compaction without a marker run" {
   run "$SKILL/guard.sh" <<< '{"session_id":"s1","trigger":"auto"}'
@@ -53,8 +51,8 @@ teardown() { rm -rf "$TMP"; }
 }
 
 @test "a store clone in the session root is not off: the guard blocks without a marker" {
-  git init -q -b main "$TMP/root/session-memory"
-  git -C "$TMP/root/session-memory" remote add origin "$SESSION_MEMORY_URL"
+  git init -q -b main "$TEST_DIR/root/session-memory"
+  git -C "$TEST_DIR/root/session-memory" remote add origin "$SESSION_MEMORY_URL"
   run "$SKILL/guard.sh" <<< '{"session_id":"s1","trigger":"auto"}'
   [ "$status" -eq 2 ]
   [[ "$output" == *"COMPACTION BLOCKED"* ]]
@@ -67,8 +65,8 @@ teardown() { rm -rf "$TMP"; }
 }
 
 @test "HANDOFF_STORE names the place: the store is not off, the guard blocks without a marker" {
-  git init -q -b main "$TMP/own-store"
-  export HANDOFF_STORE="$TMP/own-store"
+  git init -q -b main "$TEST_DIR/own-store"
+  export HANDOFF_STORE="$TEST_DIR/own-store"
   run "$SKILL/guard.sh" <<< '{"session_id":"s1","trigger":"auto"}'
   [ "$status" -eq 2 ]
 }

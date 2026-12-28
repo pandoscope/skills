@@ -8,16 +8,16 @@ load store_helper
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handoff-persisting"
-  TMP=$(mktemp -d)
+  TEST_DIR=$BATS_TEST_TMPDIR
   store_isolate
-  export HANDOFF_STATE="$TMP/state.json"
-  export HANDOFF_TRANSCRIPT="$TMP/transcript.jsonl"
-  export CLAUDE_SETTINGS="$TMP/settings.json"
+  export HANDOFF_STATE="$TEST_DIR/state.json"
+  export HANDOFF_TRANSCRIPT="$TEST_DIR/transcript.jsonl"
+  export CLAUDE_SETTINGS="$TEST_DIR/settings.json"
   {
     echo '{"type":"user"}'
     echo '{"type":"assistant","message":{"usage":{"input_tokens":5,"cache_creation_input_tokens":2000,"cache_read_input_tokens":640000,"output_tokens":10}}}'
-  } > "$TMP/transcript.jsonl"
-  cat > "$TMP/handoff.md" <<'MD'
+  } > "$TEST_DIR/transcript.jsonl"
+  cat > "$TEST_DIR/handoff.md" <<'MD'
 # Handoff
 
 ## Finish first
@@ -40,8 +40,6 @@ setup() {
 MD
 }
 
-teardown() { rm -rf "$TMP"; }
-
 # --- verify.sh -----------------------------------------------------
 
 @test "verify without a marker reports the unguarded compaction" {
@@ -52,10 +50,10 @@ teardown() { rm -rf "$TMP"; }
 }
 
 @test "verify lifts the open-state rows verbatim and demands a restatement" {
-  "$SKILL/mark.sh" "$TMP/handoff.md" "https://example.com/h" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" "https://example.com/h" > /dev/null
   run "$SKILL/verify.sh" < /dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$TMP/handoff.md (published: https://example.com/h)"* ]]
+  [[ "$output" == *"$TEST_DIR/handoff.md (published: https://example.com/h)"* ]]
   [[ "$output" == *"| repo!12 fix | green, awaiting merge | merge it |"* ]]
   [[ "$output" == *"| repo#34 linter | designed, parked | grill the open questions |"* ]]
   [[ "$output" != *"| Item | State | Next |"* ]]
@@ -67,7 +65,7 @@ teardown() { rm -rf "$TMP"; }
 }
 
 @test "verify lifts only the open-state rows, not the finish-first or Persisted items" {
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/verify.sh" <<< '{"session_id":"s1"}'
   [ "$status" -eq 0 ]
   [[ "$output" == *"| repo!12 fix | green, awaiting merge | merge it |"* ]]
@@ -77,7 +75,7 @@ teardown() { rm -rf "$TMP"; }
 }
 
 @test "verify skips a table whose header is not the open-state one" {
-  cat > "$TMP/handoff.md" <<'MD'
+  cat > "$TEST_DIR/handoff.md" <<'MD'
 | Key | Value |
 | --- | --- |
 | a | b |
@@ -86,7 +84,7 @@ teardown() { rm -rf "$TMP"; }
 | --- | --- | --- |
 | the real row | open | continue |
 MD
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/verify.sh" < /dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"| the real row | open | continue |"* ]]
@@ -94,8 +92,8 @@ MD
 }
 
 @test "verify degrades to the pointer when the handoff has no table" {
-  printf 'just prose\n' > "$TMP/handoff.md"
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  printf 'just prose\n' > "$TEST_DIR/handoff.md"
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/verify.sh" < /dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"Read it unless its content is already in context"* ]]
@@ -111,11 +109,11 @@ MD
 }
 
 @test "guard passes on a fresh marker and blocks after context growth" {
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/guard.sh" < /dev/null
   [ "$status" -eq 0 ]
   echo '{"type":"assistant","message":{"usage":{"input_tokens":700005,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1}}}' \
-    >> "$TMP/transcript.jsonl"
+    >> "$TEST_DIR/transcript.jsonl"
   run "$SKILL/guard.sh" < /dev/null
   [ "$status" -eq 2 ]
   [[ "$output" == *"marker is stale"* ]]
@@ -130,7 +128,7 @@ MD
 
 @test "check installs both registrations into an absent settings.json and warns" {
   record_written "$HANDOFF_STATE"
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"REGISTRATION IS CAPTURED AT CLI STARTUP"* ]]
@@ -142,7 +140,7 @@ MD
 @test "check is quiet-green once registered, and preserves foreign keys" {
   record_written "$HANDOFF_STATE"
   printf '{"env": {"KEEP": "me"}, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "x.sh"}]}]}}\n' > "$CLAUDE_SETTINGS"
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"REGISTRATION IS CAPTURED"* ]]
@@ -156,7 +154,7 @@ MD
 
 @test "check refuses to edit a managed settings.json and names the entries" {
   printf '{"managedBy": "meta/environment/setup.sh", "hooks": {}}\n' > "$CLAUDE_SETTINGS"
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 1 ]
   [[ "$output" == *"MANAGED settings.json"* ]]
@@ -205,18 +203,18 @@ hooks_file() {
 
 @test "check counts both hooks reached through the dispatcher and completes" {
   dispatcher_settings
-  export REINSET_HOOKS="$TMP/reinset/hooks.json"
+  export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
   hooks_file "$REINSET_HOOKS" "/x/skills/handoff-persisting/verify.sh" "/x/skills/handoff-persisting/guard.sh"
-  cp "$CLAUDE_SETTINGS" "$TMP/settings.before"
+  cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
   record_written "$HANDOFF_STATE"
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"hooks registered: verify.sh + guard.sh reachable"* ]]
   [[ "$output" == *"$REINSET_HOOKS"* ]]
   [[ "$output" != *"NOT REGISTERED"* ]]
   grep -q '"phase":"complete"' "$HANDOFF_STATE"
-  cmp "$CLAUDE_SETTINGS" "$TMP/settings.before"
+  cmp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
 }
 
 @test "check reads the dispatcher's default hooks file when REINSET_HOOKS is unset" {
@@ -225,7 +223,7 @@ hooks_file() {
   hooks_file "$HOME/.claude/reinset/hooks.json" \
     "/x/skills/handoff-persisting/verify.sh" "/x/skills/handoff-persisting/guard.sh"
   record_written "$HANDOFF_STATE"
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"hooks registered: verify.sh + guard.sh reachable"* ]]
@@ -235,11 +233,11 @@ hooks_file() {
 
 @test "check names the missing guard entry and the hooks file it belongs in" {
   dispatcher_settings
-  export REINSET_HOOKS="$TMP/reinset/hooks.json"
+  export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
   hooks_file "$REINSET_HOOKS" "/x/skills/handoff-persisting/verify.sh" ""
-  cp "$CLAUDE_SETTINGS" "$TMP/settings.before"
+  cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
   record_written "$HANDOFF_STATE"
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 1 ]
   [[ "$output" == *"NOT IN THE REINSET HOOKS FILE"* ]]
@@ -247,15 +245,15 @@ hooks_file() {
   [[ "$output" == *"PreCompact += "*"handoff-persisting/guard.sh"* ]]
   [[ "$output" != *"SessionStart += "* ]]
   ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
-  cmp "$CLAUDE_SETTINGS" "$TMP/settings.before"
+  cmp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
 }
 
 @test "check names the missing verify entry and the hooks file it belongs in" {
   dispatcher_settings
-  export REINSET_HOOKS="$TMP/reinset/hooks.json"
+  export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
   hooks_file "$REINSET_HOOKS" "" "/x/skills/handoff-persisting/guard.sh"
   record_written "$HANDOFF_STATE"
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 1 ]
   [[ "$output" == *"NOT IN THE REINSET HOOKS FILE"* ]]
@@ -267,10 +265,10 @@ hooks_file() {
 
 @test "check does not count a hook the hooks file lists under another event" {
   dispatcher_settings
-  export REINSET_HOOKS="$TMP/reinset/hooks.json"
+  export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
   hooks_file "$REINSET_HOOKS" "/x/skills/handoff-persisting/guard.sh" "/x/skills/handoff-persisting/verify.sh"
   record_written "$HANDOFF_STATE"
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 1 ]
   [[ "$output" == *"NOT IN THE REINSET HOOKS FILE"* ]]
@@ -280,9 +278,9 @@ hooks_file() {
 
 @test "check fails naming an absent hooks file the dispatcher would read" {
   dispatcher_settings
-  export REINSET_HOOKS="$TMP/reinset/absent.json"
+  export REINSET_HOOKS="$TEST_DIR/reinset/absent.json"
   record_written "$HANDOFF_STATE"
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 1 ]
   [[ "$output" == *"$REINSET_HOOKS"* ]]
@@ -293,11 +291,11 @@ hooks_file() {
 
 @test "check fails naming a hooks file that does not parse" {
   dispatcher_settings
-  export REINSET_HOOKS="$TMP/reinset/hooks.json"
-  mkdir -p "$TMP/reinset"
+  export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
+  mkdir -p "$TEST_DIR/reinset"
   echo '{"PreCompact": [' > "$REINSET_HOOKS"
   record_written "$HANDOFF_STATE"
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
   [ "$status" -eq 1 ]
   [[ "$output" == *"does not parse"* ]]
@@ -308,10 +306,10 @@ hooks_file() {
 # --- mark.sh path handling (skills#174) ---------------------------
 
 @test "a relative handoff path is stored absolute, so verify reads it from any cwd" {
-  cd "$TMP"
+  cd "$TEST_DIR"
   run "$SKILL/mark.sh" handoff.md
   [ "$status" -eq 0 ]
-  grep -q "\"handoff_path\":\"$TMP/handoff.md\"" "$HANDOFF_STATE"
+  grep -q "\"handoff_path\":\"$TEST_DIR/handoff.md\"" "$HANDOFF_STATE"
   cd /
   record_written "$HANDOFF_STATE"
   run "$SKILL/check.sh"
@@ -323,11 +321,11 @@ hooks_file() {
 }
 
 @test "guard still sees growth after a synthetic assistant line with zero usage" {
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   echo '{"type":"assistant","message":{"usage":{"input_tokens":700005,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1}}}' \
-    >> "$TMP/transcript.jsonl"
+    >> "$TEST_DIR/transcript.jsonl"
   echo '{"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}}}' \
-    >> "$TMP/transcript.jsonl"
+    >> "$TEST_DIR/transcript.jsonl"
   run "$SKILL/guard.sh" < /dev/null
   [ "$status" -eq 2 ]
   [[ "$output" == *"marker is stale"* ]]
@@ -366,8 +364,8 @@ hooks_file() {
 }
 
 @test "guard ages a marker without token measure by its written time, not the file's" {
-  echo '{"type":"user"}' > "$TMP/transcript.jsonl"
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  echo '{"type":"user"}' > "$TEST_DIR/transcript.jsonl"
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   . "$SKILL/state.sh"
   handoff_state_set "$HANDOFF_STATE" written_epoch "$(( $(date +%s) - 7200 ))"
   handoff_state_set "$HANDOFF_STATE" phase complete
@@ -379,7 +377,7 @@ hooks_file() {
 # --- the phase holds the gate (skills#267) ---------------------------
 
 @test "guard blocks while the phase is listed or written, even with a fresh marker" {
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   . "$SKILL/state.sh"
   for phase in listed written; do
     handoff_state_set "$HANDOFF_STATE" phase "$phase"
@@ -393,7 +391,7 @@ hooks_file() {
 }
 
 @test "a slack that is no number makes the marker stale, never fresh" {
-  "$SKILL/mark.sh" "$TMP/handoff.md" > /dev/null
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run env HANDOFF_STALE_TOKENS=lots "$SKILL/guard.sh" <<< '{"session_id":"s1"}'
   [ "$status" -eq 2 ]
   [[ "$output" == *"HANDOFF_STALE_TOKENS=lots is no number"* ]]

@@ -6,17 +6,15 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME" && git rev-parse --show-toplevel)"
   SKILL="$REPO_ROOT/original/handoff-persisting"
-  TMP=$(mktemp -d)
-  export HANDOFF_STATE="$TMP/state.json"
-  export HANDOFF_TRANSCRIPT="$TMP/transcript.jsonl"
+  TEST_DIR=$BATS_TEST_TMPDIR
+  export HANDOFF_STATE="$TEST_DIR/state.json"
+  export HANDOFF_TRANSCRIPT="$TEST_DIR/transcript.jsonl"
   echo '{"type":"assistant","message":{"usage":{"input_tokens":5,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1}}}' \
-    > "$TMP/transcript.jsonl"
+    > "$TEST_DIR/transcript.jsonl"
 }
 
-teardown() { rm -rf "$TMP"; }
-
 @test "a state file with a double quote in the handoff path reads back unchanged" {
-  dir="$TMP/a\"b"
+  dir="$TEST_DIR/a\"b"
   mkdir -p "$dir"
   echo "a handoff" > "$dir/handoff.md"
   run "$SKILL/mark.sh" "$dir/handoff.md"
@@ -28,12 +26,12 @@ teardown() { rm -rf "$TMP"; }
 
 @test "marking keeps the phase and the draft path of the state" {
   echo '{"phase":"written","draft_path":"/x/draft.md"}' > "$HANDOFF_STATE"
-  echo "a handoff" > "$TMP/handoff.md"
-  run "$SKILL/mark.sh" "$TMP/handoff.md"
+  echo "a handoff" > "$TEST_DIR/handoff.md"
+  run "$SKILL/mark.sh" "$TEST_DIR/handoff.md"
   [ "$status" -eq 0 ]
   grep -q '"phase":"written"' "$HANDOFF_STATE"
   grep -q '"draft_path":"/x/draft.md"' "$HANDOFF_STATE"
-  grep -q '"handoff_path":"'"$TMP"'/handoff.md"' "$HANDOFF_STATE"
+  grep -q '"handoff_path":"'"$TEST_DIR"'/handoff.md"' "$HANDOFF_STATE"
 }
 
 @test "the state writer refuses an unknown field, a missing value, a bad number and a control character" {
