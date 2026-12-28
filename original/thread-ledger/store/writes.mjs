@@ -12,7 +12,7 @@ import process from "node:process";
 import { LedgerError, mergeLogLines, stamp, validate } from "../core.mjs";
 import { sessionCachePath } from "../references/cache.mjs";
 import { git, gitOrNull, ledgerDir, readAll } from "./io.mjs";
-import { checkSessionFile, countUserMessages } from "./identity.mjs";
+import { checkSessionFile, countUserMessages, recordUrl } from "./identity.mjs";
 
 // ------------------------------------------------------------- writes
 
@@ -103,8 +103,9 @@ function requireDefaultBranch(root) {
 
 
 /**
- * Validate, stamp, append one event. Returns the stamped event; throws
- * without writing when validation fails.
+ * Validate, stamp, append one event, and record the URL the caller
+ * stated (`explicitIdentity`). Returns the stamped event; a refused
+ * event throws before anything is written.
  */
 export function append(root, session, event, transcript, sessionUrl, explicitIdentity = false) {
   requireDefaultBranch(root);
@@ -120,6 +121,10 @@ export function append(root, session, event, transcript, sessionUrl, explicitIde
   const stamped = stamp(event, session, countUserMessages(transcript), sessionUrl);
   const dir = ledgerDir(root);
   fs.mkdirSync(dir, { recursive: true });
+  // DECISION:IFACE — `append` records the URL, below every check that
+  // can refuse (skills#124), so a refused event or a read leaves no URL
+  // file in the store.
+  if (explicitIdentity) recordUrl(root, session, sessionUrl);
   fs.appendFileSync(
     path.join(dir, `${session}.jsonl`),
     `${JSON.stringify(stamped)}\n`,

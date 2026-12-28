@@ -45,6 +45,16 @@ export function writeLog(root, name, events) {
   );
 }
 
+/** Every directory, and every file's bytes, under `root`, by path from it. */
+export function snapshot(root) {
+  const entries = {};
+  for (const entry of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
+    const full = path.join(entry.parentPath, entry.name);
+    entries[path.relative(root, full)] = entry.isDirectory() ? "directory" : fs.readFileSync(full, "base64");
+  }
+  return entries;
+}
+
 /** A well-formed digest; a caller breaks one field at a time. */
 export function digest(extra = {}) {
   return {

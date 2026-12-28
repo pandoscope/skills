@@ -80,22 +80,37 @@ export function storeUrl(root, explicit) {
 
 
 /**
+ * Record a conversation's URL beside its log.
+ *
+ * @param {string} root the store
+ * @param {string} session the log's name, as `sessionFromUrl` gives it
+ * @param {string} url the conversation's URL
+ * @throws the file system's error when the file cannot be written
+ */
+export function recordUrl(root, session, url) {
+  const dir = ledgerDir(root);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${session}.url`), `${url}\n`, "utf8");
+}
+
+
+/**
  * Decide which conversation this invocation is writing.
  *
  * The URL is the identity when one is known, and the log's filename is
  * derived from it. Everything else is a fallback that says so.
+ *
+ * Writes nothing: `append` records a stated URL, once it accepts the
+ * event (skills#124).
  */
 export function resolveSession(root, givenUrl, givenId, transcript, { write = false } = {}) {
   const dir = ledgerDir(root);
   if (givenUrl) {
     const url = givenUrl.trim();
-    const session = sessionFromUrl(url);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${session}.url`), `${url}\n`, "utf8");
     // The third element says the identity was STATED, not inferred —
     // the one-log guard steps aside for a caller who answered the
     // question it exists to ask (skills#62).
-    return [session, url, true];
+    return [sessionFromUrl(url), url, true];
   }
 
   // A WRITE proves its identity or refuses (skills#51). The fallbacks
@@ -135,8 +150,8 @@ export function resolveSession(root, givenUrl, givenId, transcript, { write = fa
   if (transcript) {
     process.stderr.write(
       "ledger: no session URL known; identifying this conversation by its " +
-        "transcript filename, which is local to this machine. Pass " +
-        "--session-url once to fix the identity in the store.\n",
+        "transcript filename, which is local to this machine. An append with " +
+        "--session-url fixes the identity in the store.\n",
     );
     return [path.basename(transcript, ".jsonl"), null, false];
   }
