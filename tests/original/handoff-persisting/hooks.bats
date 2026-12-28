@@ -339,6 +339,61 @@ hooks_file() {
   ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
 }
 
+# --- the registered scripts run (skills#279) -------------------------
+
+# check_dispatched <SessionStart command> <PreCompact command>: runs a
+# ready handoff's check with the two commands in the hooks file.
+check_dispatched() {
+  dispatcher_settings
+  export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
+  hooks_file "$REINSET_HOOKS" "$1" "$2"
+  cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+}
+
+# refused <finding>: the check failed with <finding>, completed nothing
+# and left the settings file alone.
+refused() {
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HOOK SCRIPT CANNOT RUN"* ]]
+  [[ "$output" == *"$1"* ]]
+  ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+  cmp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
+}
+
+@test "check fails on a hooks file script that is not executable" {
+  registered_scripts
+  chmod -x "$REG/guard.sh"
+  check_dispatched "$REG/verify.sh" "$REG/guard.sh"
+  refused "$REG/guard.sh is not executable"
+}
+
+@test "check fails on a hooks file script that does not exist" {
+  registered_scripts
+  rm "$REG/verify.sh"
+  check_dispatched "$REG/verify.sh" "$REG/guard.sh"
+  refused "no file exists at $REG/verify.sh"
+}
+
+@test "check names both scripts when neither can run" {
+  registered_scripts
+  rm "$REG/verify.sh"
+  chmod -x "$REG/guard.sh"
+  check_dispatched "$REG/verify.sh" "$REG/guard.sh"
+  refused "no file exists at $REG/verify.sh"
+  refused "$REG/guard.sh is not executable"
+}
+
+@test "check takes a hooks file command literally, as the dispatcher does" {
+  registered_scripts
+  mkdir -p "$HOME/.claude/skills/handoff-persisting"
+  cp "$REG/verify.sh" "$REG/guard.sh" "$HOME/.claude/skills/handoff-persisting/"
+  check_dispatched "~/.claude/skills/handoff-persisting/verify.sh" "$REG/guard.sh"
+  refused "no file exists at ~/.claude/skills/handoff-persisting/verify.sh"
+}
+
 # --- mark.sh path handling (skills#174) ---------------------------
 
 @test "a relative handoff path is stored absolute, so verify reads it from any cwd" {
