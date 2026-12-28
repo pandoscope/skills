@@ -37,7 +37,7 @@ handoff_marker_epoch() {
 # skills#274, item 1): a boundary is the measure that survives it.
 handoff_compactions_since() {
     local count=0 stamp epoch
-    [ -n "$1" ] && [ -f "$1" ] || { echo 0; return 0; }
+    [ -f "$1" ] || { echo 0; return 0; }
     while IFS= read -r stamp; do
         epoch=$(date -u -d "$stamp" +%s 2>/dev/null) || continue
         [ "$epoch" -lt "$2" ] || count=$((count + 1))
