@@ -443,17 +443,29 @@ describe("implementer SessionEnd", () => {
 });
 
 // The environment's setup registers no SessionEnd hook yet (pandoscope/meta#321),
-// so SKILL.md and the driver's header may not say that the end at SessionEnd runs today.
+// so the skill's text and the driver's header may not say that the end at SessionEnd runs today.
+// SKILL.md links order-sessions.md, which holds the text on order sessions,
+// so that SKILL.md stays under the token cap (skills#508).
 describe("what the driver's docs say of the end at SessionEnd", () => {
   const driver = fs.readFileSync(DRIVER, "utf8");
-  const skill = fs.readFileSync(path.join(path.dirname(DRIVER), "SKILL.md"), "utf8").replace(/\s+/g, " ");
+  const skillDir = path.dirname(DRIVER);
+  /** @param {string} name a file of the skill, folded to one line */
+  const read = (name) => fs.readFileSync(path.join(skillDir, name), "utf8").replace(/\s+/g, " ");
 
-  it("SKILL.md says a task that never finishes keeps the result incomplete until meta#321 registers the event", () => {
+  it("SKILL.md links order-sessions.md under its Order sessions heading", () => {
+    const skill = read("SKILL.md");
     const start = skill.indexOf("## Order sessions");
+    assert.ok(start >= 0, "SKILL.md lost the Order sessions heading");
     const section = skill.slice(start, skill.indexOf("## Review sessions", start));
-    assert.match(section, /does not register that event yet \(\[meta#321\]/);
-    assert.match(section, /task that never finishes[^.]* keeps the result `incomplete`/);
-    assert.doesNotMatch(section, /does not leave the result `incomplete`/);
+    assert.match(section, /\[order-sessions\.md\]\(order-sessions\.md\)/);
+  });
+
+  it("order-sessions.md says a task that never finishes keeps the result incomplete until meta#321 registers the event", () => {
+    assert.ok(fs.existsSync(path.join(skillDir, "order-sessions.md")), "order-sessions.md is missing");
+    const text = read("order-sessions.md");
+    assert.match(text, /does not register that event yet \(\[meta#321\]/);
+    assert.match(text, /task that never finishes[^.]* keeps the result `incomplete`/);
+    assert.doesNotMatch(text, /does not leave the result `incomplete`/);
   });
 
   it("the driver's header does not say the environment registers SessionEnd", () => {
