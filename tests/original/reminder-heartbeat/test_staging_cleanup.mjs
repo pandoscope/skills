@@ -33,23 +33,8 @@ function runKatas(tmpdir) {
   );
 }
 
-// Strict expected-failure helper, as in tests/derived/grilling/test_docs.mjs:
-// the test PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 describe("StagingCleanup", () => {
-  red.fails("a run of the katas leaves TMPDIR as it found it", () => {
+  it("a run of the katas leaves TMPDIR as it found it", () => {
     const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "staging-cleanup-"));
     try {
       // Something the run did not make, which has to survive it.
