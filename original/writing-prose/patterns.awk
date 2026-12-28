@@ -99,7 +99,9 @@ function candidates(    t, tok, lab, plain, rest, n, i, parts, comma) {
             h("one-fact", "one fact per clause: split the sentence")
         if (low ~ /^[ \t>*-]*(the |each |a |an )?(config|configuration|field|file|setting|key|option|value|flag|frontmatter|entry)s? (is|are|holds|contains|defines|sets|says|decides|controls|tells|lists)[ .,]/)
             h("actor-subject", "make the actor the subject")
-        if (low ~ /^[ \t>*-]*(the|a|an|this|each|every) ([a-z0-9_-]+ ){0,3}[a-z0-9_-]+, [^.]*, /)
+        # One optional group per word,
+        # because mawk 1.3.4 misses an interval on a group, such as (x){0,3}.
+        if (low ~ /^[ \t>*-]*(the|a|an|this|each|every) ([a-z0-9_-]+ )?([a-z0-9_-]+ )?([a-z0-9_-]+ )?[a-z0-9_-]+, [^.]*, /)
             h("verb-distance", "bring the verb within four words of its subject")
         if (low ~ /(the|a|an|each|every) [a-z]+ (named|called|built|made|written|created|stored|kept|held|found|given|sent|set|run|used|listed|passed) (by|in|from|with|under|on) /)
             h("relative-clause", "use that/which, or a sentence of its own")
