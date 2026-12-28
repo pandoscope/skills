@@ -16,6 +16,9 @@ default_ref() {
 
 # Decision records that exist on some branch but have not reached the
 # default branch. Empty output = the store is settled.
+# Fails, naming the ref, when the clone does not hold that branch's ref.
+# No record can be compared then,
+# and an empty list would read as a settled store (pandoscope/skills#359).
 #
 # A record the default branch holds with the same content has reached it,
 # whatever branch still carries it: a pull request merged as a rebased or
@@ -26,7 +29,11 @@ unmerged_records() {
     local dir base ref path
     dir=$(store_path)
     base=$(default_ref "$dir")
-    git -C "$dir" rev-parse --verify --quiet "$base" >/dev/null || return 0
+    git -C "$dir" rev-parse --verify --quiet "$base" >/dev/null \
+        || die "THE STORE'S BASE REF CANNOT BE VERIFIED" \
+            "Got: $base, which the store clone at $dir does not hold, so no record can be compared with it." \
+            "Fetch the store's default branch: git -C $dir fetch origin +refs/heads/${base#origin/}:refs/remotes/$base" \
+            "If the default branch is not ${base#origin/}, fetch that one, then: git -C $dir remote set-head origin <branch>"
     for ref in $(git -C "$dir" for-each-ref --format='%(refname)' refs/heads refs/remotes/origin); do
         # The session's own branch, local or pushed, carries no backlog;
         # with none named, "refs/heads/" matches no ref.
