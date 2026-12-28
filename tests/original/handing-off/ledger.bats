@@ -290,3 +290,106 @@ held_trigger() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"ledger: 0 events written"* ]]
 }
+
+# --- several items of one thread (skills#434) ----------------------------
+# finish_first <item>...: a draft whose finish-first list holds the items.
+finish_first() {
+  {
+    printf '# Handoff\n\n## Finish first\n\n'
+    printf -- '- %s\n' "$@"
+    printf '\n## Open state\n'
+  } > "$TEST_DIR/draft.md"
+}
+
+# thread_field <slug> <jq filter>: the filter's result on the thread's state.
+thread_field() {
+  node "$LEDGER" state 2> /dev/null | jq -r --arg t "$1" ".[] | select(.thread == \$t) | $2"
+}
+
+# events_of <slug>: the kinds of the thread's events, in order, on one line.
+events_of() { thread_field "$1" '[.events[].ev] | join(" ")'; }
+
+@test "a dropped and a postponed item of one thread park it and record the drop" {
+  real_ledger
+  finish_first "[x] model: write the stamp (dropped: a ticket covers it) (thread: probes)" \
+    "[x] model: run the probes (postponed until: the probe ticket closes) (thread: probes)"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
+  [ "$status" -eq 0 ]
+  [ "$(events_of probes)" = "opened progress parked" ]
+  [ "$(held_trigger probes)" = "the probe ticket closes" ]
+  [ "$(thread_field probes .note)" = "model: write the stamp (dropped: a ticket covers it)" ]
+}
+
+@test "a postponed item before a dropped one of its thread still parks it" {
+  real_ledger
+  finish_first "[x] model: run the probes (postponed until: the probe ticket closes) (thread: probes)" \
+    "[x] model: write the stamp (dropped: a ticket covers it) (thread: probes)"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
+  [ "$status" -eq 0 ]
+  [ "$(events_of probes)" = "opened progress parked" ]
+  [ "$(held_trigger probes)" = "the probe ticket closes" ]
+}
+
+@test "a second pass over a dropped and a postponed item writes no event twice" {
+  real_ledger
+  finish_first "[x] model: write the stamp (dropped: a ticket covers it) (thread: probes)" \
+    "[x] model: run the probes (postponed until: the probe ticket closes) (thread: probes)"
+  "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ledger: 0 events written"* ]]
+  [ "$(events_of probes)" = "opened progress parked" ]
+}
+
+@test "a dropped item beside a done or an unticked one leaves the thread open" {
+  real_ledger
+  node "$LEDGER" append --ev progress --thread probes --pct 40 --note half > /dev/null 2>&1
+  finish_first "[x] model: write the stamp (dropped: a ticket covers it) (thread: probes)" \
+    "[x] model: run the probes (thread: probes)" \
+    "[x] model: correct the README (dropped: no reader) (thread: readme)" \
+    "[ ] principal: read the README (thread: readme)"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
+  [ "$status" -eq 0 ]
+  [ "$(events_of probes)" = "opened progress progress" ]
+  [ "$(thread_field probes .pct)" = 40 ]
+  [ "$(events_of readme)" = "opened progress" ]
+}
+
+@test "a thread whose items are all dropped is dropped once, with every reason" {
+  real_ledger
+  finish_first "[x] model: write the stamp (dropped: a ticket covers it) (thread: readme)" \
+    "[x] model: correct the README (dropped: no reader) (thread: readme)"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
+  [ "$status" -eq 0 ]
+  [ "$(events_of readme)" = "opened dropped" ]
+  [ "$(thread_field readme .note)" = "a ticket covers it; no reader" ]
+}
+
+@test "a thread with two postponed items is parked once, with both triggers" {
+  real_ledger
+  finish_first "[x] model: run the probes (postponed until: the probe ticket closes) (thread: probes)" \
+    "[x] model: read the logs (postponed until: the run ends) (thread: probes)"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
+  [ "$status" -eq 0 ]
+  [ "$(events_of probes)" = "opened parked" ]
+  [ "$(held_trigger probes)" = "the probe ticket closes; the run ends" ]
+}
+
+@test "recording a dropped item leaves a parked, blocked or completed thread in its state" {
+  real_ledger
+  node "$LEDGER" append --ev parked --thread probes --trigger "an earlier cycle" > /dev/null 2>&1
+  node "$LEDGER" append --ev blocked --thread readme --on external --what "a review" > /dev/null 2>&1
+  node "$LEDGER" append --ev completed --thread fix-auth > /dev/null 2>&1
+  finish_first "[x] model: a (dropped: r1) (thread: probes)" "[x] model: b (thread: probes)" \
+    "[x] model: c (dropped: r2) (thread: readme)" "[x] model: d (thread: readme)" \
+    "[x] model: e (dropped: r3) (thread: fix-auth)" "[x] model: f (thread: fix-auth)"
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
+  [ "$status" -eq 0 ]
+  [ "$(events_of probes)" = "opened parked unblocked progress parked" ]
+  [ "$(held_trigger probes)" = "an earlier cycle" ]
+  [ "$(events_of readme)" = "opened blocked unblocked progress blocked" ]
+  [ "$(thread_field readme '.blocked | "\(.on) \(.what)"')" = "external a review" ]
+  [ "$(events_of fix-auth)" = "opened completed reopened progress completed" ]
+  run "$SKILL/ledger.sh" events "$TEST_DIR/draft.md"
+  [[ "$output" == *"ledger: 0 events written"* ]]
+}
