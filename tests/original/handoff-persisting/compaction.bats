@@ -94,3 +94,12 @@ boundary() {
   [[ "$output" != *"| repo#1 fix |"* ]]
   [[ "$output" == *"predates an earlier compaction"* ]]
 }
+
+@test "the compaction count is 0 for an empty argument and for a path that is no file" {
+  . "$SKILL/marker.sh"
+  for transcript in "" "$TEST_DIR/absent.jsonl" "$TEST_DIR"; do
+    run handoff_compactions_since "$transcript" 0
+    [ "$status" -eq 0 ]
+    [ "$output" = 0 ]
+  done
+}
