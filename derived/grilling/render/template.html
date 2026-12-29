@@ -659,7 +659,7 @@ const item = appendElement(list, "li");
 appendBlocks(item, body);
 const first = item.firstElementChild;
 if (first?.tagName === "P")
-first.replaceWith(...first.childNodes);
+first.replaceWith(...Array.from(first.childNodes));
 }
 function appendParagraph(parent, lines, at) {
 const text = [lines[at].trim()];

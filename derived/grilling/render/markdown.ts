@@ -188,7 +188,7 @@ function appendItem(list: HTMLElement, body: string[]): void {
   appendBlocks(item, body);
   // The item's own text is its content, not a paragraph inside it.
   const first = item.firstElementChild;
-  if (first?.tagName === "P") first.replaceWith(...first.childNodes);
+  if (first?.tagName === "P") first.replaceWith(...Array.from(first.childNodes));
 }
 
 /**
