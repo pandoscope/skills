@@ -15,21 +15,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const RENDER_TS = join(HERE, "../../../derived/grilling/render/render.ts");
 const FIXTURE = join(HERE, "fixtures/session.json");
 
-// Strict expected-failure helper for node:test (no built-in xfail):
-// the test PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    test(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 /**
  * Run the renderer CLI on the fixture's first question,
  * left open, with `context` as its context.
@@ -186,7 +171,7 @@ test("a link of another scheme shows as written", () => {
   assert.equal(shownContext(context), `<p>${context}</p>`);
 });
 
-red.fails("a list renders with its nested and wrapped lines inside the item", () => {
+test("a list renders with its nested and wrapped lines inside the item", () => {
   const context = [
     "Two things:",
     "- the **store**",
@@ -224,7 +209,7 @@ test("a quote block renders as a quote, the blocks inside it included", () => {
 
 // An author breaks a context's lines on purpose,
 // with or without the two spaces or the backslash that Markdown asks for.
-red.fails("every line break of a context shows as one", () => {
+test("every line break of a context shows as one", () => {
   assert.equal(
     shownContext("Limits:  \none node\\\nno replica\n\n- **no\n  backup**\n\n`psql\n--version`"),
     "<p>Limits:<br>one node<br>no replica</p><ul><li><strong>no<br>backup</strong></li></ul><p><code>psql --version</code></p>",

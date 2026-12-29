@@ -206,7 +206,8 @@ function appendParagraph(parent: HTMLElement, lines: string[], at: number): numb
     text.push(lines[next].trim());
     next += 1;
   }
-  appendInline(appendElement(parent, "p"), text.join("\n"));
+  // Markdown's mark for a line break, a backslash at a line's end, is no text.
+  appendInline(appendElement(parent, "p"), text.join("\n").replace(/\\\n/g, "\n"));
   return next;
 }
 
@@ -220,15 +221,33 @@ function appendInline(parent: HTMLElement, text: string): void {
   let end = 0;
   for (const match of text.matchAll(INLINE)) {
     const [all, , code, label, url, starred, underscored] = match;
-    parent.append(text.slice(end, match.index));
-    // One space on each side only keeps a backtick apart from the fence.
-    if (code !== undefined) appendElement(parent, "code", code.replace(/^ (.*) $/, "$1"));
+    appendLines(parent, text.slice(end, match.index));
+    // A line break in a code span is a space,
+    // and one space on each side only keeps a backtick apart from the fence.
+    if (code !== undefined) appendElement(parent, "code", code.replace(/\n/g, " ").replace(/^ (.*) $/, "$1"));
     else if (url === undefined) appendInline(appendElement(parent, "strong"), starred ?? underscored);
     else if (LINK_TARGET.test(url)) appendLink(parent, url, label);
-    else parent.append(all);
+    else appendLines(parent, all);
     end = match.index + all.length;
   }
-  parent.append(text.slice(end));
+  appendLines(parent, text.slice(end));
+}
+
+/**
+ * Append plain text, showing each of its line breaks as one.
+ *
+ * DECISION:SCOPE — every line break in a context shows as a break,
+ * not only one Markdown marks with two spaces or a backslash:
+ * the text form keeps them all, and an author who breaks a line means the break.
+ *
+ * @param parent - The element the text is appended to.
+ * @param text - The text.
+ */
+function appendLines(parent: HTMLElement, text: string): void {
+  text.split("\n").forEach((line, index) => {
+    if (index) appendElement(parent, "br");
+    parent.append(line);
+  });
 }
 
 /**
