@@ -185,3 +185,32 @@ test("a link of another scheme shows as written", () => {
 
   assert.equal(shownContext(context), `<p>${context}</p>`);
 });
+
+red.fails("a list renders with its nested and wrapped lines inside the item", () => {
+  const context = [
+    "Two things:",
+    "- the **store**",
+    "  stays local",
+    "  - no replica",
+    "- the cache",
+    "",
+    "3. third",
+    "",
+    "4. fourth",
+    "",
+    "   ```",
+    "   make test",
+    "   ```",
+    "",
+    "Released in",
+    "2024. Still in use.",
+  ].join("\n");
+
+  assert.equal(
+    shownContext(context),
+    "<p>Two things:</p>" +
+      "<ul><li>the <strong>store</strong>\nstays local<ul><li>no replica</li></ul></li><li>the cache</li></ul>" +
+      '<ol start="3"><li>third</li><li>fourth<pre><code>make test</code></pre></li></ol>' +
+      "<p>Released in\n2024. Still in use.</p>",
+  );
+});
