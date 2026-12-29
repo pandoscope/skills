@@ -15,6 +15,21 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const RENDER_TS = join(HERE, "../../../derived/grilling/render/render.ts");
 const FIXTURE = join(HERE, "fixtures/session.json");
 
+// Strict expected-failure helper for node:test (no built-in xfail):
+// the test PASSES only while its body fails.
+const red = {
+  fails(name, fn) {
+    test(name, async () => {
+      try {
+        await fn();
+      } catch {
+        return;
+      }
+      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
+    });
+  },
+};
+
 /**
  * Run the renderer CLI on the fixture's first question,
  * left open, with `context` as its context.
@@ -98,4 +113,30 @@ test("the text form shows a context as written", () => {
   const md = readFileSync(join(render(context), "session.md"), "utf8");
 
   assert.ok(md.includes(`\n\n${context}\n\n`), `the text form changed the context:\n${md}`);
+});
+
+red.fails("a heading, bold text, a list, a link, a quote block, a code span and a code block render as such", () => {
+  const context = [
+    "# Store",
+    "",
+    "The node is **single**, as [the notes](https://example.com/notes) say.",
+    "",
+    "- `psql` is installed",
+    "- no replica",
+    "",
+    "> Keep it boring.",
+    "",
+    "```sh",
+    "psql --version",
+    "```",
+  ].join("\n");
+
+  assert.equal(
+    shownContext(context),
+    "<h3>Store</h3>" +
+      '<p>The node is <strong>single</strong>, as <a href="https://example.com/notes" target="_blank" rel="noopener">the notes</a> say.</p>' +
+      "<ul><li><code>psql</code> is installed</li><li>no replica</li></ul>" +
+      "<blockquote><p>Keep it boring.</p></blockquote>" +
+      "<pre><code>psql --version</code></pre>",
+  );
 });
