@@ -468,6 +468,76 @@ check_registered() {
   [ ! -e "$CLAUDE_SETTINGS" ]
 }
 
+# both_settings <verify command> <guard command>: a settings.json that
+# registers the two hooks itself and the reinset dispatcher beside them.
+both_settings() {
+  cat > "$CLAUDE_SETTINGS" <<JSON
+{"hooks": {
+    "SessionStart": [{"matcher": "compact", "hooks": [
+        {"type": "command", "command": "$1"},
+        {"type": "command", "command": "~/.claude/reinset-hook.sh SessionStart"}]}],
+    "PreCompact": [{"hooks": [
+        {"type": "command", "command": "$2"},
+        {"type": "command", "command": "~/.claude/reinset-hook.sh PreCompact"}]}]
+}}
+JSON
+}
+
+# check_both <SessionStart command> <PreCompact command>: runs a ready
+# handoff's check with both registered scripts named directly, the
+# dispatcher beside them and the two commands in the hooks file.
+check_both() {
+  both_settings "$REG/verify.sh" "$REG/guard.sh"
+  export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
+  hooks_file "$REINSET_HOOKS" "$1" "$2"
+  check_registered
+}
+
+# second_guard: a guard.sh that cannot run, at a second registered path.
+# Sets SECOND.
+second_guard() {
+  SECOND="$TEST_DIR/second/handoff-persisting/guard.sh"
+  mkdir -p "$(dirname "$SECOND")"
+  printf '#!/bin/sh\nexit 0\n' > "$SECOND"
+  chmod 644 "$SECOND"
+}
+
+@test "check fails on a hooks file script that cannot run beside a direct one that can" {
+  registered_scripts
+  second_guard
+  check_both "" "$SECOND"
+  refused "$SECOND is not executable"
+}
+
+@test "check tests a hooks file registration under any event" {
+  registered_scripts
+  second_guard
+  check_both "$SECOND" ""
+  refused "$SECOND is not executable"
+}
+
+@test "check fails on an absent hooks file the dispatcher reads beside direct registrations" {
+  registered_scripts
+  both_settings "$REG/verify.sh" "$REG/guard.sh"
+  export REINSET_HOOKS="$TEST_DIR/reinset/absent.json"
+  check_registered
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"REINSET HOOKS FILE NOT USABLE"* ]]
+  [[ "$output" == *"$REINSET_HOOKS"* ]]
+  ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+}
+
+@test "check names the hooks file it tested beside direct registrations" {
+  registered_scripts
+  both_settings "$REG/verify.sh" "$REG/guard.sh"
+  unset REINSET_HOOKS
+  hooks_file "$HOME/.claude/reinset/hooks.json" "" "$REG/guard.sh"
+  check_registered
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"hooks registered: verify.sh + guard.sh reachable"* ]]
+  [[ "$output" == *"$HOME/.claude/reinset/hooks.json"* ]]
+}
+
 # --- mark.sh path handling (skills#174) ---------------------------
 
 @test "a relative handoff path is stored absolute, so verify reads it from any cwd" {

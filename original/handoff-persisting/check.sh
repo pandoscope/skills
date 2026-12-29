@@ -115,6 +115,10 @@ PY
 elif [ -n "$composed" ]; then
     echo "hooks registered: verify.sh + guard.sh reachable from $settings," \
          "through reinset-hook.sh and its hooks file $reinset_hooks"
+elif handoff_dispatches "$settings" SessionStart ||
+        handoff_dispatches "$settings" PreCompact; then
+    echo "hooks registered: verify.sh + guard.sh reachable from $settings;" \
+         "the registrations in the hooks file $reinset_hooks can run too"
 else
     echo "hooks registered: verify.sh + guard.sh reachable from $settings"
 fi
