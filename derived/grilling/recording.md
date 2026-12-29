@@ -121,6 +121,10 @@ Going on takes one of two forms.
 `check.sh` fails while the store carries unmerged records, unless the override is passed:
 the session is not finished when the PR opens, but when it merges.
 
+A store clone without a ref of its default branch cannot tell which records are unmerged.
+`mode` then reports recording as blocked, and `check.sh` fails, with the override or without it.
+Fetch the default branch as the error says, then run the command again.
+
 ## Artifact embedding
 
 Grilling's only write outside the store, and the only one in mode none.

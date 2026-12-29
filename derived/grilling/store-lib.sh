@@ -11,6 +11,9 @@
 # session_branch, find_session_branch and check_session_branch.
 # shellcheck source=derived/grilling/session-branch-lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/session-branch-lib.sh"
+# default_ref and unmerged_records.
+# shellcheck source=derived/grilling/unmerged-lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/unmerged-lib.sh"
 
 # Loud failure, the house shape (writing-skills, "Loud failures").
 die() {
@@ -48,39 +51,6 @@ store_path() {
         "(name the variable, never its value). This session does NOT clone stores itself:" \
         "a second clone splits the store into a written copy and a read copy, silently."
     echo "$dir"
-}
-
-# The store's default branch as a remote ref, origin/main unless the
-# clone names another.
-default_ref() {
-    git -C "$1" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main
-}
-
-# Decision records that exist on some branch but have not reached the
-# default branch. Empty output = the store is settled.
-#
-# A record the default branch holds with the same content has reached it,
-# whatever branch still carries it: a pull request merged as a rebased or
-# squashed copy leaves the session branch no ancestor of the default
-# branch, so ancestry alone reports every merged record (pandoscope/skills#368).
-unmerged_records() {
-    local dir base ref path
-    dir=$(store_path)
-    base=$(default_ref "$dir")
-    git -C "$dir" rev-parse --verify --quiet "$base" >/dev/null || return 0
-    for ref in $(git -C "$dir" for-each-ref --format='%(refname)' refs/heads refs/remotes/origin); do
-        # The session's own branch, local or pushed, carries no backlog;
-        # with none named, "refs/heads/" matches no ref.
-        case "$ref" in
-            "refs/remotes/$base" | "refs/heads/$session_branch" | "refs/remotes/origin/$session_branch") continue ;;
-        esac
-        while IFS= read -r path; do
-            [ -n "$path" ] || continue
-            # Same blob id = same content; a path the base lacks has none.
-            [ "$(git -C "$dir" rev-parse --verify --quiet "$base:$path" || true)" = "$(git -C "$dir" rev-parse "$ref:$path")" ] && continue
-            echo "$path"
-        done < <(git -C "$dir" diff --name-only --diff-filter=A "$base...$ref" -- decisions/ 2>/dev/null || true)
-    done | sort -u
 }
 
 # The active set as a JSON array of {"id", "rule"}, ready to paste into
@@ -164,7 +134,18 @@ store_mode() {
     fi
     find_session_branch "$dir"
     [ -z "$session_branch" ] || check_session_branch "$dir"
-    unmerged=$(unmerged_records)
+    # unmerged_records names the error and its fix on stderr.
+    # DECISION:SCOPE — the override does not lift this block:
+    # it sets "one session at a time" aside for records that the report names,
+    # and without a base ref the report can name none.
+    if ! unmerged=$(unmerged_records); then
+        echo "store mode: repo, recording blocked (the unmerged records cannot be read; the fix is stated above)"
+        echo "recorded: nothing reaches the store until the base ref verifies; rulings go to the session's target artifact."
+        echo "predictions: from the store's active preference set."
+        echo "unmerged records: not readable until the base ref verifies."
+        echo "decide before the first question: fix the configuration and run mode again, or go on in mode none."
+        return "$NEEDS_DECISION"
+    fi
     if [ -z "$unmerged" ]; then
         echo "store mode: repo"
         echo "recorded: each ruling as a record in the decision store at $dir, on this session's branch, where the session marks its pull request ready, and the merge bot merges it once the store's checks pass; rejection reasons also in the session's target artifact."

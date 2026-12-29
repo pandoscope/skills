@@ -91,7 +91,9 @@ if store=$("$HERE/resolve-store.sh" path 2>/dev/null); then
     # merged must not be overtaken by a second session's. Whether a next
     # session opens over them is the principal's call, put by
     # `resolve-store.sh mode` at its start (recording.md).
-    unmerged=$("$HERE/resolve-store.sh" unmerged || true)
+    # A list that cannot be read fails the check, override or not.
+    # `unmerged` names the error and its fix on stderr.
+    unmerged=$("$HERE/resolve-store.sh" unmerged) || fail=1
     if [ -n "$unmerged" ] && [ -n "$override" ]; then
         echo "check: unmerged records, of this session and of the sessions that were open; the session's pull request lists the open ones:"
         printf '  %s\n' "$unmerged"

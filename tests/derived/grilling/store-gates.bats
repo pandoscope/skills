@@ -133,6 +133,86 @@ record_on_main() {
   [[ "$output" == *"decisions/20260815T000000Z-x.json"* ]]
 }
 
+# pandoscope/skills#359: the records are compared with the store's base
+# ref, so a clone that does not hold it answers nothing about them. An
+# empty list would read as a settled store.
+without_base_ref() {
+  unmerged_record session/1 20260815T000000Z-x.json
+  git -C "$STORE" update-ref -d refs/remotes/origin/main
+}
+
+@test "unmerged on a clone without a base ref fails, naming the ref and the fix" {
+  without_base_ref
+  run "$RESOLVE" unmerged
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"origin/main"* ]]
+  [[ "$output" == *"Fetch the store's default branch"* ]]
+}
+
+@test "unmerged fails, naming the ref, when origin/HEAD names one the clone lacks" {
+  without_base_ref
+  git -C "$STORE" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+  run "$RESOLVE" unmerged
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"origin/trunk"* ]]
+}
+
+@test "mode on a clone without a base ref reports recording blocked, with the error of unmerged" {
+  without_base_ref
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"THE STORE'S BASE REF CANNOT BE VERIFIED"* ]]
+  [[ "$output" == *"origin/main"* ]]
+  [[ "$output" == *"store mode: repo, recording blocked"* ]]
+  [[ "$output" == *"recorded: "* ]]
+  [[ "$output" == *"predictions: "* ]]
+  [[ "$output" == *"unmerged records: "* ]]
+  [[ "$output" != *"nothing blocks recording"* ]]
+}
+
+# The override lifts "one session at a time" for records the report can
+# name. Without a base ref there are none to name.
+@test "mode --override does not unblock a clone without a base ref" {
+  without_base_ref
+  run "$RESOLVE" mode --override "$OVERRIDE"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"recording blocked"* ]]
+}
+
+@test "check.sh on a clone without a base ref fails and shows the error of unmerged" {
+  mksession machine-over-model concrete-case
+  without_base_ref
+  run "$SKILL/check.sh" "$TEST_DIR/s.json"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"THE STORE'S BASE REF CANNOT BE VERIFIED"* ]]
+  [[ "$output" == *"origin/main"* ]]
+  [[ "$output" != *"residue"* ]]
+}
+
+@test "check.sh --override does not pass a clone without a base ref" {
+  mksession machine-over-model concrete-case
+  without_base_ref
+  run "$SKILL/check.sh" "$TEST_DIR/s.json" --override "$OVERRIDE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"THE STORE'S BASE REF CANNOT BE VERIFIED"* ]]
+}
+
+# The default branch need not be main: origin/HEAD names it.
+@test "a base that origin/HEAD alone names answers as a settled store" {
+  mksession machine-over-model concrete-case
+  git -C "$STORE" update-ref refs/remotes/origin/trunk HEAD
+  git -C "$STORE" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+  git -C "$STORE" update-ref -d refs/remotes/origin/main
+  run "$RESOLVE" unmerged
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run "$RESOLVE" mode
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing blocks recording"* ]]
+  run "$SKILL/check.sh" "$TEST_DIR/s.json"
+  [ "$status" -eq 0 ]
+}
+
 @test "check.sh accepts citations by the store's rule ids" {
   mksession machine-over-model concrete-case
   run "$SKILL/check.sh" "$TEST_DIR/s.json"
@@ -402,12 +482,13 @@ unmerged_record() {
 # runs that hook, with the token cap its configuration names and with
 # no allowlist.
 @test "resolve-store.sh and its library stay under the repo's bash code-line limit" {
-  [ -f "$SKILL/store-lib.sh" ] && [ -f "$SKILL/session-branch-lib.sh" ]
+  [ -f "$SKILL/store-lib.sh" ] && [ -f "$SKILL/session-branch-lib.sh" ] && [ -f "$SKILL/unmerged-lib.sh" ]
   cap=$(sed -n 's/.*check_file_length\.py --max-tokens \([0-9][0-9]*\).*/\1/p' "$REPO_ROOT/.pre-commit-config.yaml")
   [ -n "$cap" ]
   cd "$REPO_ROOT"
   run python3 scripts/check_file_length.py --max-tokens "$cap" --allowlist /dev/null \
-    derived/grilling/resolve-store.sh derived/grilling/store-lib.sh derived/grilling/session-branch-lib.sh
+    derived/grilling/resolve-store.sh derived/grilling/store-lib.sh derived/grilling/session-branch-lib.sh \
+    derived/grilling/unmerged-lib.sh
   [ "$status" -eq 0 ] || { echo "$output"; false; }
 }
 
