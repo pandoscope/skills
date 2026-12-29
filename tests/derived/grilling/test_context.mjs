@@ -148,3 +148,10 @@ test("a heading renders below the section heading, other text as paragraphs", ()
     "<h3>Store</h3><h4>Limits</h4><h6>Deepest</h6><p>One node.</p><p>#527 is open.</p>",
   );
 });
+
+red.fails("a code block keeps its lines as written, fenced or indented", () => {
+  assert.equal(
+    shownContext("Run:\n```sh\n# not a heading\n  indented\n```\n\n    make test\n\n    make lint\n\n~~~~\n~~~\nnever closed"),
+    "<p>Run:</p><pre><code># not a heading\n  indented</code></pre><pre><code>make test\n\nmake lint</code></pre><pre><code>~~~\nnever closed</code></pre>",
+  );
+});
