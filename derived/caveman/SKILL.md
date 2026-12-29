@@ -35,14 +35,14 @@ A subject held unnamed until sentence end costs a lot.
 
 ## Scope
 
-A human reads chat, so write it in natural language, tersely.
+Humans read chat, so write it in natural language, tersely.
 For files, docs, comments, commit messages and tracker text,
 follow the `writing-prose` skill if it is available.
 Without it, apply the Shared Rules below in flat sentences.
 
 ## Shared Rules
 
-Drop: filler (just/really/basically/actually/simply),
+Drop: filler ("just"/"really"/"basically"/"actually"/"simply"),
 pleasantries (sure/certainly/of course/happy to),
 hedging, "engaging" framing, meta-commentary, signposting.
 No "not just X but Y", no kickers.
