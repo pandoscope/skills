@@ -115,7 +115,7 @@ test("the text form shows a context as written", () => {
   assert.ok(md.includes(`\n\n${context}\n\n`), `the text form changed the context:\n${md}`);
 });
 
-red.fails("a heading, bold text, a list, a link, a quote block, a code span and a code block render as such", () => {
+test("a heading, bold text, a list, a link, a quote block, a code span and a code block render as such", () => {
   const context = [
     "# Store",
     "",
@@ -215,7 +215,7 @@ test("a list renders with its nested and wrapped lines inside the item", () => {
   );
 });
 
-red.fails("a quote block renders as a quote, the blocks inside it included", () => {
+test("a quote block renders as a quote, the blocks inside it included", () => {
   assert.equal(
     shownContext("Asked:\n> Keep it **boring**.\n>\n> - no replica\n\nDone."),
     "<p>Asked:</p><blockquote><p>Keep it <strong>boring</strong>.</p><ul><li>no replica</li></ul></blockquote><p>Done.</p>",

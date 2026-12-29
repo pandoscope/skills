@@ -133,6 +133,11 @@
   .context-text :is(ul, ol) {
     padding-left: 1.4rem;
   }
+  .context-text blockquote {
+    border-left: 3px solid var(--border);
+    padding-left: 0.6rem;
+    color: var(--muted);
+  }
   .context-text :is(h3, h4, h5, h6) {
     font-size: 1rem;
   }
@@ -569,11 +574,12 @@ return changed;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const INDENTED = /^ {4}/;
+const QUOTE = /^ {0,3}>[ \t]?/;
 const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)|\[((?:[^[\]]|\[[^[\]]*\])*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\*\*(?=\S)([\s\S]*?\S)\*\*|(?<!\w)__(?=\S)([\s\S]*?\S)__(?!\w)/g;
 const LINK_TARGET = /^(?:https?|mailto):/i;
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
 const FIRST_ITEM = /^ {0,3}(?:[-*+]|1[.)])[ \t]/;
-const startsBlock = (line) => HEADING.test(line) || FENCE.test(line) || FIRST_ITEM.test(line);
+const startsBlock = (line) => HEADING.test(line) || FENCE.test(line) || QUOTE.test(line) || FIRST_ITEM.test(line);
 const indentOf = (line) => line.search(/\S|$/);
 function appendMarkdown(parent, source) {
 appendBlocks(parent, source.split(/\r?\n/));
@@ -589,6 +595,8 @@ else if (INDENTED.test(lines[at]))
 at = appendIndentedCode(parent, lines, at);
 else if (HEADING.test(lines[at]))
 at = appendHeading(parent, lines, at);
+else if (QUOTE.test(lines[at]))
+at = appendQuote(parent, lines, at);
 else if (ITEM.test(lines[at]))
 at = appendList(parent, lines, at);
 else
@@ -618,6 +626,13 @@ return next;
 }
 function appendCodeBlock(parent, code) {
 appendElement(appendElement(parent, "pre"), "code", code);
+}
+function appendQuote(parent, lines, at) {
+let next = at;
+while (next < lines.length && QUOTE.test(lines[next]))
+next += 1;
+appendBlocks(appendElement(parent, "blockquote"), lines.slice(at, next).map((line) => line.replace(QUOTE, "")));
+return next;
 }
 function appendList(parent, lines, at) {
 const [, indent, first] = ITEM.exec(lines[at]);

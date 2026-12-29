@@ -15,6 +15,7 @@ const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 /** A backtick fence's info string holds no backtick; "```x```" is a code span. */
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const INDENTED = /^ {4}/;
+const QUOTE = /^ {0,3}>[ \t]?/;
 /**
  * The inline elements:
  * a code span (a run of backticks, closed by a run of the same length),
@@ -35,7 +36,7 @@ const ITEM = /^( *)([-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
 const FIRST_ITEM = /^ {0,3}(?:[-*+]|1[.)])[ \t]/;
 
 /** Whether `line` starts a block that ends a paragraph before it. */
-const startsBlock = (line: string) => HEADING.test(line) || FENCE.test(line) || FIRST_ITEM.test(line);
+const startsBlock = (line: string) => HEADING.test(line) || FENCE.test(line) || QUOTE.test(line) || FIRST_ITEM.test(line);
 /** The number of characters before the line's first visible one. */
 const indentOf = (line: string) => line.search(/\S|$/);
 
@@ -62,6 +63,7 @@ function appendBlocks(parent: HTMLElement, lines: string[]): void {
     else if (FENCE.test(lines[at])) at = appendFencedCode(parent, lines, at);
     else if (INDENTED.test(lines[at])) at = appendIndentedCode(parent, lines, at);
     else if (HEADING.test(lines[at])) at = appendHeading(parent, lines, at);
+    else if (QUOTE.test(lines[at])) at = appendQuote(parent, lines, at);
     else if (ITEM.test(lines[at])) at = appendList(parent, lines, at);
     else at = appendParagraph(parent, lines, at);
   }
@@ -123,6 +125,25 @@ function appendIndentedCode(parent: HTMLElement, lines: string[], at: number): n
  */
 function appendCodeBlock(parent: HTMLElement, code: string): void {
   appendElement(appendElement(parent, "pre"), "code", code);
+}
+
+/**
+ * Append a quote block:
+ * the lines that start with ">", read as Markdown without it.
+ *
+ * @param parent - The element the quote is appended to.
+ * @param lines - Markdown lines.
+ * @param at - Index of the quote's first line.
+ * @returns Index of the line after the quote.
+ */
+function appendQuote(parent: HTMLElement, lines: string[], at: number): number {
+  let next = at;
+  while (next < lines.length && QUOTE.test(lines[next])) next += 1;
+  appendBlocks(
+    appendElement(parent, "blockquote"),
+    lines.slice(at, next).map((line) => line.replace(QUOTE, "")),
+  );
+  return next;
 }
 
 /**
