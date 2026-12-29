@@ -186,7 +186,7 @@ test("a link of another scheme shows as written", () => {
   assert.equal(shownContext(context), `<p>${context}</p>`);
 });
 
-test("a list renders with its nested and wrapped lines inside the item", () => {
+red.fails("a list renders with its nested and wrapped lines inside the item", () => {
   const context = [
     "Two things:",
     "- the **store**",
@@ -209,9 +209,9 @@ test("a list renders with its nested and wrapped lines inside the item", () => {
   assert.equal(
     shownContext(context),
     "<p>Two things:</p>" +
-      "<ul><li>the <strong>store</strong>\nstays local<ul><li>no replica</li></ul></li><li>the cache</li></ul>" +
+      "<ul><li>the <strong>store</strong><br>stays local<ul><li>no replica</li></ul></li><li>the cache</li></ul>" +
       '<ol start="3"><li>third</li><li>fourth<pre><code>make test</code></pre></li></ol>' +
-      "<p>Released in\n2024. Still in use.</p>",
+      "<p>Released in<br>2024. Still in use.</p>",
   );
 });
 
@@ -219,5 +219,14 @@ test("a quote block renders as a quote, the blocks inside it included", () => {
   assert.equal(
     shownContext("Asked:\n> Keep it **boring**.\n>\n> - no replica\n\nDone."),
     "<p>Asked:</p><blockquote><p>Keep it <strong>boring</strong>.</p><ul><li>no replica</li></ul></blockquote><p>Done.</p>",
+  );
+});
+
+// An author breaks a context's lines on purpose,
+// with or without the two spaces or the backslash that Markdown asks for.
+red.fails("every line break of a context shows as one", () => {
+  assert.equal(
+    shownContext("Limits:  \none node\\\nno replica\n\n- **no\n  backup**\n\n`psql\n--version`"),
+    "<p>Limits:<br>one node<br>no replica</p><ul><li><strong>no<br>backup</strong></li></ul><p><code>psql --version</code></p>",
   );
 });
