@@ -12,6 +12,12 @@
  */
 
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
+/** A backtick fence's info string holds no backtick; "```x```" is a code span. */
+const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+const INDENTED = /^ {4}/;
+
+/** Whether `line` starts a block that ends a paragraph before it. */
+const startsBlock = (line: string) => HEADING.test(line) || FENCE.test(line);
 
 /**
  * Append `source`, read as Markdown, to `parent`.
@@ -33,6 +39,8 @@ function appendBlocks(parent: HTMLElement, lines: string[]): void {
   let at = 0;
   while (at < lines.length) {
     if (!lines[at].trim()) at += 1;
+    else if (FENCE.test(lines[at])) at = appendFencedCode(parent, lines, at);
+    else if (INDENTED.test(lines[at])) at = appendIndentedCode(parent, lines, at);
     else if (HEADING.test(lines[at])) at = appendHeading(parent, lines, at);
     else at = appendParagraph(parent, lines, at);
   }
@@ -54,6 +62,49 @@ function appendHeading(parent: HTMLElement, lines: string[], at: number): number
 }
 
 /**
+ * Append a fenced code block.
+ * A fence that is never closed holds every line after it.
+ *
+ * @param parent - The element the block is appended to.
+ * @param lines - Markdown lines.
+ * @param at - Index of the opening fence.
+ * @returns Index of the line after the closing fence.
+ */
+function appendFencedCode(parent: HTMLElement, lines: string[], at: number): number {
+  const fence = FENCE.exec(lines[at])![1];
+  const closing = new RegExp(`^ {0,3}${fence}${fence[0]}*[ \\t]*$`);
+  let next = at + 1;
+  while (next < lines.length && !closing.test(lines[next])) next += 1;
+  appendCodeBlock(parent, lines.slice(at + 1, next).join("\n"));
+  return next + 1;
+}
+
+/**
+ * Append a code block of lines indented by four spaces.
+ *
+ * @param parent - The element the block is appended to.
+ * @param lines - Markdown lines.
+ * @param at - Index of the block's first line.
+ * @returns Index of the line after the block.
+ */
+function appendIndentedCode(parent: HTMLElement, lines: string[], at: number): number {
+  let next = at;
+  while (next < lines.length && (INDENTED.test(lines[next]) || !lines[next].trim())) next += 1;
+  appendCodeBlock(parent, lines.slice(at, next).map((line) => line.slice(4)).join("\n").trimEnd());
+  return next;
+}
+
+/**
+ * Append `code` as a preformatted block.
+ *
+ * @param parent - The element the block is appended to.
+ * @param code - The block's text.
+ */
+function appendCodeBlock(parent: HTMLElement, code: string): void {
+  appendElement(appendElement(parent, "pre", ""), "code", code);
+}
+
+/**
  * Append one paragraph: every line up to a blank one or the next block.
  *
  * @param parent - The element the paragraph is appended to.
@@ -64,7 +115,7 @@ function appendHeading(parent: HTMLElement, lines: string[], at: number): number
 function appendParagraph(parent: HTMLElement, lines: string[], at: number): number {
   const text = [lines[at].trim()];
   let next = at + 1;
-  while (next < lines.length && lines[next].trim() && !HEADING.test(lines[next])) {
+  while (next < lines.length && lines[next].trim() && !startsBlock(lines[next])) {
     text.push(lines[next].trim());
     next += 1;
   }

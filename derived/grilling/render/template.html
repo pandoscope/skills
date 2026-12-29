@@ -130,6 +130,12 @@
   .context-text :is(h3, h4, h5, h6) {
     font-size: 1rem;
   }
+  .context-text pre {
+    overflow-x: auto;
+    background: var(--bg);
+    border-radius: 6px;
+    padding: 0.35rem 0.55rem;
+  }
   .options {
     list-style: none;
     margin: 0;
@@ -554,6 +560,9 @@ function answersSince(current, copied) {
 }
 
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
+const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+const INDENTED = /^ {4}/;
+const startsBlock = (line) => HEADING.test(line) || FENCE.test(line);
 function appendMarkdown(parent, source) {
     appendBlocks(parent, source.split(/\r?\n/));
 }
@@ -562,6 +571,10 @@ function appendBlocks(parent, lines) {
     while (at < lines.length) {
         if (!lines[at].trim())
             at += 1;
+        else if (FENCE.test(lines[at]))
+            at = appendFencedCode(parent, lines, at);
+        else if (INDENTED.test(lines[at]))
+            at = appendIndentedCode(parent, lines, at);
         else if (HEADING.test(lines[at]))
             at = appendHeading(parent, lines, at);
         else
@@ -573,10 +586,29 @@ function appendHeading(parent, lines, at) {
     appendElement(parent, `h${Math.min(marks.length + 2, 6)}`, text ?? "");
     return at + 1;
 }
+function appendFencedCode(parent, lines, at) {
+    const fence = FENCE.exec(lines[at])[1];
+    const closing = new RegExp(`^ {0,3}${fence}${fence[0]}*[ \\t]*$`);
+    let next = at + 1;
+    while (next < lines.length && !closing.test(lines[next]))
+        next += 1;
+    appendCodeBlock(parent, lines.slice(at + 1, next).join("\n"));
+    return next + 1;
+}
+function appendIndentedCode(parent, lines, at) {
+    let next = at;
+    while (next < lines.length && (INDENTED.test(lines[next]) || !lines[next].trim()))
+        next += 1;
+    appendCodeBlock(parent, lines.slice(at, next).map((line) => line.slice(4)).join("\n").trimEnd());
+    return next;
+}
+function appendCodeBlock(parent, code) {
+    appendElement(appendElement(parent, "pre", ""), "code", code);
+}
 function appendParagraph(parent, lines, at) {
     const text = [lines[at].trim()];
     let next = at + 1;
-    while (next < lines.length && lines[next].trim() && !HEADING.test(lines[next])) {
+    while (next < lines.length && lines[next].trim() && !startsBlock(lines[next])) {
         text.push(lines[next].trim());
         next += 1;
     }
