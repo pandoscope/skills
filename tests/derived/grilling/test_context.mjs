@@ -186,7 +186,7 @@ test("a link of another scheme shows as written", () => {
   assert.equal(shownContext(context), `<p>${context}</p>`);
 });
 
-red.fails("a list renders with its nested and wrapped lines inside the item", () => {
+test("a list renders with its nested and wrapped lines inside the item", () => {
   const context = [
     "Two things:",
     "- the **store**",

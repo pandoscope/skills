@@ -29,9 +29,15 @@ const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)|\[((?:[^[\]]|\[[^[\]]*\])*)
  * so such a link stays the text the context holds.
  */
 const LINK_TARGET = /^(?:https?|mailto):/i;
+/** A list item: its indent, then a bullet or a number. */
+const ITEM = /^( *)([-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
+/** A bullet, or the number 1: the items that may follow a paragraph directly. */
+const FIRST_ITEM = /^ {0,3}(?:[-*+]|1[.)])[ \t]/;
 
 /** Whether `line` starts a block that ends a paragraph before it. */
-const startsBlock = (line: string) => HEADING.test(line) || FENCE.test(line);
+const startsBlock = (line: string) => HEADING.test(line) || FENCE.test(line) || FIRST_ITEM.test(line);
+/** The number of characters before the line's first visible one. */
+const indentOf = (line: string) => line.search(/\S|$/);
 
 /**
  * Append `source`, read as Markdown, to `parent`.
@@ -56,6 +62,7 @@ function appendBlocks(parent: HTMLElement, lines: string[]): void {
     else if (FENCE.test(lines[at])) at = appendFencedCode(parent, lines, at);
     else if (INDENTED.test(lines[at])) at = appendIndentedCode(parent, lines, at);
     else if (HEADING.test(lines[at])) at = appendHeading(parent, lines, at);
+    else if (ITEM.test(lines[at])) at = appendList(parent, lines, at);
     else at = appendParagraph(parent, lines, at);
   }
 }
@@ -116,6 +123,51 @@ function appendIndentedCode(parent: HTMLElement, lines: string[], at: number): n
  */
 function appendCodeBlock(parent: HTMLElement, code: string): void {
   appendElement(appendElement(parent, "pre"), "code", code);
+}
+
+/**
+ * Append a list: the items of one indent and one kind.
+ * An item holds its own line and the lines indented further than its marker,
+ * so that a wrapped line, a nested list or a code block stays inside it.
+ *
+ * @param parent - The element the list is appended to.
+ * @param lines - Markdown lines.
+ * @param at - Index of the first item.
+ * @returns Index of the line after the list.
+ */
+function appendList(parent: HTMLElement, lines: string[], at: number): number {
+  const [, indent, first] = ITEM.exec(lines[at])!;
+  const ordered = /\d/.test(first);
+  const list = appendElement(parent, ordered ? "ol" : "ul");
+  if (ordered) list.setAttribute("start", String(parseInt(first, 10)));
+
+  let next = at;
+  let item: RegExpExecArray | null;
+  while ((item = ITEM.exec(lines[next] ?? "")) && item[1] === indent && /\d/.test(item[2]) === ordered) {
+    const column = item[0].length;
+    const body = [lines[next].slice(column)];
+    next += 1;
+    while (next < lines.length && (!lines[next].trim() || indentOf(lines[next]) > indent.length)) {
+      body.push(lines[next].slice(Math.min(indentOf(lines[next]), column)));
+      next += 1;
+    }
+    appendItem(list, body);
+  }
+  return next;
+}
+
+/**
+ * Append one list item.
+ *
+ * @param list - The list the item is appended to.
+ * @param body - The item's lines, without its marker and indent.
+ */
+function appendItem(list: HTMLElement, body: string[]): void {
+  const item = appendElement(list, "li");
+  appendBlocks(item, body);
+  // The item's own text is its content, not a paragraph inside it.
+  const first = item.firstElementChild;
+  if (first?.tagName === "P") first.replaceWith(...first.childNodes);
 }
 
 /**

@@ -130,6 +130,9 @@
   .context-text a {
     color: var(--accent);
   }
+  .context-text :is(ul, ol) {
+    padding-left: 1.4rem;
+  }
   .context-text :is(h3, h4, h5, h6) {
     font-size: 1rem;
   }
@@ -568,7 +571,10 @@ const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const INDENTED = /^ {4}/;
 const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)|\[((?:[^[\]]|\[[^[\]]*\])*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\*\*(?=\S)([\s\S]*?\S)\*\*|(?<!\w)__(?=\S)([\s\S]*?\S)__(?!\w)/g;
 const LINK_TARGET = /^(?:https?|mailto):/i;
-const startsBlock = (line) => HEADING.test(line) || FENCE.test(line);
+const ITEM = /^( *)([-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
+const FIRST_ITEM = /^ {0,3}(?:[-*+]|1[.)])[ \t]/;
+const startsBlock = (line) => HEADING.test(line) || FENCE.test(line) || FIRST_ITEM.test(line);
+const indentOf = (line) => line.search(/\S|$/);
 function appendMarkdown(parent, source) {
     appendBlocks(parent, source.split(/\r?\n/));
 }
@@ -583,6 +589,8 @@ function appendBlocks(parent, lines) {
             at = appendIndentedCode(parent, lines, at);
         else if (HEADING.test(lines[at]))
             at = appendHeading(parent, lines, at);
+        else if (ITEM.test(lines[at]))
+            at = appendList(parent, lines, at);
         else
             at = appendParagraph(parent, lines, at);
     }
@@ -610,6 +618,33 @@ function appendIndentedCode(parent, lines, at) {
 }
 function appendCodeBlock(parent, code) {
     appendElement(appendElement(parent, "pre"), "code", code);
+}
+function appendList(parent, lines, at) {
+    const [, indent, first] = ITEM.exec(lines[at]);
+    const ordered = /\d/.test(first);
+    const list = appendElement(parent, ordered ? "ol" : "ul");
+    if (ordered)
+        list.setAttribute("start", String(parseInt(first, 10)));
+    let next = at;
+    let item;
+    while ((item = ITEM.exec(lines[next] ?? "")) && item[1] === indent && /\d/.test(item[2]) === ordered) {
+        const column = item[0].length;
+        const body = [lines[next].slice(column)];
+        next += 1;
+        while (next < lines.length && (!lines[next].trim() || indentOf(lines[next]) > indent.length)) {
+            body.push(lines[next].slice(Math.min(indentOf(lines[next]), column)));
+            next += 1;
+        }
+        appendItem(list, body);
+    }
+    return next;
+}
+function appendItem(list, body) {
+    const item = appendElement(list, "li");
+    appendBlocks(item, body);
+    const first = item.firstElementChild;
+    if (first?.tagName === "P")
+        first.replaceWith(...first.childNodes);
 }
 function appendParagraph(parent, lines, at) {
     const text = [lines[at].trim()];
