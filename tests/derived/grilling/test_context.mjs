@@ -142,7 +142,7 @@ red.fails("a heading, bold text, a list, a link, a quote block, a code span and 
 });
 
 // "#527" starts a line in many a context and is no heading.
-red.fails("a heading renders below the section heading, other text as paragraphs", () => {
+test("a heading renders below the section heading, other text as paragraphs", () => {
   assert.equal(
     shownContext("# Store\n\n## Limits ##\n###### Deepest\n\nOne node.\n\n#527 is open."),
     "<h3>Store</h3><h4>Limits</h4><h6>Deepest</h6><p>One node.</p><p>#527 is open.</p>",

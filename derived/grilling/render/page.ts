@@ -16,6 +16,7 @@
 import { buildViewModel } from "./view-model.ts";
 import type { QuestionViewModel } from "./view-model.ts";
 import { reasonPrompts, exportAnswer, answersSince } from "./answers.ts";
+import { appendMarkdown } from "./markdown.ts";
 import type { ExportedAnswers } from "./answers.ts";
 import type { GrillingSession, AnswerState } from "./decision-context.ts";
 
@@ -246,7 +247,9 @@ class GrillingPage {
     if (q.context) {
       const context = el("section", "context");
       context.append(el("h2", "section-heading", "Context"));
-      context.append(el("p", "context-text", q.context));
+      const text = el("div", "context-text");
+      appendMarkdown(text, q.context);
+      context.append(text);
       this.root.append(context);
     }
 

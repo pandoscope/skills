@@ -1,6 +1,6 @@
 /**
  * Template build: compiles the client renderer (page.ts + view-model.ts
- * + answers.ts)
+ * + answers.ts + markdown.ts)
  * with tsc and inlines it into template.src.html, producing template.html.
  *
  * Usage:
@@ -8,14 +8,15 @@
  *
  * template.html is committed (artifact pages must be self-contained, so
  * the script has to be inline); this build is its declared, mechanical
- * update path. Run it after changing page.ts, view-model.ts, answers.ts, or
- * template.src.html.
+ * update path. Run it after changing page.ts, view-model.ts, answers.ts,
+ * markdown.ts, or template.src.html.
  *
  * DECISION:ARCH — the browser script is "bundled" by compiling with tsc
- * (already in the toolchain, hermetic) and concatenating the three known
+ * (already in the toolchain, hermetic) and concatenating the known
  * modules with their import/export statements stripped, instead of adding
  * a bundler dependency fetched over the network. Acceptable because the
- * client graph is fixed at three files; revisit if it grows.
+ * client graph is a short list of modules that compileClientScript names;
+ * revisit if it grows further.
  *
  * DECISION:ARCH — the compiled script drops its comments
  * (--removeComments): the comments live in the sources, and with them
@@ -55,9 +56,8 @@ function compileClientScript(): string {
       { encoding: "utf8", cwd: outDir },
     );
     // Emitted order matters only for declarations page.ts uses at load
-    // time; view-model.js and answers.js must precede page.js in the
-    // concatenation.
-    const script = ["view-model.js", "answers.js", "page.js"]
+    // time; the other modules must precede page.js in the concatenation.
+    const script = ["view-model.js", "answers.js", "markdown.js", "page.js"]
       .map((name) => stripModuleSyntax(readFileSync(join(outDir, name), "utf8"), name))
       .join("\n");
     return `(() => {\n"use strict";\n${script}\n})();`;
@@ -99,7 +99,7 @@ const banner = [
   "<!DOCTYPE html>",
   "<!--",
   "  GENERATED FILE - do not edit.",
-  "  Source: template.src.html + page.ts + view-model.ts + answers.ts.",
+  "  Source: template.src.html + page.ts + view-model.ts + answers.ts + markdown.ts.",
   "  Rebuild: make grilling-template (runs build.ts in this directory).",
   "-->",
   "",
