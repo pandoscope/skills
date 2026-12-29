@@ -63,13 +63,15 @@ handoff_composed_listed() {
 # fix), when the hooks file is unusable, lacks an entry or lists a
 # script that cannot run. The fix names each missing entry and the file
 # it belongs in; the finding names each script that cannot run, with its
-# path. A missing entry is the hooks file's to carry: one merged into
+# path. One failure carries both, so a missing entry hides no script.
+# A missing entry is the hooks file's to carry: one merged into
 # settings.json would run twice once the hooks file gains it.
 handoff_composed_registration() {
     local settings=$1 hooks=$2 skill=$3 need_verify=$4 need_guard=$5
     local verify_entry="{\"matcher\": \"compact\", \"command\": \"$skill/verify.sh\"}"
     local guard_entry="{\"command\": \"$skill/guard.sh\"}"
     local dispatch_verify=0 dispatch_guard=0 found="" missing="" why broken
+    local headline="" finding="" fix=""
     if handoff_dispatches "$settings" SessionStart; then
         dispatch_verify=1
     fi
@@ -104,15 +106,17 @@ handoff_composed_registration() {
         fi
     fi
     if [ -n "$missing" ]; then
-        printf '%s\n' "HOOKS NOT IN THE REINSET HOOKS FILE" \
-            "$settings reaches the hooks through reinset-hook.sh, and its hooks file $hooks lacks an entry" \
-            "add to $hooks: $missing"
-        return 1
+        headline="HOOKS NOT IN THE REINSET HOOKS FILE"
+        finding="$settings reaches the hooks through reinset-hook.sh, and its hooks file $hooks lacks an entry"
+        fix="add to $hooks: $missing"
     fi
     if broken=$(handoff_unrunnable_among "$(handoff_composed_listed "$hooks" "$skill")"); then
-        printf '%s\n' "HOOK SCRIPT CANNOT RUN" \
-            "$hooks registers a hook that never runs: $broken" \
-            "make each path an executable file, or register the path of one"
+        headline="${headline:+$headline, }HOOK SCRIPT CANNOT RUN"
+        finding="${finding:+$finding ; }$hooks registers a hook that never runs: $broken"
+        fix="${fix:+$fix ; }make each path an executable file, or register the path of one"
+    fi
+    if [ -n "$headline" ]; then
+        printf '%s\n' "$headline" "$finding" "$fix"
         return 1
     fi
     echo "$found"

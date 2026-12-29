@@ -571,6 +571,15 @@ home_scripts() {
   [[ "$output" != *"guard.sh"* ]]
 }
 
+@test "check names a missing entry and the script that cannot run together" {
+  registered_scripts
+  chmod -x "$REG/guard.sh"
+  check_dispatched "" "$REG/guard.sh"
+  refused "$REG/guard.sh is not executable"
+  [[ "$output" == *"NOT IN THE REINSET HOOKS FILE"* ]]
+  [[ "$output" == *"SessionStart += "*"handoff-persisting/verify.sh"* ]]
+}
+
 # --- mark.sh path handling (skills#174) ---------------------------
 
 @test "a relative handoff path is stored absolute, so verify reads it from any cwd" {
