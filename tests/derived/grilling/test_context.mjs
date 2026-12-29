@@ -214,3 +214,10 @@ test("a list renders with its nested and wrapped lines inside the item", () => {
       "<p>Released in\n2024. Still in use.</p>",
   );
 });
+
+red.fails("a quote block renders as a quote, the blocks inside it included", () => {
+  assert.equal(
+    shownContext("Asked:\n> Keep it **boring**.\n>\n> - no replica\n\nDone."),
+    "<p>Asked:</p><blockquote><p>Keep it <strong>boring</strong>.</p><ul><li>no replica</li></ul></blockquote><p>Done.</p>",
+  );
+});
