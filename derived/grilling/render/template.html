@@ -127,6 +127,9 @@
   .context-text :first-child {
     margin-top: 0;
   }
+  .context-text a {
+    color: var(--accent);
+  }
   .context-text :is(h3, h4, h5, h6) {
     font-size: 1rem;
   }
@@ -563,7 +566,8 @@ function answersSince(current, copied) {
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const INDENTED = /^ {4}/;
-const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)|\*\*(?=\S)([\s\S]*?\S)\*\*|(?<!\w)__(?=\S)([\s\S]*?\S)__(?!\w)/g;
+const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)|\[((?:[^[\]]|\[[^[\]]*\])*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\*\*(?=\S)([\s\S]*?\S)\*\*|(?<!\w)__(?=\S)([\s\S]*?\S)__(?!\w)/g;
+const LINK_TARGET = /^(?:https?|mailto):/i;
 const startsBlock = (line) => HEADING.test(line) || FENCE.test(line);
 function appendMarkdown(parent, source) {
     appendBlocks(parent, source.split(/\r?\n/));
@@ -620,15 +624,26 @@ function appendParagraph(parent, lines, at) {
 function appendInline(parent, text) {
     let end = 0;
     for (const match of text.matchAll(INLINE)) {
-        const [all, , code, starred, underscored] = match;
+        const [all, , code, label, url, starred, underscored] = match;
         parent.append(text.slice(end, match.index));
         if (code !== undefined)
             appendElement(parent, "code", code.replace(/^ (.*) $/, "$1"));
-        else
+        else if (url === undefined)
             appendInline(appendElement(parent, "strong"), starred ?? underscored);
+        else if (LINK_TARGET.test(url))
+            appendLink(parent, url, label);
+        else
+            parent.append(all);
         end = match.index + all.length;
     }
     parent.append(text.slice(end));
+}
+function appendLink(parent, url, label) {
+    const link = appendElement(parent, "a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener";
+    appendInline(link, label);
 }
 function appendElement(parent, tag, text = "") {
     const node = document.createElement(tag);

@@ -171,7 +171,7 @@ test("bold text renders as strong, a code span inside it included", () => {
   );
 });
 
-red.fails("a web or mail link renders as a link that opens in a new tab", () => {
+test("a web or mail link renders as a link that opens in a new tab", () => {
   assert.equal(
     shownContext("See [the **wiki**](https://en.wikipedia.org/wiki/Foo_(bar)) or [`mail`](mailto:a@example.com)."),
     '<p>See <a href="https://en.wikipedia.org/wiki/Foo_(bar)" target="_blank" rel="noopener">the <strong>wiki</strong></a>' +

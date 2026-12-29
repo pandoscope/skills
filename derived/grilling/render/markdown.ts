@@ -18,9 +18,17 @@ const INDENTED = /^ {4}/;
 /**
  * The inline elements:
  * a code span (a run of backticks, closed by a run of the same length),
+ * a link,
  * then bold in stars or in underscores, which count only around whole words.
  */
-const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)|\*\*(?=\S)([\s\S]*?\S)\*\*|(?<!\w)__(?=\S)([\s\S]*?\S)__(?!\w)/g;
+const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)|\[((?:[^[\]]|\[[^[\]]*\])*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\*\*(?=\S)([\s\S]*?\S)\*\*|(?<!\w)__(?=\S)([\s\S]*?\S)__(?!\w)/g;
+/**
+ * DECISION:SEC — a link in a context opens a web or mail address only.
+ * Any other target could run in the page ("javascript:")
+ * or lead nowhere from a published page,
+ * so such a link stays the text the context holds.
+ */
+const LINK_TARGET = /^(?:https?|mailto):/i;
 
 /** Whether `line` starts a block that ends a paragraph before it. */
 const startsBlock = (line: string) => HEADING.test(line) || FENCE.test(line);
@@ -138,14 +146,31 @@ function appendParagraph(parent: HTMLElement, lines: string[], at: number): numb
 function appendInline(parent: HTMLElement, text: string): void {
   let end = 0;
   for (const match of text.matchAll(INLINE)) {
-    const [all, , code, starred, underscored] = match;
+    const [all, , code, label, url, starred, underscored] = match;
     parent.append(text.slice(end, match.index));
     // One space on each side only keeps a backtick apart from the fence.
     if (code !== undefined) appendElement(parent, "code", code.replace(/^ (.*) $/, "$1"));
-    else appendInline(appendElement(parent, "strong"), starred ?? underscored);
+    else if (url === undefined) appendInline(appendElement(parent, "strong"), starred ?? underscored);
+    else if (LINK_TARGET.test(url)) appendLink(parent, url, label);
+    else parent.append(all);
     end = match.index + all.length;
   }
   parent.append(text.slice(end));
+}
+
+/**
+ * Append a link that opens in a new tab.
+ *
+ * @param parent - The element the link is appended to.
+ * @param url - The link's target.
+ * @param label - The link's text, which may hold inline elements.
+ */
+function appendLink(parent: HTMLElement, url: string, label: string): void {
+  const link = appendElement(parent, "a") as HTMLAnchorElement;
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener";
+  appendInline(link, label);
 }
 
 /**
