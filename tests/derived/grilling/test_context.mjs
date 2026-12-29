@@ -178,3 +178,10 @@ test("a web or mail link renders as a link that opens in a new tab", () => {
       ' or <a href="mailto:a@example.com" target="_blank" rel="noopener"><code>mail</code></a>.</p>',
   );
 });
+
+// Guard: a context is data, so a link in it must not run script in the page.
+test("a link of another scheme shows as written", () => {
+  const context = "[a](javascript:alert(1)) [b](JavaScript:alert) [c](data:text/html,x) [d](/relative) [e](#top)";
+
+  assert.equal(shownContext(context), `<p>${context}</p>`);
+});
