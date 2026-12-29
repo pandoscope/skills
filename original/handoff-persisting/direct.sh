@@ -8,29 +8,43 @@
 #
 # handoff_registered_paths <settings> <name>: prints, one per line, the
 # words that hold <name> in the hook commands of <settings>: the paths
-# those registrations run, with ~ and the variables of this shell
-# expanded. A variable this shell does not set stays as written, so its
-# path fails as one that does not exist. Returns 1, the reason on stderr,
-# when python3 is missing or <settings> is no settings file.
+# those registrations run, with the variables of this shell expanded,
+# and a ~ where the shell that runs the hook expands it: at the start of
+# a word, with no quote or backslash before the first /. A variable this
+# shell does not set stays as written, so its path fails as one that
+# does not exist. Returns 1, the reason on stderr, when python3 is
+# missing or <settings> is no settings file.
 handoff_registered_paths() {
     if ! command -v python3 >/dev/null; then
         echo "no python3 to read $1" >&2
         return 1
     fi
     python3 -I - "$1" "$2" <<'PY'
-import json, os, shlex, sys
+import json, os, re, shlex, sys
 path, name = sys.argv[1:3]
+# shlex removes the quotes, and with them what tells whether a ~ expands.
+# So each ~ that can expand becomes MARK first. The pattern also matches
+# quoted and escaped stretches, to step over the ~ inside them.
+MARK = "\0"
+TILDE = re.compile(
+    r"""'[^']*'|"(?:\\.|[^"\\])*"|\\."""
+    r"""|(?<![^\s();<>|&])~(?=[^\s'"\\/();<>|&]*(?:[\s/();<>|&]|$))""",
+    re.DOTALL)
 with open(path) as f:
     settings = json.load(f)
 for entries in settings.get("hooks", {}).values():
     for entry in entries:
         for hook in entry.get("hooks", []):
-            words = shlex.shlex(hook.get("command", ""), posix=True,
-                                punctuation_chars=True)
+            command = TILDE.sub(lambda m: MARK if m[0] == "~" else m[0],
+                                hook.get("command", ""))
+            words = shlex.shlex(command, posix=True, punctuation_chars=True)
             words.whitespace_split = True
             for word in words:
                 if name in word:
-                    print(os.path.expanduser(os.path.expandvars(word)))
+                    word = os.path.expandvars(word)
+                    if word.startswith(MARK):
+                        word = os.path.expanduser("~" + word[1:])
+                    print(word.replace(MARK, "~"))
 PY
 }
 

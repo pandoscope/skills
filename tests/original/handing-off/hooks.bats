@@ -538,6 +538,39 @@ second_guard() {
   [[ "$output" == *"$HOME/.claude/reinset/hooks.json"* ]]
 }
 
+# home_scripts: executable stand-ins for the two hooks under HOME, where
+# an unquoted ~ finds them. Sets AT_HOME, the ~ form of their directory.
+home_scripts() {
+  registered_scripts
+  mkdir -p "$HOME/.claude/skills/handing-off"
+  cp "$REG/verify.sh" "$REG/guard.sh" "$HOME/.claude/skills/handing-off/"
+  AT_HOME='~/.claude/skills/handing-off'
+}
+
+@test "check does not expand a ~ inside double quotes" {
+  home_scripts
+  direct_settings "$AT_HOME/verify.sh" "\\\"$AT_HOME/guard.sh\\\""
+  check_registered
+  refused "no file exists at $AT_HOME/guard.sh"
+}
+
+@test "check does not expand a ~ inside single quotes or behind a backslash" {
+  home_scripts
+  direct_settings "'$AT_HOME/verify.sh'" "\\\\$AT_HOME/guard.sh"
+  check_registered
+  refused "no file exists at $AT_HOME/verify.sh"
+  refused "no file exists at $AT_HOME/guard.sh"
+}
+
+@test "check expands a ~ whose quoting starts after the first slash, not before" {
+  home_scripts
+  direct_settings '~\"/.claude/skills/handing-off/verify.sh\"' \
+    '~/\".claude/skills/handing-off/guard.sh\"'
+  check_registered
+  refused "no file exists at $AT_HOME/verify.sh"
+  [[ "$output" != *"guard.sh"* ]]
+}
+
 # --- mark.sh path handling (skills#174) ---------------------------
 
 @test "a relative handoff path is stored absolute, so verify reads it from any cwd" {
