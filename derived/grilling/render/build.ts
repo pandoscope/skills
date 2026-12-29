@@ -19,8 +19,10 @@
  * revisit if it grows further.
  *
  * DECISION:ARCH — the compiled script drops its comments
- * (--removeComments): the comments live in the sources, and with them
- * template.html outgrows the repo's per-file token cap.
+ * (--removeComments) and its indentation: both live in the sources, and
+ * with them template.html outgrows the repo's per-file token cap. A
+ * template literal that spans lines would lose its leading spaces with
+ * them.
  */
 
 import { execFileSync } from "node:child_process";
@@ -59,7 +61,8 @@ function compileClientScript(): string {
     // time; the other modules must precede page.js in the concatenation.
     const script = ["view-model.js", "answers.js", "markdown.js", "page.js"]
       .map((name) => stripModuleSyntax(readFileSync(join(outDir, name), "utf8"), name))
-      .join("\n");
+      .join("\n")
+      .replace(/^ +/gm, "");
     return `(() => {\n"use strict";\n${script}\n})();`;
   } finally {
     rmSync(outDir, { recursive: true, force: true });

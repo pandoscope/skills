@@ -377,193 +377,193 @@
   (() => {
 "use strict";
 function lexicographicWeights(n) {
-    const raw = Array.from({ length: n }, (_, i) => 2 ** -(i + 1));
-    const total = raw.reduce((a, b) => a + b, 0);
-    return raw.map((w) => w / total);
+const raw = Array.from({ length: n }, (_, i) => 2 ** -(i + 1));
+const total = raw.reduce((a, b) => a + b, 0);
+return raw.map((w) => w / total);
 }
 function buildViewModel(session) {
-    return {
-        title: `Grilling S${session.session}`,
-        questions: session.questions.map((q) => buildQuestion(q, session.session, session.preferences ?? [], session.preferenceDocs ?? {})),
-        agenda: session.agenda ?? [],
-        answerHint: 'Reply in chat with the answer id ("S1Q2A1" or just "1"), or "N, but actually because …" ("N, BAB …") to accept an option while overriding its stated reason. In the artifact page: click your answers, then use "Copy new answers" and paste the result into chat; "Copy whole session" copies every answer.',
-    };
+return {
+title: `Grilling S${session.session}`,
+questions: session.questions.map((q) => buildQuestion(q, session.session, session.preferences ?? [], session.preferenceDocs ?? {})),
+agenda: session.agenda ?? [],
+answerHint: 'Reply in chat with the answer id ("S1Q2A1" or just "1"), or "N, but actually because …" ("N, BAB …") to accept an option while overriding its stated reason. In the artifact page: click your answers, then use "Copy new answers" and paste the result into chat; "Copy whole session" copies every answer.',
+};
 }
 function buildQuestion(q, session, preferenceRefs, preferenceDocs) {
-    const id = `S${session}Q${q.seq}`;
-    const preferences = preferenceRefs.map((ref) => ref.id);
-    const labelOf = (name) => ruleLabel(preferenceRefs.find((ref) => ref.id === name));
-    const weights = lexicographicWeights(preferences.length);
-    const topWeight = weights[0] ?? 1;
-    const matchedNames = [...new Set(q.options.flatMap((o) => o.matches ?? []))].sort((a, b) => preferences.indexOf(a) - preferences.indexOf(b));
-    const footnotes = matchedNames.map((name, i) => {
-        const rank = preferences.indexOf(name) + 1;
-        return {
-            marker: i + 1,
-            anchorId: `${id}-pref-${i + 1}`,
-            name,
-            label: labelOf(name),
-            rank,
-            weightPct: Math.round(weights[rank - 1] * 100),
-            disposition: q.lineage.rulesConsidered.find((r) => r.name === name)?.disposition,
-            url: preferenceDocs[name],
-        };
-    });
-    const raw = q.options.map((o) => (o.matches ?? []).reduce((sum, name) => sum + weights[preferences.indexOf(name)], 0) +
-        (o.agentScore ?? 0) * topWeight);
-    const noneRaw = (q.noneScore ?? 0) * topWeight;
-    const total = raw.reduce((a, b) => a + b, 0) + noneRaw;
-    const options = q.options.map((option, i) => ({
-        number: i + 1,
-        id: `A${i + 1}`,
-        label: option.label,
-        badges: badgesFor(option.kind, q.lineage.cold, option.matches?.length ?? 0),
-        ifClause: option.ifClause,
-        entails: option.entails,
-        footnotes: (option.matches ?? [])
-            .map((name) => {
-            const note = footnotes.find((f) => f.name === name);
-            return { marker: note.marker, anchorId: note.anchorId };
-        })
-            .sort((a, b) => a.marker - b.marker),
-        score: total > 0 && raw[i] > 0
-            ? {
-                pct: Math.round((raw[i] / total) * 100),
-                breakdown: [
-                    ...(option.matches ?? []).map((name) => ({
-                        label: name,
-                        pct: Math.round((weights[preferences.indexOf(name)] / total) * 100),
-                        ofOptionPct: Math.round((weights[preferences.indexOf(name)] / raw[i]) * 100),
-                        source: "preference",
-                    })),
-                    ...(option.agentScore
-                        ? [
-                            {
-                                label: "my judgment",
-                                pct: Math.round(((option.agentScore * topWeight) / total) * 100),
-                                ofOptionPct: Math.round(((option.agentScore * topWeight) / raw[i]) * 100),
-                                source: "agent",
-                            },
-                        ]
-                        : []),
-                ],
-            }
-            : undefined,
-        proposedPreferences: option.proposedPreferences ?? [],
-        whyNotRecommended: option.whyNotRecommended,
-    }));
-    options.push({
-        number: options.length + 1,
-        id: `A${options.length + 1}`,
-        label: "Something else…",
-        badges: ["free text"],
-        entails: "custom choice or custom rejection reasoning",
-        footnotes: [],
-        score: noneRaw > 0
-            ? {
-                pct: Math.round((noneRaw / total) * 100),
-                breakdown: [
-                    { label: "my judgment", pct: Math.round((noneRaw / total) * 100), ofOptionPct: 100, source: "agent" },
-                ],
-            }
-            : undefined,
-        proposedPreferences: [],
-        freeText: true,
-    });
-    return {
-        id,
-        question: q.question,
-        context: q.context,
-        options,
-        nearTieNote: q.nearTie
-            ? `Near tie: options ${q.nearTie.slots.join("/")} roughly equivalent — differ on ${q.nearTie.differsOn}.`
-            : undefined,
-        lineage: {
-            coldNote: q.lineage.cold ? "Cold: no active preference rule applies." : undefined,
-            footnotes,
-            rules: q.lineage.rulesConsidered
-                .filter((rule) => !matchedNames.includes(rule.name))
-                .map((rule) => ({ name: rule.name, label: labelOf(rule.name), disposition: rule.disposition })),
-        },
-        candidateReasons: q.options.flatMap((option, i) => (option.ifClause ? [{ slot: `A${i + 1}`, reason: option.ifClause }] : [])),
-        answered: q.answer ? buildAnswered(q.answer, id, options) : undefined,
-    };
+const id = `S${session}Q${q.seq}`;
+const preferences = preferenceRefs.map((ref) => ref.id);
+const labelOf = (name) => ruleLabel(preferenceRefs.find((ref) => ref.id === name));
+const weights = lexicographicWeights(preferences.length);
+const topWeight = weights[0] ?? 1;
+const matchedNames = [...new Set(q.options.flatMap((o) => o.matches ?? []))].sort((a, b) => preferences.indexOf(a) - preferences.indexOf(b));
+const footnotes = matchedNames.map((name, i) => {
+const rank = preferences.indexOf(name) + 1;
+return {
+marker: i + 1,
+anchorId: `${id}-pref-${i + 1}`,
+name,
+label: labelOf(name),
+rank,
+weightPct: Math.round(weights[rank - 1] * 100),
+disposition: q.lineage.rulesConsidered.find((r) => r.name === name)?.disposition,
+url: preferenceDocs[name],
+};
+});
+const raw = q.options.map((o) => (o.matches ?? []).reduce((sum, name) => sum + weights[preferences.indexOf(name)], 0) +
+(o.agentScore ?? 0) * topWeight);
+const noneRaw = (q.noneScore ?? 0) * topWeight;
+const total = raw.reduce((a, b) => a + b, 0) + noneRaw;
+const options = q.options.map((option, i) => ({
+number: i + 1,
+id: `A${i + 1}`,
+label: option.label,
+badges: badgesFor(option.kind, q.lineage.cold, option.matches?.length ?? 0),
+ifClause: option.ifClause,
+entails: option.entails,
+footnotes: (option.matches ?? [])
+.map((name) => {
+const note = footnotes.find((f) => f.name === name);
+return { marker: note.marker, anchorId: note.anchorId };
+})
+.sort((a, b) => a.marker - b.marker),
+score: total > 0 && raw[i] > 0
+? {
+pct: Math.round((raw[i] / total) * 100),
+breakdown: [
+...(option.matches ?? []).map((name) => ({
+label: name,
+pct: Math.round((weights[preferences.indexOf(name)] / total) * 100),
+ofOptionPct: Math.round((weights[preferences.indexOf(name)] / raw[i]) * 100),
+source: "preference",
+})),
+...(option.agentScore
+? [
+{
+label: "my judgment",
+pct: Math.round(((option.agentScore * topWeight) / total) * 100),
+ofOptionPct: Math.round(((option.agentScore * topWeight) / raw[i]) * 100),
+source: "agent",
+},
+]
+: []),
+],
+}
+: undefined,
+proposedPreferences: option.proposedPreferences ?? [],
+whyNotRecommended: option.whyNotRecommended,
+}));
+options.push({
+number: options.length + 1,
+id: `A${options.length + 1}`,
+label: "Something else…",
+badges: ["free text"],
+entails: "custom choice or custom rejection reasoning",
+footnotes: [],
+score: noneRaw > 0
+? {
+pct: Math.round((noneRaw / total) * 100),
+breakdown: [
+{ label: "my judgment", pct: Math.round((noneRaw / total) * 100), ofOptionPct: 100, source: "agent" },
+],
+}
+: undefined,
+proposedPreferences: [],
+freeText: true,
+});
+return {
+id,
+question: q.question,
+context: q.context,
+options,
+nearTieNote: q.nearTie
+? `Near tie: options ${q.nearTie.slots.join("/")} roughly equivalent — differ on ${q.nearTie.differsOn}.`
+: undefined,
+lineage: {
+coldNote: q.lineage.cold ? "Cold: no active preference rule applies." : undefined,
+footnotes,
+rules: q.lineage.rulesConsidered
+.filter((rule) => !matchedNames.includes(rule.name))
+.map((rule) => ({ name: rule.name, label: labelOf(rule.name), disposition: rule.disposition })),
+},
+candidateReasons: q.options.flatMap((option, i) => (option.ifClause ? [{ slot: `A${i + 1}`, reason: option.ifClause }] : [])),
+answered: q.answer ? buildAnswered(q.answer, id, options) : undefined,
+};
 }
 function ruleLabel(ref) {
-    return `${ref.id}: ${ref.rule}`;
+return `${ref.id}: ${ref.rule}`;
 }
 function buildAnswered(answer, id, options) {
-    const disconfirmed = (answer.disconfirmedPreferences ?? []).map((name) => `Disconfirmed: ${name}`);
-    if (answer.chosen === undefined) {
-        return { line: `${id}: skipped`, rejected: [], disconfirmed };
-    }
-    const chosen = options[answer.chosen - 1];
-    const ruling = chosen.freeText && answer.freeText ? answer.freeText : chosen.label;
-    const amendment = answer.amendment ? ` — amended: ${answer.amendment}` : "";
-    const because = answer.chosenBecause ? ` — because ${answer.chosenBecause}` : "";
-    const correction = answer.correction ? ` — but actually because ${answer.correction}` : "";
-    return {
-        line: `${id}${chosen.id}: ${ruling}${amendment}${because}${correction}`,
-        rejected: (answer.rejectionReasons ?? []).map((reason) => `Rejected: ${reason}`),
-        disconfirmed,
-    };
+const disconfirmed = (answer.disconfirmedPreferences ?? []).map((name) => `Disconfirmed: ${name}`);
+if (answer.chosen === undefined) {
+return { line: `${id}: skipped`, rejected: [], disconfirmed };
+}
+const chosen = options[answer.chosen - 1];
+const ruling = chosen.freeText && answer.freeText ? answer.freeText : chosen.label;
+const amendment = answer.amendment ? ` — amended: ${answer.amendment}` : "";
+const because = answer.chosenBecause ? ` — because ${answer.chosenBecause}` : "";
+const correction = answer.correction ? ` — but actually because ${answer.correction}` : "";
+return {
+line: `${id}${chosen.id}: ${ruling}${amendment}${because}${correction}`,
+rejected: (answer.rejectionReasons ?? []).map((reason) => `Rejected: ${reason}`),
+disconfirmed,
+};
 }
 function badgesFor(kind, cold, matchCount) {
-    const tags = [];
-    if (matchCount > 0)
-        tags.push(`matches ${matchCount}`);
-    if (kind === "pick" || kind === "usual-and-pick")
-        tags.push("my pick");
-    if (kind === "pick" && cold)
-        tags.push("cold");
-    if (kind === "wildcard")
-        tags.push("wildcard");
-    if (tags.length === 0)
-        tags.push("alternative");
-    return tags;
+const tags = [];
+if (matchCount > 0)
+tags.push(`matches ${matchCount}`);
+if (kind === "pick" || kind === "usual-and-pick")
+tags.push("my pick");
+if (kind === "pick" && cold)
+tags.push("cold");
+if (kind === "wildcard")
+tags.push("wildcard");
+if (tags.length === 0)
+tags.push("alternative");
+return tags;
 }
 
 function reasonPrompts(q, chosen) {
-    const chosenId = `A${chosen}`;
-    return {
-        chosenBecause: q.candidateReasons.find((candidate) => candidate.slot === chosenId),
-        whyNot: q.candidateReasons.filter((candidate) => candidate.slot !== chosenId),
-    };
+const chosenId = `A${chosen}`;
+return {
+chosenBecause: q.candidateReasons.find((candidate) => candidate.slot === chosenId),
+whyNot: q.candidateReasons.filter((candidate) => candidate.slot !== chosenId),
+};
 }
 function exportAnswer(q, state) {
-    const disconfirmed = state.disconfirmedPreferences?.length ? { disconfirmedPreferences: state.disconfirmedPreferences } : {};
-    if (state.skipped)
-        return { ...disconfirmed, skipped: true };
-    if (state.chosen === undefined)
-        return undefined;
-    const prompts = reasonPrompts(q, state.chosen);
-    const listedChosen = !q.options[state.chosen - 1].freeText;
-    const whyNot = new Set(prompts.whyNot.map((candidate) => candidate.reason));
-    if (prompts.chosenBecause)
-        whyNot.delete(prompts.chosenBecause.reason);
-    const rejectionReasons = (state.rejectionReasons ?? []).filter((reason) => whyNot.has(reason));
-    const confirmed = state.chosenBecause !== undefined && state.chosenBecause === prompts.chosenBecause?.reason;
-    return {
-        answer: `A${state.chosen}`,
-        ...(state.freeText && { freeText: state.freeText }),
-        ...(confirmed && { chosenBecause: state.chosenBecause }),
-        ...(listedChosen && state.amendment && { amendment: state.amendment }),
-        ...(rejectionReasons.length && { rejectionReasons }),
-        ...(state.correction && { correction: state.correction }),
-        ...disconfirmed,
-    };
+const disconfirmed = state.disconfirmedPreferences?.length ? { disconfirmedPreferences: state.disconfirmedPreferences } : {};
+if (state.skipped)
+return { ...disconfirmed, skipped: true };
+if (state.chosen === undefined)
+return undefined;
+const prompts = reasonPrompts(q, state.chosen);
+const listedChosen = !q.options[state.chosen - 1].freeText;
+const whyNot = new Set(prompts.whyNot.map((candidate) => candidate.reason));
+if (prompts.chosenBecause)
+whyNot.delete(prompts.chosenBecause.reason);
+const rejectionReasons = (state.rejectionReasons ?? []).filter((reason) => whyNot.has(reason));
+const confirmed = state.chosenBecause !== undefined && state.chosenBecause === prompts.chosenBecause?.reason;
+return {
+answer: `A${state.chosen}`,
+...(state.freeText && { freeText: state.freeText }),
+...(confirmed && { chosenBecause: state.chosenBecause }),
+...(listedChosen && state.amendment && { amendment: state.amendment }),
+...(rejectionReasons.length && { rejectionReasons }),
+...(state.correction && { correction: state.correction }),
+...disconfirmed,
+};
 }
 function answersSince(current, copied) {
-    const changed = {};
-    for (const [id, answer] of Object.entries(current)) {
-        if (JSON.stringify(answer) !== JSON.stringify(copied[id]))
-            changed[id] = answer;
-    }
-    for (const id of Object.keys(copied)) {
-        if (!(id in current))
-            changed[id] = {};
-    }
-    return changed;
+const changed = {};
+for (const [id, answer] of Object.entries(current)) {
+if (JSON.stringify(answer) !== JSON.stringify(copied[id]))
+changed[id] = answer;
+}
+for (const id of Object.keys(copied)) {
+if (!(id in current))
+changed[id] = {};
+}
+return changed;
 }
 
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
@@ -576,544 +576,544 @@ const FIRST_ITEM = /^ {0,3}(?:[-*+]|1[.)])[ \t]/;
 const startsBlock = (line) => HEADING.test(line) || FENCE.test(line) || FIRST_ITEM.test(line);
 const indentOf = (line) => line.search(/\S|$/);
 function appendMarkdown(parent, source) {
-    appendBlocks(parent, source.split(/\r?\n/));
+appendBlocks(parent, source.split(/\r?\n/));
 }
 function appendBlocks(parent, lines) {
-    let at = 0;
-    while (at < lines.length) {
-        if (!lines[at].trim())
-            at += 1;
-        else if (FENCE.test(lines[at]))
-            at = appendFencedCode(parent, lines, at);
-        else if (INDENTED.test(lines[at]))
-            at = appendIndentedCode(parent, lines, at);
-        else if (HEADING.test(lines[at]))
-            at = appendHeading(parent, lines, at);
-        else if (ITEM.test(lines[at]))
-            at = appendList(parent, lines, at);
-        else
-            at = appendParagraph(parent, lines, at);
-    }
+let at = 0;
+while (at < lines.length) {
+if (!lines[at].trim())
+at += 1;
+else if (FENCE.test(lines[at]))
+at = appendFencedCode(parent, lines, at);
+else if (INDENTED.test(lines[at]))
+at = appendIndentedCode(parent, lines, at);
+else if (HEADING.test(lines[at]))
+at = appendHeading(parent, lines, at);
+else if (ITEM.test(lines[at]))
+at = appendList(parent, lines, at);
+else
+at = appendParagraph(parent, lines, at);
+}
 }
 function appendHeading(parent, lines, at) {
-    const [, marks, text] = HEADING.exec(lines[at]);
-    appendInline(appendElement(parent, `h${Math.min(marks.length + 2, 6)}`), text ?? "");
-    return at + 1;
+const [, marks, text] = HEADING.exec(lines[at]);
+appendInline(appendElement(parent, `h${Math.min(marks.length + 2, 6)}`), text ?? "");
+return at + 1;
 }
 function appendFencedCode(parent, lines, at) {
-    const fence = FENCE.exec(lines[at])[1];
-    const closing = new RegExp(`^ {0,3}${fence}${fence[0]}*[ \\t]*$`);
-    let next = at + 1;
-    while (next < lines.length && !closing.test(lines[next]))
-        next += 1;
-    appendCodeBlock(parent, lines.slice(at + 1, next).join("\n"));
-    return next + 1;
+const fence = FENCE.exec(lines[at])[1];
+const closing = new RegExp(`^ {0,3}${fence}${fence[0]}*[ \\t]*$`);
+let next = at + 1;
+while (next < lines.length && !closing.test(lines[next]))
+next += 1;
+appendCodeBlock(parent, lines.slice(at + 1, next).join("\n"));
+return next + 1;
 }
 function appendIndentedCode(parent, lines, at) {
-    let next = at;
-    while (next < lines.length && (INDENTED.test(lines[next]) || !lines[next].trim()))
-        next += 1;
-    appendCodeBlock(parent, lines.slice(at, next).map((line) => line.slice(4)).join("\n").trimEnd());
-    return next;
+let next = at;
+while (next < lines.length && (INDENTED.test(lines[next]) || !lines[next].trim()))
+next += 1;
+appendCodeBlock(parent, lines.slice(at, next).map((line) => line.slice(4)).join("\n").trimEnd());
+return next;
 }
 function appendCodeBlock(parent, code) {
-    appendElement(appendElement(parent, "pre"), "code", code);
+appendElement(appendElement(parent, "pre"), "code", code);
 }
 function appendList(parent, lines, at) {
-    const [, indent, first] = ITEM.exec(lines[at]);
-    const ordered = /\d/.test(first);
-    const list = appendElement(parent, ordered ? "ol" : "ul");
-    if (ordered)
-        list.setAttribute("start", String(parseInt(first, 10)));
-    let next = at;
-    let item;
-    while ((item = ITEM.exec(lines[next] ?? "")) && item[1] === indent && /\d/.test(item[2]) === ordered) {
-        const column = item[0].length;
-        const body = [lines[next].slice(column)];
-        next += 1;
-        while (next < lines.length && (!lines[next].trim() || indentOf(lines[next]) > indent.length)) {
-            body.push(lines[next].slice(Math.min(indentOf(lines[next]), column)));
-            next += 1;
-        }
-        appendItem(list, body);
-    }
-    return next;
+const [, indent, first] = ITEM.exec(lines[at]);
+const ordered = /\d/.test(first);
+const list = appendElement(parent, ordered ? "ol" : "ul");
+if (ordered)
+list.setAttribute("start", String(parseInt(first, 10)));
+let next = at;
+let item;
+while ((item = ITEM.exec(lines[next] ?? "")) && item[1] === indent && /\d/.test(item[2]) === ordered) {
+const column = item[0].length;
+const body = [lines[next].slice(column)];
+next += 1;
+while (next < lines.length && (!lines[next].trim() || indentOf(lines[next]) > indent.length)) {
+body.push(lines[next].slice(Math.min(indentOf(lines[next]), column)));
+next += 1;
+}
+appendItem(list, body);
+}
+return next;
 }
 function appendItem(list, body) {
-    const item = appendElement(list, "li");
-    appendBlocks(item, body);
-    const first = item.firstElementChild;
-    if (first?.tagName === "P")
-        first.replaceWith(...first.childNodes);
+const item = appendElement(list, "li");
+appendBlocks(item, body);
+const first = item.firstElementChild;
+if (first?.tagName === "P")
+first.replaceWith(...first.childNodes);
 }
 function appendParagraph(parent, lines, at) {
-    const text = [lines[at].trim()];
-    let next = at + 1;
-    while (next < lines.length && lines[next].trim() && !startsBlock(lines[next])) {
-        text.push(lines[next].trim());
-        next += 1;
-    }
-    appendInline(appendElement(parent, "p"), text.join("\n"));
-    return next;
+const text = [lines[at].trim()];
+let next = at + 1;
+while (next < lines.length && lines[next].trim() && !startsBlock(lines[next])) {
+text.push(lines[next].trim());
+next += 1;
+}
+appendInline(appendElement(parent, "p"), text.join("\n"));
+return next;
 }
 function appendInline(parent, text) {
-    let end = 0;
-    for (const match of text.matchAll(INLINE)) {
-        const [all, , code, label, url, starred, underscored] = match;
-        parent.append(text.slice(end, match.index));
-        if (code !== undefined)
-            appendElement(parent, "code", code.replace(/^ (.*) $/, "$1"));
-        else if (url === undefined)
-            appendInline(appendElement(parent, "strong"), starred ?? underscored);
-        else if (LINK_TARGET.test(url))
-            appendLink(parent, url, label);
-        else
-            parent.append(all);
-        end = match.index + all.length;
-    }
-    parent.append(text.slice(end));
+let end = 0;
+for (const match of text.matchAll(INLINE)) {
+const [all, , code, label, url, starred, underscored] = match;
+parent.append(text.slice(end, match.index));
+if (code !== undefined)
+appendElement(parent, "code", code.replace(/^ (.*) $/, "$1"));
+else if (url === undefined)
+appendInline(appendElement(parent, "strong"), starred ?? underscored);
+else if (LINK_TARGET.test(url))
+appendLink(parent, url, label);
+else
+parent.append(all);
+end = match.index + all.length;
+}
+parent.append(text.slice(end));
 }
 function appendLink(parent, url, label) {
-    const link = appendElement(parent, "a");
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener";
-    appendInline(link, label);
+const link = appendElement(parent, "a");
+link.href = url;
+link.target = "_blank";
+link.rel = "noopener";
+appendInline(link, label);
 }
 function appendElement(parent, tag, text = "") {
-    const node = document.createElement(tag);
-    node.textContent = text;
-    parent.append(node);
-    return node;
+const node = document.createElement(tag);
+node.textContent = text;
+parent.append(node);
+return node;
 }
 
 function el(tag, className, text) {
-    const node = document.createElement(tag);
-    node.className = className;
-    if (text !== undefined)
-        node.textContent = text;
-    return node;
+const node = document.createElement(tag);
+node.className = className;
+if (text !== undefined)
+node.textContent = text;
+return node;
 }
 function scoreDonut(score) {
-    const NS = "http://www.w3.org/2000/svg";
-    const size = 34;
-    const c = size / 2;
-    const r = 14;
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("width", String(size));
-    svg.setAttribute("height", String(size));
-    svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
-    svg.setAttribute("class", "score-donut");
-    const colorFor = (source) => source === "preference" ? "var(--accent)" : "var(--accent2)";
-    const shares = score.breakdown.filter((b) => b.ofOptionPct > 0);
-    if (shares.length === 1) {
-        const ring = document.createElementNS(NS, "circle");
-        ring.setAttribute("cx", String(c));
-        ring.setAttribute("cy", String(c));
-        ring.setAttribute("r", String(r));
-        ring.setAttribute("fill", "none");
-        ring.setAttribute("stroke", colorFor(shares[0].source));
-        ring.setAttribute("stroke-width", "3.5");
-        svg.append(ring);
-    }
-    else {
-        const totalShare = shares.reduce((sum, b) => sum + b.ofOptionPct, 0);
-        const gap = 0.16;
-        const available = 2 * Math.PI - gap * shares.length;
-        let angle = -Math.PI / 2;
-        for (const share of shares) {
-            const sweep = (share.ofOptionPct / totalShare) * available;
-            const x0 = c + r * Math.cos(angle);
-            const y0 = c + r * Math.sin(angle);
-            const x1 = c + r * Math.cos(angle + sweep);
-            const y1 = c + r * Math.sin(angle + sweep);
-            const path = document.createElementNS(NS, "path");
-            path.setAttribute("d", `M ${x0} ${y0} A ${r} ${r} 0 ${sweep > Math.PI ? 1 : 0} 1 ${x1} ${y1}`);
-            path.setAttribute("fill", "none");
-            path.setAttribute("stroke", colorFor(share.source));
-            path.setAttribute("stroke-width", "3.5");
-            svg.append(path);
-            angle += sweep + gap;
-        }
-    }
-    const text = document.createElementNS(NS, "text");
-    text.setAttribute("x", String(c));
-    text.setAttribute("y", String(c));
-    text.setAttribute("class", "score-donut-text");
-    text.setAttribute("text-anchor", "middle");
-    text.setAttribute("dominant-baseline", "central");
-    text.textContent = `${score.pct}`;
-    svg.append(text);
-    return svg;
+const NS = "http://www.w3.org/2000/svg";
+const size = 34;
+const c = size / 2;
+const r = 14;
+const svg = document.createElementNS(NS, "svg");
+svg.setAttribute("width", String(size));
+svg.setAttribute("height", String(size));
+svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+svg.setAttribute("class", "score-donut");
+const colorFor = (source) => source === "preference" ? "var(--accent)" : "var(--accent2)";
+const shares = score.breakdown.filter((b) => b.ofOptionPct > 0);
+if (shares.length === 1) {
+const ring = document.createElementNS(NS, "circle");
+ring.setAttribute("cx", String(c));
+ring.setAttribute("cy", String(c));
+ring.setAttribute("r", String(r));
+ring.setAttribute("fill", "none");
+ring.setAttribute("stroke", colorFor(shares[0].source));
+ring.setAttribute("stroke-width", "3.5");
+svg.append(ring);
+}
+else {
+const totalShare = shares.reduce((sum, b) => sum + b.ofOptionPct, 0);
+const gap = 0.16;
+const available = 2 * Math.PI - gap * shares.length;
+let angle = -Math.PI / 2;
+for (const share of shares) {
+const sweep = (share.ofOptionPct / totalShare) * available;
+const x0 = c + r * Math.cos(angle);
+const y0 = c + r * Math.sin(angle);
+const x1 = c + r * Math.cos(angle + sweep);
+const y1 = c + r * Math.sin(angle + sweep);
+const path = document.createElementNS(NS, "path");
+path.setAttribute("d", `M ${x0} ${y0} A ${r} ${r} 0 ${sweep > Math.PI ? 1 : 0} 1 ${x1} ${y1}`);
+path.setAttribute("fill", "none");
+path.setAttribute("stroke", colorFor(share.source));
+path.setAttribute("stroke-width", "3.5");
+svg.append(path);
+angle += sweep + gap;
+}
+}
+const text = document.createElementNS(NS, "text");
+text.setAttribute("x", String(c));
+text.setAttribute("y", String(c));
+text.setAttribute("class", "score-donut-text");
+text.setAttribute("text-anchor", "middle");
+text.setAttribute("dominant-baseline", "central");
+text.textContent = `${score.pct}`;
+svg.append(text);
+return svg;
 }
 function writeMarker() {
-    const NS = "http://www.w3.org/2000/svg";
-    const size = 34;
-    const c = size / 2;
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("width", String(size));
-    svg.setAttribute("height", String(size));
-    svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
-    svg.setAttribute("class", "write-marker");
-    const ring = document.createElementNS(NS, "circle");
-    ring.setAttribute("cx", String(c));
-    ring.setAttribute("cy", String(c));
-    ring.setAttribute("r", "14");
-    ring.setAttribute("fill", "none");
-    ring.setAttribute("stroke", "var(--accent-soft)");
-    ring.setAttribute("stroke-width", "3.5");
-    ring.setAttribute("stroke-dasharray", "1 4");
-    ring.setAttribute("stroke-linecap", "round");
-    svg.append(ring);
-    const plus = document.createElementNS(NS, "text");
-    plus.setAttribute("x", String(c));
-    plus.setAttribute("y", String(c));
-    plus.setAttribute("class", "score-donut-text");
-    plus.setAttribute("text-anchor", "middle");
-    plus.setAttribute("dominant-baseline", "central");
-    plus.textContent = "+";
-    svg.append(plus);
-    return svg;
+const NS = "http://www.w3.org/2000/svg";
+const size = 34;
+const c = size / 2;
+const svg = document.createElementNS(NS, "svg");
+svg.setAttribute("width", String(size));
+svg.setAttribute("height", String(size));
+svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+svg.setAttribute("class", "write-marker");
+const ring = document.createElementNS(NS, "circle");
+ring.setAttribute("cx", String(c));
+ring.setAttribute("cy", String(c));
+ring.setAttribute("r", "14");
+ring.setAttribute("fill", "none");
+ring.setAttribute("stroke", "var(--accent-soft)");
+ring.setAttribute("stroke-width", "3.5");
+ring.setAttribute("stroke-dasharray", "1 4");
+ring.setAttribute("stroke-linecap", "round");
+svg.append(ring);
+const plus = document.createElementNS(NS, "text");
+plus.setAttribute("x", String(c));
+plus.setAttribute("y", String(c));
+plus.setAttribute("class", "score-donut-text");
+plus.setAttribute("text-anchor", "middle");
+plus.setAttribute("dominant-baseline", "central");
+plus.textContent = "+";
+svg.append(plus);
+return svg;
 }
 function appendWithInlineCode(parent, text) {
-    text.split("`").forEach((part, i) => {
-        if (i % 2 === 0) {
-            parent.append(document.createTextNode(part));
-        }
-        else {
-            const code = document.createElement("code");
-            code.textContent = part;
-            parent.append(code);
-        }
-    });
+text.split("`").forEach((part, i) => {
+if (i % 2 === 0) {
+parent.append(document.createTextNode(part));
+}
+else {
+const code = document.createElement("code");
+code.textContent = part;
+parent.append(code);
+}
+});
 }
 class GrillingPage {
-    constructor(session, root) {
-        this.current = 0;
-        this.session = session;
-        this.vm = buildViewModel(session);
-        this.root = root;
-        this.answers = new Map(session.questions.flatMap((q) => (q.answer ? [[q.seq, { ...q.answer }]] : [])));
-        const firstOpen = session.questions.findIndex((q) => !q.answer);
-        this.current = firstOpen === -1 ? session.questions.length - 1 : firstOpen;
-        this.copied = this.exportAll();
-        this.render();
-    }
-    answerAt(index) {
-        const seq = this.session.questions[index].seq;
-        let state = this.answers.get(seq);
-        if (!state) {
-            state = {};
-            this.answers.set(seq, state);
-        }
-        return state;
-    }
-    render() {
-        this.root.replaceChildren();
-        this.renderHeader();
-        this.renderQuestion(this.vm.questions[this.current], this.answerAt(this.current));
-        this.renderAgenda();
-        this.renderFooter();
-    }
-    renderHeader() {
-        const header = el("header", "session-header");
-        header.append(el("span", "session-title", this.vm.title));
-        const nav = el("nav", "question-nav");
-        const prev = el("button", "nav-button", "‹ Previous");
-        prev.onclick = () => this.goto(this.current - 1);
-        if (this.current === 0)
-            prev.setAttribute("disabled", "");
-        const next = el("button", "nav-button", "Next ›");
-        next.onclick = () => this.goto(this.current + 1);
-        if (this.current === this.vm.questions.length - 1)
-            next.setAttribute("disabled", "");
-        nav.append(prev, el("span", "nav-position", `${this.current + 1} / ${this.vm.questions.length}`), next);
-        header.append(nav);
-        this.root.append(header);
-    }
-    goto(index) {
-        this.current = Math.min(Math.max(index, 0), this.vm.questions.length - 1);
-        this.render();
-    }
-    renderQuestion(q, state) {
-        const header = el("div", "question-header");
-        header.append(el("span", "question-seq", q.id + (state.skipped ? " — skipped" : "")));
-        header.append(el("h1", "question-text", q.question));
-        this.root.append(header);
-        if (q.context) {
-            const context = el("section", "context");
-            context.append(el("h2", "section-heading", "Context"));
-            const text = el("div", "context-text");
-            appendMarkdown(text, q.context);
-            context.append(text);
-            this.root.append(context);
-        }
-        const list = el("ol", "options");
-        for (const option of q.options) {
-            const item = el("li", "option" + (state.chosen === option.number ? " selected" : ""));
-            item.onclick = () => {
-                delete state.chosenBecause;
-                delete state.amendment;
-                if (state.chosen === option.number) {
-                    delete state.chosen;
-                }
-                else {
-                    state.chosen = option.number;
-                    delete state.skipped;
-                }
-                this.render();
-            };
-            const head = el("div", "option-head");
-            head.append(el("span", "option-number", option.id));
-            if (option.badges.length) {
-                const tags = el("div", "option-tags");
-                for (const badge of option.badges)
-                    tags.append(el("span", "option-badge", badge));
-                head.append(tags);
-            }
-            item.append(head);
-            item.append(el("div", "option-label", option.label));
-            if (option.score) {
-                const chip = el("span", "option-mark", "");
-                chip.title = option.score.breakdown.map((b) => `${b.label}: ${b.pct}% of total`).join("\n");
-                chip.append(scoreDonut(option.score));
-                item.append(chip);
-            }
-            else if (option.freeText) {
-                const chip = el("span", "option-mark", "");
-                chip.title = "Write your own answer";
-                chip.append(writeMarker());
-                item.append(chip);
-            }
-            if (option.ifClause)
-                item.append(el("p", "option-if", `if ${option.ifClause}`));
-            const entails = el("p", "option-entails");
-            appendWithInlineCode(entails, option.entails);
-            for (const note of option.footnotes) {
-                const sup = document.createElement("sup");
-                const link = document.createElement("a");
-                link.href = `#${note.anchorId}`;
-                link.textContent = `[${note.marker}]`;
-                link.onclick = (e) => e.stopPropagation();
-                sup.append(link);
-                entails.append(" ", sup);
-            }
-            item.append(entails);
-            for (const proposed of option.proposedPreferences) {
-                item.append(el("p", "option-proposed", `proposed preference: ${proposed}`));
-            }
-            if (option.whyNotRecommended) {
-                item.append(el("p", "option-why-not", `why not recommended: ${option.whyNotRecommended}`));
-            }
-            if (option.freeText && state.chosen === option.number) {
-                const input = document.createElement("textarea");
-                input.className = "free-text-input";
-                input.placeholder = "Your choice or reasoning …";
-                input.value = state.freeText ?? "";
-                input.onclick = (e) => e.stopPropagation();
-                input.oninput = () => {
-                    state.freeText = input.value || undefined;
-                };
-                item.append(input);
-            }
-            list.append(item);
-        }
-        this.root.append(list);
-        if (state.chosen !== undefined)
-            this.renderWhyBlock(q, state, state.chosen);
-        const controls = el("div", "question-controls");
-        const skip = el("button", "skip-button", state.skipped ? "Skipped — undo" : "Skip this question");
-        skip.onclick = () => {
-            if (state.skipped) {
-                delete state.skipped;
-                this.render();
-            }
-            else {
-                state.skipped = true;
-                delete state.chosen;
-                this.goto(this.current + 1);
-            }
-        };
-        controls.append(skip);
-        this.root.append(controls);
-        if (q.nearTieNote)
-            this.root.append(el("p", "near-tie", q.nearTieNote));
-        const lineage = el("section", "lineage");
-        lineage.append(el("h2", "section-heading", "Lineage"));
-        if (q.lineage.coldNote)
-            lineage.append(el("p", "lineage-cold", q.lineage.coldNote));
-        const rules = el("ul", "lineage-rules");
-        for (const note of q.lineage.footnotes) {
-            const item = el("li", "lineage-rule");
-            item.id = note.anchorId;
-            item.append(el("span", "lineage-rule-marker", `[${note.marker}] `));
-            if (note.url) {
-                const link = document.createElement("a");
-                link.className = "lineage-rule-name";
-                link.href = note.url;
-                link.target = "_blank";
-                link.rel = "noopener";
-                link.textContent = note.label;
-                item.append(link);
-            }
-            else {
-                item.append(el("span", "lineage-rule-name", note.label));
-            }
-            item.append(el("span", "lineage-rule-weight", ` (rank ${note.rank}, weight ${note.weightPct}%)`));
-            if (note.disposition)
-                item.append(el("span", "lineage-rule-disposition", ` — ${note.disposition}`));
-            item.append(this.disconfirmToggle(note.name, state));
-            rules.append(item);
-        }
-        for (const rule of q.lineage.rules) {
-            const item = el("li", "lineage-rule");
-            item.append(el("span", "lineage-rule-name", rule.label));
-            item.append(el("span", "lineage-rule-disposition", ` — ${rule.disposition}`));
-            item.append(this.disconfirmToggle(rule.name, state));
-            rules.append(item);
-        }
-        lineage.append(rules);
-        this.root.append(lineage);
-    }
-    disconfirmToggle(name, state) {
-        const label = el("label", "disconfirm-toggle");
-        const box = document.createElement("input");
-        box.type = "checkbox";
-        box.checked = (state.disconfirmedPreferences ?? []).includes(name);
-        box.onchange = () => {
-            const names = new Set(state.disconfirmedPreferences ?? []);
-            if (box.checked) {
-                names.add(name);
-            }
-            else {
-                names.delete(name);
-            }
-            state.disconfirmedPreferences = names.size ? [...names] : undefined;
-        };
-        label.append(box, el("span", "disconfirm-text", "not relevant here"));
-        return label;
-    }
-    renderWhyBlock(q, state, chosen) {
-        const block = el("section", "why-block");
-        const prompts = reasonPrompts(q, chosen);
-        const option = q.options[chosen - 1];
-        if (!option.freeText) {
-            block.append(el("h2", "section-heading", `Why ${option.id}?`));
-            const because = prompts.chosenBecause;
-            if (because) {
-                block.append(this.reasonBox(because.reason, state.chosenBecause === because.reason, (checked) => {
-                    state.chosenBecause = checked ? because.reason : undefined;
-                }));
-            }
-            block.append(this.textField("correction-input", "but actually because … (overrides the stated reason)", state.correction, (text) => {
-                state.correction = text;
-            }));
-            block.append(this.textField("amend-input", `amend: ${option.id}, but … (changes what it entails)`, state.amendment, (text) => {
-                state.amendment = text;
-            }));
-        }
-        if (prompts.whyNot.length) {
-            block.append(el("h2", "section-heading", "Why not the others? (check all that apply)"));
-            for (const candidate of prompts.whyNot) {
-                const checked = (state.rejectionReasons ?? []).includes(candidate.reason);
-                block.append(this.reasonBox(`${candidate.slot}: ${candidate.reason}`, checked, (isChecked) => {
-                    const reasons = new Set(state.rejectionReasons ?? []);
-                    if (isChecked) {
-                        reasons.add(candidate.reason);
-                    }
-                    else {
-                        reasons.delete(candidate.reason);
-                    }
-                    state.rejectionReasons = reasons.size ? [...reasons] : undefined;
-                }));
-            }
-        }
-        if (block.childElementCount)
-            this.root.append(block);
-    }
-    reasonBox(text, checked, onToggle) {
-        const label = el("label", "why-reason");
-        const box = document.createElement("input");
-        box.type = "checkbox";
-        box.checked = checked;
-        box.onchange = () => onToggle(box.checked);
-        label.append(box, el("span", "why-reason-text", text));
-        return label;
-    }
-    textField(className, placeholder, value, onInput) {
-        const input = document.createElement("input");
-        input.type = "text";
-        input.className = className;
-        input.placeholder = placeholder;
-        input.value = value ?? "";
-        input.oninput = () => onInput(input.value || undefined);
-        return input;
-    }
-    renderAgenda() {
-        if (!this.vm.agenda.length)
-            return;
-        const agenda = el("section", "agenda");
-        agenda.append(el("h2", "section-heading", "Still to come"));
-        const list = el("ol", "agenda-topics");
-        for (const topic of this.vm.agenda)
-            list.append(el("li", "agenda-topic", topic));
-        agenda.append(list);
-        this.root.append(agenda);
-    }
-    renderFooter() {
-        const footer = el("footer", "session-footer");
-        const copyNew = el("button", "copy-button", "Copy new answers");
-        const copyAll = el("button", "copy-all-button", "Copy whole session");
-        const exportBox = document.createElement("textarea");
-        exportBox.className = "export-box";
-        exportBox.readOnly = true;
-        exportBox.hidden = true;
-        const note = el("p", "copy-note", "");
-        note.hidden = true;
-        const copy = (answers) => {
-            const json = JSON.stringify({ session: this.session.session, answers }, null, 2);
-            exportBox.value = json;
-            exportBox.hidden = false;
-            this.copied = this.exportAll();
-            navigator.clipboard.writeText(json).then(() => {
-                note.textContent = "Copied — paste into chat (and decision memory).";
-                note.hidden = false;
-            }, () => {
-                note.textContent = "Clipboard blocked here — copy from the box below.";
-                note.hidden = false;
-                exportBox.select();
-            });
-        };
-        copyNew.onclick = () => {
-            const fresh = answersSince(this.exportAll(), this.copied);
-            if (Object.keys(fresh).length === 0) {
-                note.textContent = "Nothing new or changed since the last copy — \"Copy whole session\" copies every answer.";
-                note.hidden = false;
-                exportBox.hidden = true;
-                return;
-            }
-            copy(fresh);
-        };
-        copyAll.onclick = () => copy(this.exportAll());
-        footer.append(copyNew, " ", copyAll, note, exportBox);
-        footer.append(el("p", "answer-hint", this.vm.answerHint));
-        this.root.append(footer);
-    }
-    exportAll() {
-        const answers = {};
-        this.vm.questions.forEach((q, i) => {
-            const state = this.answers.get(this.session.questions[i].seq);
-            const exported = state && exportAnswer(q, state);
-            if (exported)
-                answers[q.id] = exported;
-        });
-        return answers;
-    }
+constructor(session, root) {
+this.current = 0;
+this.session = session;
+this.vm = buildViewModel(session);
+this.root = root;
+this.answers = new Map(session.questions.flatMap((q) => (q.answer ? [[q.seq, { ...q.answer }]] : [])));
+const firstOpen = session.questions.findIndex((q) => !q.answer);
+this.current = firstOpen === -1 ? session.questions.length - 1 : firstOpen;
+this.copied = this.exportAll();
+this.render();
+}
+answerAt(index) {
+const seq = this.session.questions[index].seq;
+let state = this.answers.get(seq);
+if (!state) {
+state = {};
+this.answers.set(seq, state);
+}
+return state;
+}
+render() {
+this.root.replaceChildren();
+this.renderHeader();
+this.renderQuestion(this.vm.questions[this.current], this.answerAt(this.current));
+this.renderAgenda();
+this.renderFooter();
+}
+renderHeader() {
+const header = el("header", "session-header");
+header.append(el("span", "session-title", this.vm.title));
+const nav = el("nav", "question-nav");
+const prev = el("button", "nav-button", "‹ Previous");
+prev.onclick = () => this.goto(this.current - 1);
+if (this.current === 0)
+prev.setAttribute("disabled", "");
+const next = el("button", "nav-button", "Next ›");
+next.onclick = () => this.goto(this.current + 1);
+if (this.current === this.vm.questions.length - 1)
+next.setAttribute("disabled", "");
+nav.append(prev, el("span", "nav-position", `${this.current + 1} / ${this.vm.questions.length}`), next);
+header.append(nav);
+this.root.append(header);
+}
+goto(index) {
+this.current = Math.min(Math.max(index, 0), this.vm.questions.length - 1);
+this.render();
+}
+renderQuestion(q, state) {
+const header = el("div", "question-header");
+header.append(el("span", "question-seq", q.id + (state.skipped ? " — skipped" : "")));
+header.append(el("h1", "question-text", q.question));
+this.root.append(header);
+if (q.context) {
+const context = el("section", "context");
+context.append(el("h2", "section-heading", "Context"));
+const text = el("div", "context-text");
+appendMarkdown(text, q.context);
+context.append(text);
+this.root.append(context);
+}
+const list = el("ol", "options");
+for (const option of q.options) {
+const item = el("li", "option" + (state.chosen === option.number ? " selected" : ""));
+item.onclick = () => {
+delete state.chosenBecause;
+delete state.amendment;
+if (state.chosen === option.number) {
+delete state.chosen;
+}
+else {
+state.chosen = option.number;
+delete state.skipped;
+}
+this.render();
+};
+const head = el("div", "option-head");
+head.append(el("span", "option-number", option.id));
+if (option.badges.length) {
+const tags = el("div", "option-tags");
+for (const badge of option.badges)
+tags.append(el("span", "option-badge", badge));
+head.append(tags);
+}
+item.append(head);
+item.append(el("div", "option-label", option.label));
+if (option.score) {
+const chip = el("span", "option-mark", "");
+chip.title = option.score.breakdown.map((b) => `${b.label}: ${b.pct}% of total`).join("\n");
+chip.append(scoreDonut(option.score));
+item.append(chip);
+}
+else if (option.freeText) {
+const chip = el("span", "option-mark", "");
+chip.title = "Write your own answer";
+chip.append(writeMarker());
+item.append(chip);
+}
+if (option.ifClause)
+item.append(el("p", "option-if", `if ${option.ifClause}`));
+const entails = el("p", "option-entails");
+appendWithInlineCode(entails, option.entails);
+for (const note of option.footnotes) {
+const sup = document.createElement("sup");
+const link = document.createElement("a");
+link.href = `#${note.anchorId}`;
+link.textContent = `[${note.marker}]`;
+link.onclick = (e) => e.stopPropagation();
+sup.append(link);
+entails.append(" ", sup);
+}
+item.append(entails);
+for (const proposed of option.proposedPreferences) {
+item.append(el("p", "option-proposed", `proposed preference: ${proposed}`));
+}
+if (option.whyNotRecommended) {
+item.append(el("p", "option-why-not", `why not recommended: ${option.whyNotRecommended}`));
+}
+if (option.freeText && state.chosen === option.number) {
+const input = document.createElement("textarea");
+input.className = "free-text-input";
+input.placeholder = "Your choice or reasoning …";
+input.value = state.freeText ?? "";
+input.onclick = (e) => e.stopPropagation();
+input.oninput = () => {
+state.freeText = input.value || undefined;
+};
+item.append(input);
+}
+list.append(item);
+}
+this.root.append(list);
+if (state.chosen !== undefined)
+this.renderWhyBlock(q, state, state.chosen);
+const controls = el("div", "question-controls");
+const skip = el("button", "skip-button", state.skipped ? "Skipped — undo" : "Skip this question");
+skip.onclick = () => {
+if (state.skipped) {
+delete state.skipped;
+this.render();
+}
+else {
+state.skipped = true;
+delete state.chosen;
+this.goto(this.current + 1);
+}
+};
+controls.append(skip);
+this.root.append(controls);
+if (q.nearTieNote)
+this.root.append(el("p", "near-tie", q.nearTieNote));
+const lineage = el("section", "lineage");
+lineage.append(el("h2", "section-heading", "Lineage"));
+if (q.lineage.coldNote)
+lineage.append(el("p", "lineage-cold", q.lineage.coldNote));
+const rules = el("ul", "lineage-rules");
+for (const note of q.lineage.footnotes) {
+const item = el("li", "lineage-rule");
+item.id = note.anchorId;
+item.append(el("span", "lineage-rule-marker", `[${note.marker}] `));
+if (note.url) {
+const link = document.createElement("a");
+link.className = "lineage-rule-name";
+link.href = note.url;
+link.target = "_blank";
+link.rel = "noopener";
+link.textContent = note.label;
+item.append(link);
+}
+else {
+item.append(el("span", "lineage-rule-name", note.label));
+}
+item.append(el("span", "lineage-rule-weight", ` (rank ${note.rank}, weight ${note.weightPct}%)`));
+if (note.disposition)
+item.append(el("span", "lineage-rule-disposition", ` — ${note.disposition}`));
+item.append(this.disconfirmToggle(note.name, state));
+rules.append(item);
+}
+for (const rule of q.lineage.rules) {
+const item = el("li", "lineage-rule");
+item.append(el("span", "lineage-rule-name", rule.label));
+item.append(el("span", "lineage-rule-disposition", ` — ${rule.disposition}`));
+item.append(this.disconfirmToggle(rule.name, state));
+rules.append(item);
+}
+lineage.append(rules);
+this.root.append(lineage);
+}
+disconfirmToggle(name, state) {
+const label = el("label", "disconfirm-toggle");
+const box = document.createElement("input");
+box.type = "checkbox";
+box.checked = (state.disconfirmedPreferences ?? []).includes(name);
+box.onchange = () => {
+const names = new Set(state.disconfirmedPreferences ?? []);
+if (box.checked) {
+names.add(name);
+}
+else {
+names.delete(name);
+}
+state.disconfirmedPreferences = names.size ? [...names] : undefined;
+};
+label.append(box, el("span", "disconfirm-text", "not relevant here"));
+return label;
+}
+renderWhyBlock(q, state, chosen) {
+const block = el("section", "why-block");
+const prompts = reasonPrompts(q, chosen);
+const option = q.options[chosen - 1];
+if (!option.freeText) {
+block.append(el("h2", "section-heading", `Why ${option.id}?`));
+const because = prompts.chosenBecause;
+if (because) {
+block.append(this.reasonBox(because.reason, state.chosenBecause === because.reason, (checked) => {
+state.chosenBecause = checked ? because.reason : undefined;
+}));
+}
+block.append(this.textField("correction-input", "but actually because … (overrides the stated reason)", state.correction, (text) => {
+state.correction = text;
+}));
+block.append(this.textField("amend-input", `amend: ${option.id}, but … (changes what it entails)`, state.amendment, (text) => {
+state.amendment = text;
+}));
+}
+if (prompts.whyNot.length) {
+block.append(el("h2", "section-heading", "Why not the others? (check all that apply)"));
+for (const candidate of prompts.whyNot) {
+const checked = (state.rejectionReasons ?? []).includes(candidate.reason);
+block.append(this.reasonBox(`${candidate.slot}: ${candidate.reason}`, checked, (isChecked) => {
+const reasons = new Set(state.rejectionReasons ?? []);
+if (isChecked) {
+reasons.add(candidate.reason);
+}
+else {
+reasons.delete(candidate.reason);
+}
+state.rejectionReasons = reasons.size ? [...reasons] : undefined;
+}));
+}
+}
+if (block.childElementCount)
+this.root.append(block);
+}
+reasonBox(text, checked, onToggle) {
+const label = el("label", "why-reason");
+const box = document.createElement("input");
+box.type = "checkbox";
+box.checked = checked;
+box.onchange = () => onToggle(box.checked);
+label.append(box, el("span", "why-reason-text", text));
+return label;
+}
+textField(className, placeholder, value, onInput) {
+const input = document.createElement("input");
+input.type = "text";
+input.className = className;
+input.placeholder = placeholder;
+input.value = value ?? "";
+input.oninput = () => onInput(input.value || undefined);
+return input;
+}
+renderAgenda() {
+if (!this.vm.agenda.length)
+return;
+const agenda = el("section", "agenda");
+agenda.append(el("h2", "section-heading", "Still to come"));
+const list = el("ol", "agenda-topics");
+for (const topic of this.vm.agenda)
+list.append(el("li", "agenda-topic", topic));
+agenda.append(list);
+this.root.append(agenda);
+}
+renderFooter() {
+const footer = el("footer", "session-footer");
+const copyNew = el("button", "copy-button", "Copy new answers");
+const copyAll = el("button", "copy-all-button", "Copy whole session");
+const exportBox = document.createElement("textarea");
+exportBox.className = "export-box";
+exportBox.readOnly = true;
+exportBox.hidden = true;
+const note = el("p", "copy-note", "");
+note.hidden = true;
+const copy = (answers) => {
+const json = JSON.stringify({ session: this.session.session, answers }, null, 2);
+exportBox.value = json;
+exportBox.hidden = false;
+this.copied = this.exportAll();
+navigator.clipboard.writeText(json).then(() => {
+note.textContent = "Copied — paste into chat (and decision memory).";
+note.hidden = false;
+}, () => {
+note.textContent = "Clipboard blocked here — copy from the box below.";
+note.hidden = false;
+exportBox.select();
+});
+};
+copyNew.onclick = () => {
+const fresh = answersSince(this.exportAll(), this.copied);
+if (Object.keys(fresh).length === 0) {
+note.textContent = "Nothing new or changed since the last copy — \"Copy whole session\" copies every answer.";
+note.hidden = false;
+exportBox.hidden = true;
+return;
+}
+copy(fresh);
+};
+copyAll.onclick = () => copy(this.exportAll());
+footer.append(copyNew, " ", copyAll, note, exportBox);
+footer.append(el("p", "answer-hint", this.vm.answerHint));
+this.root.append(footer);
+}
+exportAll() {
+const answers = {};
+this.vm.questions.forEach((q, i) => {
+const state = this.answers.get(this.session.questions[i].seq);
+const exported = state && exportAnswer(q, state);
+if (exported)
+answers[q.id] = exported;
+});
+return answers;
+}
 }
 const dataTag = document.getElementById("decision-context");
 const rootNode = document.getElementById("app");
 if (!dataTag || !rootNode) {
-    throw new Error(`template is missing required nodes: decision-context=${!!dataTag}, app=${!!rootNode}`);
+throw new Error(`template is missing required nodes: decision-context=${!!dataTag}, app=${!!rootNode}`);
 }
 new GrillingPage(JSON.parse(dataTag.textContent ?? ""), rootNode);
 
