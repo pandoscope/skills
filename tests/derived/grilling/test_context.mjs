@@ -1,0 +1,101 @@
+// Tests for how the grilling skill shows a question's context.
+// The renderer CLI writes the page and the text form.
+// A headless Chromium runs the page's script,
+// and the tests read the elements it built.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { findChrome } from "../../original/thread-ledger/find_chrome.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const RENDER_TS = join(HERE, "../../../derived/grilling/render/render.ts");
+const FIXTURE = join(HERE, "fixtures/session.json");
+
+/**
+ * Run the renderer CLI on the fixture's first question,
+ * left open, with `context` as its context.
+ *
+ * @param {string} context - The question's context.
+ * @returns {string} The directory holding session.html and session.md.
+ * @throws {Error} When the renderer refuses the session.
+ */
+function render(context) {
+  const session = JSON.parse(readFileSync(FIXTURE, "utf8"));
+  const [question] = session.questions;
+  delete question.answer;
+  question.context = context;
+  session.questions = [question];
+
+  const outDir = mkdtempSync(join(tmpdir(), "grilling-context-"));
+  const sessionPath = join(outDir, "input.json");
+  writeFileSync(sessionPath, JSON.stringify(session));
+  execFileSync(
+    process.execPath,
+    ["--experimental-strip-types", "--disable-warning=ExperimentalWarning", RENDER_TS, sessionPath, "--out", outDir],
+    { encoding: "utf8" },
+  );
+  return outDir;
+}
+
+/**
+ * Load the page for `context` and return the context as the page shows it.
+ *
+ * @param {string} context - The question's context.
+ * @returns {string} The inner HTML of the context element,
+ *   as the browser serializes it after the page's script ran.
+ * @throws {Error} When the renderer or the browser fails,
+ *   or the page shows no context.
+ */
+function shownContext(context) {
+  const dom = execFileSync(
+    findChrome(),
+    ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", `file://${join(render(context), "session.html")}`],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const match = dom.match(/<section class="context"><h2 class="section-heading">Context<\/h2><(p|div) class="context-text">([\s\S]*?)<\/\1><\/section>/);
+  assert.ok(match, `the page shows no context:\n${dom}`);
+  return match[2];
+}
+
+// Guard, not a red-cycle behavior:
+// the session JSON is data,
+// so markup in a context never becomes HTML of the page (pandoscope/skills#527).
+test("an HTML tag in a context shows as text", () => {
+  const context = [
+    'A <b>bold</b> claim and <img src="x" onerror="document.title=1">.',
+    "",
+    "## <script>document.title=2</script>",
+    "",
+    "- <iframe></iframe>",
+    "",
+    "> <style>body { display: none }</style>",
+    "",
+    "`<em>`",
+    "",
+    "```",
+    "<svg onload=alert(1)></svg>",
+    "```",
+    "",
+    "[<u>label</u>](https://example.com/)",
+  ].join("\n");
+
+  const shown = shownContext(context);
+
+  for (const tag of ["b", "img", "script", "iframe", "style", "em", "svg", "u"]) {
+    assert.doesNotMatch(shown, new RegExp(`<${tag}[\\s>/]`), `the context's <${tag}> became an element: ${shown}`);
+    assert.ok(shown.includes(`&lt;${tag}`), `the context's <${tag}> is not shown as text: ${shown}`);
+  }
+});
+
+// Guard, not a red-cycle behavior: the text form passes the context through.
+test("the text form shows a context as written", () => {
+  const context = "## Store\n\n**Single** node, see [the notes](https://example.com/notes).\n\n```sh\npsql --version\n```";
+
+  const md = readFileSync(join(render(context), "session.md"), "utf8");
+
+  assert.ok(md.includes(`\n\n${context}\n\n`), `the text form changed the context:\n${md}`);
+});
