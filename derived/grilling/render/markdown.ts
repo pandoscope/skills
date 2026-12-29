@@ -15,8 +15,12 @@ const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 /** A backtick fence's info string holds no backtick; "```x```" is a code span. */
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const INDENTED = /^ {4}/;
-/** A code span: a run of backticks, closed by a run of the same length. */
-const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g;
+/**
+ * The inline elements:
+ * a code span (a run of backticks, closed by a run of the same length),
+ * then bold in stars or in underscores, which count only around whole words.
+ */
+const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)|\*\*(?=\S)([\s\S]*?\S)\*\*|(?<!\w)__(?=\S)([\s\S]*?\S)__(?!\w)/g;
 
 /** Whether `line` starts a block that ends a paragraph before it. */
 const startsBlock = (line: string) => HEADING.test(line) || FENCE.test(line);
@@ -134,10 +138,11 @@ function appendParagraph(parent: HTMLElement, lines: string[], at: number): numb
 function appendInline(parent: HTMLElement, text: string): void {
   let end = 0;
   for (const match of text.matchAll(INLINE)) {
-    const [all, , code] = match;
+    const [all, , code, starred, underscored] = match;
     parent.append(text.slice(end, match.index));
     // One space on each side only keeps a backtick apart from the fence.
-    appendElement(parent, "code", code.replace(/^ (.*) $/, "$1"));
+    if (code !== undefined) appendElement(parent, "code", code.replace(/^ (.*) $/, "$1"));
+    else appendInline(appendElement(parent, "strong"), starred ?? underscored);
     end = match.index + all.length;
   }
   parent.append(text.slice(end));

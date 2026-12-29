@@ -164,7 +164,7 @@ test("a code span renders as code, its text untouched", () => {
 });
 
 // An underscore inside a word, or a star with a space after it, is no bold.
-red.fails("bold text renders as strong, a code span inside it included", () => {
+test("bold text renders as strong, a code span inside it included", () => {
   assert.equal(
     shownContext("**Run `make`** __now__, not my__dunder__name or 2 ** 3 ** 4"),
     "<p><strong>Run <code>make</code></strong> <strong>now</strong>, not my__dunder__name or 2 ** 3 ** 4</p>",

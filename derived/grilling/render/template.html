@@ -563,7 +563,7 @@ function answersSince(current, copied) {
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const INDENTED = /^ {4}/;
-const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g;
+const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)|\*\*(?=\S)([\s\S]*?\S)\*\*|(?<!\w)__(?=\S)([\s\S]*?\S)__(?!\w)/g;
 const startsBlock = (line) => HEADING.test(line) || FENCE.test(line);
 function appendMarkdown(parent, source) {
     appendBlocks(parent, source.split(/\r?\n/));
@@ -620,9 +620,12 @@ function appendParagraph(parent, lines, at) {
 function appendInline(parent, text) {
     let end = 0;
     for (const match of text.matchAll(INLINE)) {
-        const [all, , code] = match;
+        const [all, , code, starred, underscored] = match;
         parent.append(text.slice(end, match.index));
-        appendElement(parent, "code", code.replace(/^ (.*) $/, "$1"));
+        if (code !== undefined)
+            appendElement(parent, "code", code.replace(/^ (.*) $/, "$1"));
+        else
+            appendInline(appendElement(parent, "strong"), starred ?? underscored);
         end = match.index + all.length;
     }
     parent.append(text.slice(end));
