@@ -12,12 +12,17 @@
 #          session's when one of its events is anchored in it, and open
 #          unless completed or dropped.
 #        ledger.sh events [--session-url <url>] <draft>
-#          Run 2: writes one ledger event per ticked finish-first item
-#          that carries a thread slug, "(thread: <slug>)": dropped with
-#          the reason for a dropped item, parked with the trigger for a
-#          postponed one. A done item writes no event: a handoff does
-#          not end a thread, so its thread stays open. Every append
-#          passes the session's identity.
+#          Run 2: writes the events of each thread that finish-first
+#          items name as "(thread: <slug>)", from all its items together:
+#          - every item dropped: dropped, with the reasons;
+#          - an item postponed: parked, with the trigger;
+#          - an item dropped beside others that are not: progress, whose
+#            note is the item, and the thread keeps its state unless
+#            another item parks it.
+#          A done item writes no event: a handoff does not end a
+#          thread, so its thread stays open. Several reasons or
+#          triggers join with "; ". Every append passes the session's
+#          identity.
 # The session's identity is --session-url, or else LEDGER_SESSION_URL.
 # Env:   HANDOFF_LEDGER  the ledger's entry point (default: ledger.mjs
 #                        of a thread-ledger skill beside this one)
@@ -94,42 +99,11 @@ if [ ! -f "$draft" ]; then
     echo "ledger.sh: no draft at $draft" >&2
     exit 2
 fi
-# DECISION:SCOPE — An item names its thread as "(thread: <slug>)", in
-# the notation of "(dropped: ...)" and "(postponed until: ...)";
-# skills#267 left the notation open.
-# One tab-separated line per ticked item with a thread slug:
-# <event> <slug> [<reason or trigger>]. The item notation is list.sh's.
 # The items come from list.sh, so the list ends, and fenced lines are
 # skipped, by the rules of the list check (review of skills#274, round
 # two, D3).
-events=$("$here/list.sh" --items "$draft" | awk '
-    # A note reads in any letter case (review of #274, item 5); the
-    # match runs on a lower-case copy, whose positions are the same.
-    function inside(text, key,    start) {
-        # Whitespace may follow the bracket, as list.sh allows (review
-        # of skills#274, round three, E3).
-        if (!match(tolower(text), "\\([[:space:]]*" key ":[[:space:]]*[^)]*\\)")) return ""
-        start = index(substr(text, RSTART), ":") + 1
-        text = substr(text, RSTART + start - 1, RLENGTH - start)
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", text)
-        return text
-    }
-    function item(line) {
-        sub(/^[[:space:]]*[-*+][[:space:]]+\[[xX]\][[:space:]]+/, "", line)
-        return line
-    }
-    /^[[:space:]]*[-*+][[:space:]]+\[[xX]\][[:space:]]/ {
-        slug = inside($0, "thread")
-        if (slug == "") next
-        if (tolower($0) ~ /\([[:space:]]*dropped[[:space:]]*(:[[:space:]]*)?\)/) print "unexplained\t" slug "\t" item($0)
-        else if ((why = inside($0, "dropped")) != "") print "dropped\t" slug "\t" why
-        else if ((when = inside($0, "postponed until")) != "") print "parked\t" slug "\t" when
-        # DECISION:SCOPE — A done item leaves its thread open: the
-        # work of the thread appends completed when it ends (principal,
-        # 2026-11-17). Dropped and postponed items still write events.
-        else print "open\t" slug
-    }
-')
+# ledger-items.awk documents the lines it prints.
+events=$("$here/list.sh" --items "$draft" | awk -f "$here/ledger-items.awk")
 
 unexplained=$(printf '%s\n' "$events" | awk -F'\t' '$1 == "unexplained" { print "dropped without a reason: " $3 }')
 if [ -n "$unexplained" ]; then
@@ -143,50 +117,11 @@ fi
 states=$(node "$here/ledger-read.mjs" rows "$state_file" || true)
 
 count=0
-while IFS=$'\t' read -r event slug detail; do
-    [ -n "$event" ] || continue
-    if [ "$event" = open ]; then
-        echo "ledger: $slug stays open; a handoff completes no thread"
-        continue
-    fi
-    # The ledger lets a parked or blocked thread go on only through
-    # unblocked, and a completed or dropped one only through reopened
-    # (TRANSITIONS in thread-ledger/core/schema.mjs): a thread from an
-    # earlier cycle needs that step before it is dropped or parked again
-    # (review of skills#274, round two, D8 and its discovery).
-    row=$(printf '%s\n' "$states" | awk -F'\037' -v slug="$slug" '$1 == slug { print; exit }')
-    IFS=$'\037' read -r _ held title ticket conversation trigger <<< "$row" || true
-    # An event the ledger already holds is not written again; a parked
-    # thread is parked again when its trigger changed (review of
-    # skills#274, round three, E5).
-    if [ "${held:-}" = "$event" ] && { [ "$event" != parked ] || [ "${trigger:-}" = "$detail" ]; }; then
-        continue
-    fi
-    bridge=""
-    set --
-    case "${held:-}" in
-        parked|blocked) bridge=unblocked ;;
-        completed|dropped)
-            bridge=reopened
-            set -- --title "$title"
-            if [ -n "$ticket" ]; then set -- "$@" --ticket "$ticket"
-            elif [ -n "$conversation" ]; then set -- "$@" --conversation-only; fi ;;
-    esac
-    if [ -n "$bridge" ]; then
-        if ! out=$(node "$ledger" append --ev "$bridge" --thread "$slug" "$@" \
-                   --session-url "$identity" 2>&1); then
-            echo "ledger.sh: the ledger refused $bridge for thread $slug after" \
-                 "$count events: $out" >&2
-            exit 1
-        fi
-        count=$((count + 1))
-        echo "ledger: $bridge $slug"
-    fi
-    case "$event" in
-        dropped) set -- --note "$detail" ;;
-        parked) set -- --trigger "$detail" ;;
-        *) set -- ;;
-    esac
+# Append one event to a thread: append_event <event> <slug> [<flag>...].
+# Exits 1 with the ledger's error when the ledger refuses it.
+append_event() {
+    local event=$1 slug=$2 out
+    shift 2
     if ! out=$(node "$ledger" append --ev "$event" --thread "$slug" "$@" \
                --session-url "$identity" 2>&1); then
         echo "ledger.sh: the ledger refused $event for thread $slug after" \
@@ -195,5 +130,73 @@ while IFS=$'\t' read -r event slug detail; do
     fi
     count=$((count + 1))
     echo "ledger: $event $slug"
+}
+
+# DECISION:SCOPE — A dropped item of a thread that goes on is a progress
+# event with the item as its note and the percentage the thread has: the
+# ledger has no event kind for an item, and skills#434 names none.
+records=""
+while IFS=$'\t' read -r event slug detail; do
+    [ -n "$event" ] || continue
+    if [ "$event" = record ]; then
+        # A second pass does not record the item again.
+        if ! node "$here/ledger-read.mjs" noted "$state_file" "$slug" "$detail"; then
+            records+="$detail"$'\n'
+        fi
+        continue
+    fi
+    row=$(printf '%s\n' "$states" | awk -F'\037' -v slug="$slug" '$1 == slug { print; exit }')
+    IFS=$'\037' read -r _ held title ticket conversation urgency importance parent deps \
+        trigger pct on what note <<< "$row" || true
+    outcome=$event
+    # An event the ledger already holds is not written again; a parked
+    # thread is parked again when its trigger changed (review of
+    # skills#274, round three, E5).
+    if [ "${held:-}" = "$event" ] && { [ "$event" != parked ] || [ "${trigger:-}" = "$detail" ]; }; then
+        outcome=open
+    fi
+    if [ "$event" = open ]; then
+        echo "ledger: $slug stays open; a handoff completes no thread"
+    fi
+    if [ "$outcome" = open ] && [ -z "$records" ]; then
+        continue
+    fi
+    # The ledger lets a parked or blocked thread go on only through
+    # unblocked, and a completed or dropped one only through reopened
+    # (TRANSITIONS in thread-ledger/core/schema.mjs): a thread from an
+    # earlier cycle needs that step before its next event (review of
+    # skills#274, round two, D8 and its discovery).
+    case "${held:-}" in
+        parked|blocked) append_event unblocked "$slug" ;;
+        completed|dropped)
+            # The ledger takes a reopened thread's fields from that event
+            # alone, so the ones the thread has now go back in.
+            set -- --title "$title" --urgency "$urgency" --importance "$importance"
+            if [ -n "$ticket" ]; then set -- "$@" --ticket "$ticket"
+            elif [ -n "$conversation" ]; then set -- "$@" --conversation-only; fi
+            if [ -n "$parent" ]; then set -- "$@" --parent "$parent"; fi
+            if [ -n "$deps" ]; then set -- "$@" --deps "$deps"; fi
+            append_event reopened "$slug" "$@" ;;
+    esac
+    while IFS= read -r record; do
+        [ -n "$record" ] || continue
+        append_event progress "$slug" --pct "${pct:-0}" --note "$record"
+    done <<< "$records"
+    records=""
+    # Without an outcome of its own, the thread goes back to the state it
+    # had before the records.
+    if [ "$outcome" = open ]; then
+        outcome=${held:-}
+        case "$outcome" in
+            parked) detail=$trigger ;;
+            dropped) detail=$note ;;
+        esac
+    fi
+    case "$outcome" in
+        dropped) append_event dropped "$slug" --note "$detail" ;;
+        parked) append_event parked "$slug" --trigger "$detail" ;;
+        blocked) append_event blocked "$slug" --on "$on" --what "$what" ;;
+        completed) append_event completed "$slug" ;;
+    esac
 done <<< "$events"
 echo "ledger: $count events written"
