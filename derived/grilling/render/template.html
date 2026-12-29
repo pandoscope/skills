@@ -201,7 +201,8 @@
     background: var(--accent-soft);
   }
   .option-entails code,
-  .why-reason-text code {
+  .why-reason-text code,
+  .context-text :not(pre) > code {
     font-family: ui-monospace, monospace;
     font-size: 0.9em;
     background: var(--accent-soft);
@@ -562,6 +563,7 @@ function answersSince(current, copied) {
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const INDENTED = /^ {4}/;
+const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g;
 const startsBlock = (line) => HEADING.test(line) || FENCE.test(line);
 function appendMarkdown(parent, source) {
     appendBlocks(parent, source.split(/\r?\n/));
@@ -583,7 +585,7 @@ function appendBlocks(parent, lines) {
 }
 function appendHeading(parent, lines, at) {
     const [, marks, text] = HEADING.exec(lines[at]);
-    appendElement(parent, `h${Math.min(marks.length + 2, 6)}`, text ?? "");
+    appendInline(appendElement(parent, `h${Math.min(marks.length + 2, 6)}`), text ?? "");
     return at + 1;
 }
 function appendFencedCode(parent, lines, at) {
@@ -603,7 +605,7 @@ function appendIndentedCode(parent, lines, at) {
     return next;
 }
 function appendCodeBlock(parent, code) {
-    appendElement(appendElement(parent, "pre", ""), "code", code);
+    appendElement(appendElement(parent, "pre"), "code", code);
 }
 function appendParagraph(parent, lines, at) {
     const text = [lines[at].trim()];
@@ -612,10 +614,20 @@ function appendParagraph(parent, lines, at) {
         text.push(lines[next].trim());
         next += 1;
     }
-    appendElement(parent, "p", text.join("\n"));
+    appendInline(appendElement(parent, "p"), text.join("\n"));
     return next;
 }
-function appendElement(parent, tag, text) {
+function appendInline(parent, text) {
+    let end = 0;
+    for (const match of text.matchAll(INLINE)) {
+        const [all, , code] = match;
+        parent.append(text.slice(end, match.index));
+        appendElement(parent, "code", code.replace(/^ (.*) $/, "$1"));
+        end = match.index + all.length;
+    }
+    parent.append(text.slice(end));
+}
+function appendElement(parent, tag, text = "") {
     const node = document.createElement(tag);
     node.textContent = text;
     parent.append(node);

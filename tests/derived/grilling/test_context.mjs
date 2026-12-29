@@ -156,7 +156,7 @@ test("a code block keeps its lines as written, fenced or indented", () => {
   );
 });
 
-red.fails("a code span renders as code, its text untouched", () => {
+test("a code span renders as code, its text untouched", () => {
   assert.equal(
     shownContext("```pip``` or `` `x` `` as `**y**`, an open ` stays"),
     "<p><code>pip</code> or <code>`x`</code> as <code>**y**</code>, an open ` stays</p>",

@@ -15,6 +15,8 @@ const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 /** A backtick fence's info string holds no backtick; "```x```" is a code span. */
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const INDENTED = /^ {4}/;
+/** A code span: a run of backticks, closed by a run of the same length. */
+const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g;
 
 /** Whether `line` starts a block that ends a paragraph before it. */
 const startsBlock = (line: string) => HEADING.test(line) || FENCE.test(line);
@@ -57,7 +59,7 @@ function appendBlocks(parent: HTMLElement, lines: string[]): void {
  */
 function appendHeading(parent: HTMLElement, lines: string[], at: number): number {
   const [, marks, text] = HEADING.exec(lines[at])!;
-  appendElement(parent, `h${Math.min(marks.length + 2, 6)}`, text ?? "");
+  appendInline(appendElement(parent, `h${Math.min(marks.length + 2, 6)}`), text ?? "");
   return at + 1;
 }
 
@@ -101,7 +103,7 @@ function appendIndentedCode(parent: HTMLElement, lines: string[], at: number): n
  * @param code - The block's text.
  */
 function appendCodeBlock(parent: HTMLElement, code: string): void {
-  appendElement(appendElement(parent, "pre", ""), "code", code);
+  appendElement(appendElement(parent, "pre"), "code", code);
 }
 
 /**
@@ -119,8 +121,26 @@ function appendParagraph(parent: HTMLElement, lines: string[], at: number): numb
     text.push(lines[next].trim());
     next += 1;
   }
-  appendElement(parent, "p", text.join("\n"));
+  appendInline(appendElement(parent, "p"), text.join("\n"));
   return next;
+}
+
+/**
+ * Append the text of one block with its inline elements.
+ *
+ * @param parent - The element the text is appended to.
+ * @param text - The block's text.
+ */
+function appendInline(parent: HTMLElement, text: string): void {
+  let end = 0;
+  for (const match of text.matchAll(INLINE)) {
+    const [all, , code] = match;
+    parent.append(text.slice(end, match.index));
+    // One space on each side only keeps a backtick apart from the fence.
+    appendElement(parent, "code", code.replace(/^ (.*) $/, "$1"));
+    end = match.index + all.length;
+  }
+  parent.append(text.slice(end));
 }
 
 /**
@@ -131,7 +151,7 @@ function appendParagraph(parent: HTMLElement, lines: string[], at: number): numb
  * @param text - The element's text.
  * @returns The appended element.
  */
-function appendElement(parent: HTMLElement, tag: string, text: string): HTMLElement {
+function appendElement(parent: HTMLElement, tag: string, text = ""): HTMLElement {
   const node = document.createElement(tag);
   node.textContent = text;
   parent.append(node);
