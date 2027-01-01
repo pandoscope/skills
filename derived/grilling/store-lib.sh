@@ -137,12 +137,12 @@ store_mode() {
     # unmerged_records names the error and its fix on stderr.
     # DECISION:SCOPE — the override does not lift this block:
     # it sets "one session at a time" aside for records that the report names,
-    # and without a base ref the report can name none.
+    # and while they cannot be read the report can name none.
     if ! unmerged=$(unmerged_records); then
         echo "store mode: repo, recording blocked (the unmerged records cannot be read; the fix is stated above)"
-        echo "recorded: nothing reaches the store until the base ref verifies; rulings go to the session's target artifact."
+        echo "recorded: nothing reaches the store until the unmerged records can be read; rulings go to the session's target artifact."
         echo "predictions: from the store's active preference set."
-        echo "unmerged records: not readable until the base ref verifies."
+        echo "unmerged records: not readable until the fix stated above is in place."
         echo "decide before the first question: fix the configuration and run mode again, or go on in mode none."
         return "$NEEDS_DECISION"
     fi
