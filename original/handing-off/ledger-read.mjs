@@ -2,7 +2,8 @@
 //
 // Usage: node ledger-read.mjs view <state.json> <session-url>
 //          prints the session's open threads, one line each,
-//          "- <slug>: <state> — <title> (<ticket>)"
+//          "- <slug>: <state> — <title> (<ticket>)", the ticket being
+//          the thread's as it is now
 //        node ledger-read.mjs rows <state.json>
 //          prints one row per thread, its fields separated by the unit
 //          separator (\x1f), which keeps empty fields apart where a tab
@@ -45,7 +46,7 @@ if (mode === "view") {
     if (["completed", "dropped"].includes(t.state)) continue;
     if (!events.some((e) => e && e.anchor && e.anchor.session === session)) continue;
     const first = events.find((e) => e && e.title) || {};
-    const ticket = first.ticket ? ` (${first.ticket})` : "";
+    const ticket = t.ticket ? ` (${t.ticket})` : "";
     console.log(`- ${t.thread}: ${t.state}${first.title ? ` — ${first.title}` : ""}${ticket}`);
   }
 } else if (mode === "rows") {
