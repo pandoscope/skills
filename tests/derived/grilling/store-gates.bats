@@ -817,3 +817,21 @@ NEW_END="the session marks its pull request ready, and the merge bot merges it o
   [[ "$output" == *"clear the backlog (the earlier session marks its pull request ready, and the merge bot merges it once the store's checks pass)"* ]]
   [[ "$output" != *"review"* ]]
 }
+
+# pandoscope/skills#519: a clone of depth 1 with all branches holds each
+# branch's tip alone, so once the default branch has moved, git finds no
+# merge base of a session branch and the store's base ref.
+# $1: the depth of the clone, which the session then reads.
+clone_of_moved_store() {
+  record_on_branch session/1 '{"id": "x"}'
+  git -C "$STORE" commit -q --allow-empty -m later
+  git clone -q --depth "$1" --no-single-branch "file://$STORE" "$TEST_DIR/clone"
+  export DECISION_MEMORY_ROOT="$TEST_DIR/clone"
+}
+
+@test "a shallow clone that holds the merge base names the branch's record as before" {
+  clone_of_moved_store 2
+  run "$RESOLVE" unmerged
+  [ "$status" -eq 0 ]
+  [ "$output" = "decisions/20260815T000000Z-x.json" ]
+}
