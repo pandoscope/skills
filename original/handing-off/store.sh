@@ -21,6 +21,9 @@
 # store-lookup.sh, sourced here.
 # shellcheck source=original/handing-off/store-lookup.sh
 . "$(dirname "${BASH_SOURCE[0]}")/store-lookup.sh"
+# The push itself, with its retries, lives in store-push.sh.
+# shellcheck source=original/handing-off/store-push.sh
+. "$(dirname "${BASH_SOURCE[0]}")/store-push.sh"
 
 # Print a session's directory in the store, relative to its root.
 #   $1  session id
@@ -106,10 +109,11 @@ handoff_store_scan() {
 # Returns 0 once origin holds the files; 2 when the scan finds a
 # blocked term, with nothing written to the store; 1 with the reason on
 # stderr when no store took them: no clone, no session id, a detached
-# HEAD, or a commit or push that failed after three attempts. Git's own
-# error is forwarded with the store URLs replaced by their names.
+# HEAD, a commit that failed, or a push that handoff_store_send gave up.
+# Git's own error is forwarded with the store URLs replaced by their
+# names.
 handoff_store_push() {
-    local session=$1 state=$2 draft=${3:-} root dir branch out attempt tmp pulled
+    local session=$1 state=$2 draft=${3:-} root dir branch out tmp
     root=$(handoff_store_root)
     if [ -z "$root" ]; then
         echo "handing-off: no store clone: HANDOFF_STORE names none, and no" \
@@ -148,26 +152,7 @@ handoff_store_push() {
             return 1
         fi
     fi
-    for attempt in 1 2 3; do
-        # Other sessions push to the same store: fetch and rebase first,
-        # as the ticket says (review of skills#274, round two, D5), and
-        # again after a rejection. The rebase commits, so it needs the
-        # identity the commit above used; a rebase that stops is
-        # aborted, so the clone never stays mid-rebase.
-        pulled=""
-        if ! pulled=$(git -C "$root" -c user.name=handing-off -c user.email=noreply@anthropic.com \
-                          pull -q --rebase --autostash origin "$branch" 2>&1); then
-            git -C "$root" rebase --abort > /dev/null 2>&1 || true
-            pulled="the rebase onto origin failed: $pulled"
-        fi
-        if out=$(git -C "$root" push -q origin "HEAD:refs/heads/$branch" 2>&1); then
-            return 0
-        fi
-        [ -z "$pulled" ] || out="$out; $pulled"
-    done
-    echo "handing-off: push from $root to $branch failed after $attempt attempts:" \
-         "$(handoff_store_redact "$out" "$root")" >&2
-    return 1
+    handoff_store_send "$root" "$branch"
 }
 
 # Restore a session's pushed state, and its draft, from the store.
