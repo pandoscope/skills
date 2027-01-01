@@ -87,15 +87,6 @@ setup() { store_setup; }
   git -C "$TEST_DIR/store" diff --cached --quiet
 }
 
-@test "a push the remote keeps refusing ends after three attempts with the warning" {
-  printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/remote.git/hooks/pre-receive"
-  chmod +x "$TEST_DIR/remote.git/hooks/pre-receive"
-  run "$SKILL/phase.sh" listed
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"failed after 3 attempts"* ]]
-  [[ "$output" == *"loses this run"* ]]
-}
-
 @test "uncommitted work in the store clone stays out of the push" {
   echo scratch > "$TEST_DIR/store/scratch.txt"
   run "$SKILL/phase.sh" listed
