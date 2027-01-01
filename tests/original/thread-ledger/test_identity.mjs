@@ -20,6 +20,7 @@ import {
   push,
   readAll,
   resolveRoot,
+  recordSessionUrl,
   resolveSession,
 } from "../../../original/thread-ledger/ledger.mjs";
 import {
@@ -190,7 +191,7 @@ describe("Provenance", () => {
     // event filed in the wrong log is exactly what nothing downstream
     // can see.
     const root = tempStore();
-    resolveSession(root, "https://x.test/s/abc", null, null);
+    recordSessionUrl(root, "abc", "https://x.test/s/abc");
     writeLog(root, "session_abc", [{ ...opened("a"), at: "2026-01-01T00:00:00+00:00" }]);
 
     const run = spawnSync(

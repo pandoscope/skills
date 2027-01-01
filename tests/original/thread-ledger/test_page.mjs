@@ -16,6 +16,7 @@ import {
 } from "../../../original/thread-ledger/views.mjs";
 import {
   renderPage,
+  recordSessionUrl,
   resolveSession,
 } from "../../../original/thread-ledger/ledger.mjs";
 import {
@@ -153,6 +154,7 @@ describe("SessionLink", () => {
   it("the url is remembered across calls", () => {
     const root = tempStore();
     const first = resolveSession(root, "https://x.test/s/abc", null, null);
+    recordSessionUrl(root, first[0], first[1]);
     const second = resolveSession(root, null, null, null);
     // Identity and URL persist; the third element deliberately does
     // not — remembered is not stated, and only a stated identity may

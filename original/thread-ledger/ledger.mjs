@@ -52,7 +52,7 @@ import { USAGE, declareText, eventFrom, parseArgs } from "./store/cli.mjs";
 // The surface the heartbeat and the tests import from the entry point,
 // re-exported so the split stays an internal boundary.
 export { readAll, resolveRoot, tail } from "./store/io.mjs";
-export { checkSessionFile, countUserMessages, resolveSession } from "./store/identity.mjs";
+export { checkSessionFile, countUserMessages, recordSessionUrl, resolveSession } from "./store/identity.mjs";
 export { append, push } from "./store/writes.mjs";
 export { mergedReport } from "./store/reconcile.mjs";
 export { renderPage } from "./store/pages.mjs";
