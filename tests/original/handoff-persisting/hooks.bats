@@ -124,6 +124,16 @@ MD
   [ "$status" -eq 0 ]
 }
 
+# registered_scripts: executable stand-ins for the two hooks, at
+# paths a registration may name. Sets REG.
+registered_scripts() {
+  REG="$TEST_DIR/registered/handoff-persisting"
+  mkdir -p "$REG"
+  printf '#!/bin/sh\nexit 0\n' > "$REG/verify.sh"
+  printf '#!/bin/sh\nexit 0\n' > "$REG/guard.sh"
+  chmod +x "$REG/verify.sh" "$REG/guard.sh"
+}
+
 # --- check.sh registration -----------------------------------------
 
 @test "check installs both registrations into an absent settings.json and warns" {
@@ -153,6 +163,7 @@ MD
 }
 
 @test "check refuses to edit a managed settings.json and names the entries" {
+  registered_scripts
   printf '{"managedBy": "meta/environment/setup.sh", "hooks": {}}\n' > "$CLAUDE_SETTINGS"
   "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
@@ -161,6 +172,26 @@ MD
   [[ "$output" == *"verify.sh"* ]]
   [[ "$output" == *"guard.sh"* ]]
   grep -q '"hooks": {}' "$CLAUDE_SETTINGS"
+}
+
+@test "check counts a registration that names the scripts through ~ and \$HOME" {
+  mkdir -p "$HOME/.claude/skills/handoff-persisting"
+  registered_scripts
+  cp "$REG/verify.sh" "$REG/guard.sh" "$HOME/.claude/skills/handoff-persisting/"
+  cat > "$CLAUDE_SETTINGS" <<'JSON'
+{
+    "managedBy": "meta/environment/setup.sh",
+    "hooks": {
+        "SessionStart": [{"matcher": "compact", "hooks": [{"type": "command", "command": "~/.claude/skills/handoff-persisting/verify.sh"}]}],
+        "PreCompact": [{"hooks": [{"type": "command", "command": "\"$HOME\"/.claude/skills/handoff-persisting/guard.sh"}]}]
+    }
+}
+JSON
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"hooks registered: verify.sh + guard.sh reachable"* ]]
 }
 
 # --- check.sh registration through the reinset dispatcher (skills#302)
@@ -202,9 +233,10 @@ hooks_file() {
 }
 
 @test "check counts both hooks reached through the dispatcher and completes" {
+  registered_scripts
   dispatcher_settings
   export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
-  hooks_file "$REINSET_HOOKS" "/x/skills/handoff-persisting/verify.sh" "/x/skills/handoff-persisting/guard.sh"
+  hooks_file "$REINSET_HOOKS" "$REG/verify.sh" "$REG/guard.sh"
   cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
@@ -218,10 +250,11 @@ hooks_file() {
 }
 
 @test "check reads the dispatcher's default hooks file when REINSET_HOOKS is unset" {
+  registered_scripts
   dispatcher_settings
   unset REINSET_HOOKS
   hooks_file "$HOME/.claude/reinset/hooks.json" \
-    "/x/skills/handoff-persisting/verify.sh" "/x/skills/handoff-persisting/guard.sh"
+    "$REG/verify.sh" "$REG/guard.sh"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
@@ -232,9 +265,10 @@ hooks_file() {
 }
 
 @test "check names the missing guard entry and the hooks file it belongs in" {
+  registered_scripts
   dispatcher_settings
   export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
-  hooks_file "$REINSET_HOOKS" "/x/skills/handoff-persisting/verify.sh" ""
+  hooks_file "$REINSET_HOOKS" "$REG/verify.sh" ""
   cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
@@ -249,9 +283,10 @@ hooks_file() {
 }
 
 @test "check names the missing verify entry and the hooks file it belongs in" {
+  registered_scripts
   dispatcher_settings
   export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
-  hooks_file "$REINSET_HOOKS" "" "/x/skills/handoff-persisting/guard.sh"
+  hooks_file "$REINSET_HOOKS" "" "$REG/guard.sh"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
@@ -264,9 +299,10 @@ hooks_file() {
 }
 
 @test "check does not count a hook the hooks file lists under another event" {
+  registered_scripts
   dispatcher_settings
   export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
-  hooks_file "$REINSET_HOOKS" "/x/skills/handoff-persisting/guard.sh" "/x/skills/handoff-persisting/verify.sh"
+  hooks_file "$REINSET_HOOKS" "$REG/guard.sh" "$REG/verify.sh"
   record_written "$HANDOFF_STATE"
   "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
   run "$SKILL/check.sh"
@@ -301,6 +337,247 @@ hooks_file() {
   [[ "$output" == *"does not parse"* ]]
   [[ "$output" == *"$REINSET_HOOKS"* ]]
   ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+}
+
+# --- the registered scripts run (skills#279) -------------------------
+
+# check_dispatched <SessionStart command> <PreCompact command>: runs a
+# ready handoff's check with the two commands in the hooks file.
+check_dispatched() {
+  dispatcher_settings
+  export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
+  hooks_file "$REINSET_HOOKS" "$1" "$2"
+  cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+}
+
+# refused <finding>: the check failed with <finding>, completed nothing
+# and left the settings file alone.
+refused() {
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HOOK SCRIPT CANNOT RUN"* ]]
+  [[ "$output" == *"$1"* ]]
+  ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+  cmp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
+}
+
+@test "check fails on a hooks file script that is not executable" {
+  registered_scripts
+  chmod -x "$REG/guard.sh"
+  check_dispatched "$REG/verify.sh" "$REG/guard.sh"
+  refused "$REG/guard.sh is not executable"
+}
+
+@test "check fails on a hooks file script that does not exist" {
+  registered_scripts
+  rm "$REG/verify.sh"
+  check_dispatched "$REG/verify.sh" "$REG/guard.sh"
+  refused "no file exists at $REG/verify.sh"
+}
+
+@test "check names both scripts when neither can run" {
+  registered_scripts
+  rm "$REG/verify.sh"
+  chmod -x "$REG/guard.sh"
+  check_dispatched "$REG/verify.sh" "$REG/guard.sh"
+  refused "no file exists at $REG/verify.sh"
+  refused "$REG/guard.sh is not executable"
+}
+
+@test "check takes a hooks file command literally, as the dispatcher does" {
+  registered_scripts
+  mkdir -p "$HOME/.claude/skills/handoff-persisting"
+  cp "$REG/verify.sh" "$REG/guard.sh" "$HOME/.claude/skills/handoff-persisting/"
+  check_dispatched "~/.claude/skills/handoff-persisting/verify.sh" "$REG/guard.sh"
+  refused "no file exists at ~/.claude/skills/handoff-persisting/verify.sh"
+}
+
+# direct_settings <verify command> <guard command>: a settings.json that
+# registers the two hooks itself.
+direct_settings() {
+  cat > "$CLAUDE_SETTINGS" <<JSON
+{"hooks": {
+    "SessionStart": [{"matcher": "compact", "hooks": [{"type": "command", "command": "$1"}]}],
+    "PreCompact": [{"hooks": [{"type": "command", "command": "$2"}]}]
+}}
+JSON
+}
+
+# check_registered: runs a ready handoff's check on the settings.json
+# the test wrote.
+check_registered() {
+  cp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+}
+
+@test "check fails on a directly registered script that is not executable" {
+  registered_scripts
+  chmod -x "$REG/guard.sh"
+  direct_settings "$REG/verify.sh" "$REG/guard.sh"
+  check_registered
+  refused "$REG/guard.sh is not executable"
+}
+
+@test "check fails on a directly registered script that does not exist" {
+  registered_scripts
+  rm "$REG/verify.sh"
+  direct_settings "$REG/verify.sh" "$REG/guard.sh"
+  check_registered
+  refused "no file exists at $REG/verify.sh"
+}
+
+@test "check reads the path behind ~, a quoted \$HOME and an argument" {
+  registered_scripts
+  mkdir -p "$HOME/.claude/skills/handoff-persisting"
+  cp "$REG/verify.sh" "$REG/guard.sh" "$HOME/.claude/skills/handoff-persisting/"
+  chmod -x "$HOME/.claude/skills/handoff-persisting/verify.sh" "$HOME/.claude/skills/handoff-persisting/guard.sh"
+  direct_settings "bash ~/.claude/skills/handoff-persisting/verify.sh --quiet" \
+    '\"$HOME\"/.claude/skills/handoff-persisting/guard.sh;true'
+  check_registered
+  refused "$HOME/.claude/skills/handoff-persisting/verify.sh is not executable"
+  refused "$HOME/.claude/skills/handoff-persisting/guard.sh is not executable"
+}
+
+@test "check fails on a settings.json that names the scripts and does not parse" {
+  printf '{"hooks": {"PreCompact": "%s/guard.sh" "%s/verify.sh"\n' \
+    "/x/handoff-persisting" "/x/handoff-persisting" > "$CLAUDE_SETTINGS"
+  check_registered
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"CANNOT READ THE REGISTERED PATH"* ]]
+  [[ "$output" == *"$CLAUDE_SETTINGS"* ]]
+  ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+  cmp "$CLAUDE_SETTINGS" "$TEST_DIR/settings.before"
+}
+
+@test "check installs no registration for a script of its own that cannot run" {
+  mkdir -p "$TEST_DIR/copy"
+  cp -r "$SKILL" "$TEST_DIR/copy/handoff-persisting"
+  SKILL="$TEST_DIR/copy/handoff-persisting"
+  chmod -x "$SKILL/guard.sh"
+  record_written "$HANDOFF_STATE"
+  "$SKILL/mark.sh" "$TEST_DIR/handoff.md" > /dev/null
+  run "$SKILL/check.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"HOOK SCRIPT CANNOT RUN"* ]]
+  [[ "$output" == *"$SKILL/guard.sh is not executable"* ]]
+  ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+  [ ! -e "$CLAUDE_SETTINGS" ]
+}
+
+# both_settings <verify command> <guard command>: a settings.json that
+# registers the two hooks itself and the reinset dispatcher beside them.
+both_settings() {
+  cat > "$CLAUDE_SETTINGS" <<JSON
+{"hooks": {
+    "SessionStart": [{"matcher": "compact", "hooks": [
+        {"type": "command", "command": "$1"},
+        {"type": "command", "command": "~/.claude/reinset-hook.sh SessionStart"}]}],
+    "PreCompact": [{"hooks": [
+        {"type": "command", "command": "$2"},
+        {"type": "command", "command": "~/.claude/reinset-hook.sh PreCompact"}]}]
+}}
+JSON
+}
+
+# check_both <SessionStart command> <PreCompact command>: runs a ready
+# handoff's check with both registered scripts named directly, the
+# dispatcher beside them and the two commands in the hooks file.
+check_both() {
+  both_settings "$REG/verify.sh" "$REG/guard.sh"
+  export REINSET_HOOKS="$TEST_DIR/reinset/hooks.json"
+  hooks_file "$REINSET_HOOKS" "$1" "$2"
+  check_registered
+}
+
+# second_guard: a guard.sh that cannot run, at a second registered path.
+# Sets SECOND.
+second_guard() {
+  SECOND="$TEST_DIR/second/handoff-persisting/guard.sh"
+  mkdir -p "$(dirname "$SECOND")"
+  printf '#!/bin/sh\nexit 0\n' > "$SECOND"
+  chmod 644 "$SECOND"
+}
+
+@test "check fails on a hooks file script that cannot run beside a direct one that can" {
+  registered_scripts
+  second_guard
+  check_both "" "$SECOND"
+  refused "$SECOND is not executable"
+}
+
+@test "check tests a hooks file registration under any event" {
+  registered_scripts
+  second_guard
+  check_both "$SECOND" ""
+  refused "$SECOND is not executable"
+}
+
+@test "check fails on an absent hooks file the dispatcher reads beside direct registrations" {
+  registered_scripts
+  both_settings "$REG/verify.sh" "$REG/guard.sh"
+  export REINSET_HOOKS="$TEST_DIR/reinset/absent.json"
+  check_registered
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"REINSET HOOKS FILE NOT USABLE"* ]]
+  [[ "$output" == *"$REINSET_HOOKS"* ]]
+  ! grep -q '"phase":"complete"' "$HANDOFF_STATE" || false
+}
+
+@test "check names the hooks file it tested beside direct registrations" {
+  registered_scripts
+  both_settings "$REG/verify.sh" "$REG/guard.sh"
+  unset REINSET_HOOKS
+  hooks_file "$HOME/.claude/reinset/hooks.json" "" "$REG/guard.sh"
+  check_registered
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"hooks registered: verify.sh + guard.sh reachable"* ]]
+  [[ "$output" == *"$HOME/.claude/reinset/hooks.json"* ]]
+}
+
+# home_scripts: executable stand-ins for the two hooks under HOME, where
+# an unquoted ~ finds them. Sets AT_HOME, the ~ form of their directory.
+home_scripts() {
+  registered_scripts
+  mkdir -p "$HOME/.claude/skills/handoff-persisting"
+  cp "$REG/verify.sh" "$REG/guard.sh" "$HOME/.claude/skills/handoff-persisting/"
+  AT_HOME='~/.claude/skills/handoff-persisting'
+}
+
+@test "check does not expand a ~ inside double quotes" {
+  home_scripts
+  direct_settings "$AT_HOME/verify.sh" "\\\"$AT_HOME/guard.sh\\\""
+  check_registered
+  refused "no file exists at $AT_HOME/guard.sh"
+}
+
+@test "check does not expand a ~ inside single quotes or behind a backslash" {
+  home_scripts
+  direct_settings "'$AT_HOME/verify.sh'" "\\\\$AT_HOME/guard.sh"
+  check_registered
+  refused "no file exists at $AT_HOME/verify.sh"
+  refused "no file exists at $AT_HOME/guard.sh"
+}
+
+@test "check expands a ~ whose quoting starts after the first slash, not before" {
+  home_scripts
+  direct_settings '~\"/.claude/skills/handoff-persisting/verify.sh\"' \
+    '~/\".claude/skills/handoff-persisting/guard.sh\"'
+  check_registered
+  refused "no file exists at $AT_HOME/verify.sh"
+  [[ "$output" != *"guard.sh"* ]]
+}
+
+@test "check names a missing entry and the script that cannot run together" {
+  registered_scripts
+  chmod -x "$REG/guard.sh"
+  check_dispatched "" "$REG/guard.sh"
+  refused "$REG/guard.sh is not executable"
+  [[ "$output" == *"NOT IN THE REINSET HOOKS FILE"* ]]
+  [[ "$output" == *"SessionStart += "*"handoff-persisting/verify.sh"* ]]
 }
 
 # --- mark.sh path handling (skills#174) ---------------------------

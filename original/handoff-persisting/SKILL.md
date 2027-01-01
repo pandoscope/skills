@@ -155,6 +155,9 @@ Relay the printed entries to the principal.
 Everywhere else `check.sh` installs them.
 Where `settings.json` registers the reinset dispatcher `reinset-hook.sh` for an event, `check.sh` looks for the hook in the hooks file that `REINSET_HOOKS` names, under that event.
 A missing entry belongs in that file, and `check.sh` names it with the file.
+Every registered `guard.sh` and `verify.sh` must be an executable file at the path its registration names.
+`check.sh` fails on one that is not, and names the script and the path.
+It also fails on a `settings.json` that names a script and cannot be read, and it registers no script of its own that cannot run.
 A session that registered the hooks at the paths they had before this skill and handoff-finishing split keeps compacting through them: `legacy.sh` names those paths, and `check.sh` counts them while their directory exists.
 
 The per-session state holds the phase, the draft's path and the marker.

@@ -9,11 +9,11 @@
 # handoff_hook_names <skill dir> <script>: prints, one per line, the
 # path tails a registration of <script> may end in:
 # handoff-persisting/<script>, and handing-off/<script> while the
-# directory handing-off/ beside <skill dir> holds an executable
-# <script>. Returns 0.
+# directory handing-off/ is beside <skill dir>. Whether the script at a
+# registered path runs is check.sh's own test (runnable.sh). Returns 0.
 handoff_hook_names() {
     echo "handoff-persisting/$2"
-    if [ -x "$1/../handing-off/$2" ]; then
+    if [ -d "$1/../handing-off" ]; then
         echo "handing-off/$2"
     fi
 }
