@@ -29,6 +29,9 @@ jobs:
       - name: Install bats
         run: npm install -g bats
 
+      # For tests/ruff-format.bats, which runs its pinned ruff with uvx.
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+
       # Before the tests: the grilling render test builds its template
       # with tsc, and the runner image ships no tsc of its own. The
       # pinned one from package.json goes on PATH for every later step.
