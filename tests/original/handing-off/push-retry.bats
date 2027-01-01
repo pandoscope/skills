@@ -67,3 +67,60 @@ SH
   [[ "$output" == *"Authentication failed"* ]]
   [[ "$output" == *"loses this run"* ]]
 }
+
+# pauses_grow: every pause is longer than the one before it.
+pauses_grow() { awk '$1 <= last { exit 1 } { last = $1 }' "$TEST_DIR/pauses"; }
+
+@test "a store that moves during the first three attempts takes the fourth push" {
+  echo '[ "$n" -gt 3 ] || other-session' > "$TEST_DIR/before-push"
+  run "$SKILL/phase.sh" listed
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"loses this run"* ]]
+  [ "$(pushes)" -eq 4 ]
+  [ "$(grep -c . "$TEST_DIR/pauses")" -eq 3 ]
+  pauses_grow
+  remote_file handoffs/sessions/s1/state.json | grep -q '"phase":"listed"'
+  [ "$("$REAL_GIT" -C "$TEST_DIR/remote.git" log --format=%s main | grep -c '^other$')" -eq 3 ]
+}
+
+@test "a ref that the remote cannot lock counts as overtaken, in git's own form" {
+  # The update hook runs between the remote's check and its lock.
+  cat > "$TEST_DIR/remote.git/hooks/update" <<'SH'
+#!/bin/sh
+[ "$(grep -c . "$TEST_DIR/pushes")" -gt 3 ] || other-session
+SH
+  chmod +x "$TEST_DIR/remote.git/hooks/update"
+  run "$SKILL/phase.sh" listed
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"loses this run"* ]]
+  [ "$(pushes)" -eq 4 ]
+  remote_file handoffs/sessions/s1/state.json | grep -q '"phase":"listed"'
+}
+
+@test "a ref that the remote cannot lock counts as overtaken, in the form of skills#522" {
+  cat > "$TEST_DIR/before-push" <<'SH'
+if [ "$n" -le 3 ]; then
+  echo " ! [remote rejected] HEAD -> main (cannot lock ref 'refs/heads/main': is at db69eb2 but expected 147cc54)" >&2
+  exit 1
+fi
+SH
+  run "$SKILL/phase.sh" listed
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"loses this run"* ]]
+  [ "$(pushes)" -eq 4 ]
+  remote_file handoffs/sessions/s1/state.json | grep -q '"phase":"listed"'
+}
+
+@test "the pauses of one push add up to no more than HANDOFF_PUSH_PAUSE_LIMIT_MS" {
+  echo other-session > "$TEST_DIR/before-push"
+  limit=$(bash -c '. "$1/store.sh"; echo "$HANDOFF_PUSH_PAUSE_LIMIT_MS"' _ "$SKILL")
+  [ "$limit" -gt 0 ]
+  run "$SKILL/phase.sh" listed
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(fetch first)"* ]]
+  [[ "$output" == *"loses this run"* ]]
+  pauses_grow
+  # The pauses stay under the limit and use a good part of it.
+  awk -v limit="$limit" '{ sum += $1 * 1000 }
+    END { exit !(sum <= limit && sum >= limit / 3) }' "$TEST_DIR/pauses"
+}
