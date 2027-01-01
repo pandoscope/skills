@@ -60,21 +60,6 @@ function assertLeavesTmpdir(file, ran, flags = []) {
   }
 }
 
-// Strict expected-failure helper, as in tests/derived/grilling/test_docs.mjs:
-// the test PASSES only while its body fails.
-const red = {
-  fails(name, fn) {
-    it(name, async () => {
-      try {
-        await fn();
-      } catch {
-        return;
-      }
-      throw new Error("red test unexpectedly passed — implement the behavior and unmark");
-    });
-  },
-};
-
 describe("StagingCleanup", () => {
   it("a run of the katas leaves TMPDIR as it found it", () => {
     assertLeavesTmpdir(RUNNER, /^# pass 1$/m, [`--test-name-pattern=${ONE_KATA}`]);
@@ -84,7 +69,7 @@ describe("StagingCleanup", () => {
     assertLeavesTmpdir(suite("test_preflight.mjs"), /^# pass [1-9]\d*$/m);
   });
 
-  red.fails("a run of the render suite leaves TMPDIR as it found it", () => {
+  it("a run of the render suite leaves TMPDIR as it found it", () => {
     assertLeavesTmpdir(suite("test_render.mjs"), /^# pass [1-9]\d*$/m);
   });
 });

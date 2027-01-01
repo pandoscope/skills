@@ -8,11 +8,11 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 
 import { checkArtifactFresh, lastPublish } from "../../../original/thread-ledger/checks/render.mjs";
+import { makeTempDir } from "./temp_dirs.mjs";
 
 const PAGE = "/work/artifact/ledger.html";
 
@@ -55,7 +55,7 @@ describe("lastPublish", () => {
  * 12:00:05Z, and a page the hook rendered at 12:00:04Z with exit 0.
  */
 function skewedTurn(transcriptText = "") {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "artifact-fresh-"));
+  const dir = makeTempDir("artifact-fresh-");
   const page = path.join(dir, "ledger.html");
   fs.writeFileSync(page, "<html></html>");
   const rendered = new Date("2026-12-11T12:00:04Z");
