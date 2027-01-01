@@ -38,7 +38,7 @@ export async function listUsers(cursor?: string): Promise<PaginatedResponse<User
 # DECISION:IRREV — Drops legacy_roles column. Data already migrated
 # to roles table (migration 002). Not reversible.
 def upgrade():
-    op.drop_column('users', 'legacy_roles')
+    op.drop_column("users", "legacy_roles")
 ```
 
 ```python
