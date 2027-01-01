@@ -11,12 +11,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { fire, forgeEnv, readSpec } from "./staging.mjs";
+import { makeTempDir } from "./temp_dirs.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HEARTBEAT = path.join(HERE, "../../../original/thread-ledger/heartbeat.mjs");
@@ -25,7 +25,7 @@ const BASE = "43-unlinked-ref-in-the-response";
 
 /** Stage a kata's state in a throwaway directory, as the runner does. */
 function stage(kata = BASE) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "preflight-"));
+  const dir = makeTempDir("preflight-");
   fs.cpSync(path.join(KATAS, kata), dir, { recursive: true });
   fs.cpSync(path.join(KATAS, "_lib.sh"), path.join(dir, "_lib.sh"));
   fs.mkdirSync(path.join(dir, "repos"), { recursive: true });

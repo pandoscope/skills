@@ -6,9 +6,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { makeTempDir } from "./temp_dirs.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SKILL = path.join(HERE, "../../../original/thread-ledger");
@@ -16,15 +17,6 @@ export const HEARTBEAT = path.join(SKILL, "heartbeat.mjs");
 export const KATAS = path.join(HERE, "katas");
 
 // ------------------------------------------------------------- staging
-
-/** The directories `stage` made in this process. */
-const staged = [];
-
-// Removed when the process ends, after a failing kata too (skills#479).
-// A run that a signal kills keeps them.
-process.on("exit", () => {
-  for (const dir of staged) fs.rmSync(dir, { recursive: true, force: true });
-});
 
 /**
  * Copy a kata into a throwaway directory and build its repo state.
@@ -37,8 +29,7 @@ process.on("exit", () => {
  * The directory is removed when this process ends.
  */
 export function stage(name) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `kata-${name}-`));
-  staged.push(dir);
+  const dir = makeTempDir(`kata-${name}-`);
   fs.cpSync(path.join(KATAS, name), dir, { recursive: true });
   fs.cpSync(path.join(KATAS, "_lib.sh"), path.join(dir, "_lib.sh"));
   fs.mkdirSync(path.join(dir, "repos"), { recursive: true });
