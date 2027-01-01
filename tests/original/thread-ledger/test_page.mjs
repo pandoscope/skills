@@ -15,6 +15,7 @@ import {
   renderMarkdown,
 } from "../../../original/thread-ledger/views.mjs";
 import {
+  append,
   renderPage,
   resolveSession,
 } from "../../../original/thread-ledger/ledger.mjs";
@@ -150,9 +151,11 @@ describe("SessionLink", () => {
     assert.doesNotMatch(body, /<script>bad\(\)<\/script>/);
   });
 
-  it("the url is remembered across calls", () => {
+  it("the url of an append is remembered across calls", () => {
     const root = tempStore();
     const first = resolveSession(root, "https://x.test/s/abc", null, null);
+    const [session, url, stated] = first;
+    append(root, session, opened("a"), null, url, stated);
     const second = resolveSession(root, null, null, null);
     // Identity and URL persist; the third element deliberately does
     // not — remembered is not stated, and only a stated identity may

@@ -111,6 +111,25 @@ export function writeCache(root, cache) {
 }
 
 /**
+ * The session's part of the local cache, as `storeSessionCache` writes it.
+ *
+ * Reading is a step of its own, so a caller learns of a cache that does
+ * not parse, and of one with nothing to store, before it writes to the
+ * store (skills#124).
+ *
+ * @param {string} root the store
+ * @param {string} session the conversation's log name
+ * @returns {object|null} the part, or null when the local cache holds no
+ *   turns of this session
+ * @throws {LedgerError} when the local cache does not parse
+ */
+export function sessionPart(root, session) {
+  const local = readParts(cacheFile(root));
+  if (!local?.turns[session]) return null;
+  return { version: VERSION, ...local, turns: { [session]: local.turns[session] } };
+}
+
+/**
  * Write the session's part of the cache to its own file in the store,
  * `cache/sessions/<session>.json` (skills#459).
  *
@@ -127,17 +146,16 @@ export function writeCache(root, cache) {
  *
  * @param {string} root the store
  * @param {string} session the conversation's log name
+ * @param {object|null} [part] what `sessionPart` returned, when the caller read it before
  * @returns {boolean} whether the file was written; false when the local
  *   cache holds no turns of this session, whose stored file then stays
  *   as it is
  * @throws {LedgerError} when the local cache does not parse
  */
-export function storeSessionCache(root, session) {
-  const local = readParts(cacheFile(root));
-  if (!local?.turns[session]) return false;
+export function storeSessionCache(root, session, part = sessionPart(root, session)) {
+  if (!part) return false;
   const file = path.join(root, sessionCachePath(session));
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const part = { version: VERSION, ...local, turns: { [session]: local.turns[session] } };
   fs.writeFileSync(file, `${JSON.stringify(part, null, 2)}\n`);
   return true;
 }

@@ -84,14 +84,26 @@ export function storeUrl(root, explicit) {
  *
  * The URL is the identity when one is known, and the log's filename is
  * derived from it. Everything else is a fallback that says so.
+ *
+ * DECISION:IFACE — this function writes nothing, for a read as for a
+ * write. `append` in writes.mjs records a stated URL once the event is
+ * accepted (skills#124), so `ledger references --session-url` alone does
+ * not record it.
+ *
+ * @param {string} root the store
+ * @param {string|null} givenUrl the conversation's URL, as the caller states it
+ * @param {string|null|undefined} givenId the log's name, as the caller states it
+ * @param {string|null} transcript the transcript file, the last fallback of a read
+ * @param {{write?: boolean}} [options] `write` refuses every fallback
+ * @returns {[string, string|null, boolean]} the log's name, the URL or
+ *   null when none is known, and whether the URL was stated
+ * @throws {LedgerError} for a URL without a session id, a write without
+ *   a stated identity, or a read with nothing to go by
  */
 export function resolveSession(root, givenUrl, givenId, transcript, { write = false } = {}) {
-  const dir = ledgerDir(root);
   if (givenUrl) {
     const url = givenUrl.trim();
     const session = sessionFromUrl(url);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${session}.url`), `${url}\n`, "utf8");
     // The third element says the identity was STATED, not inferred —
     // the one-log guard steps aside for a caller who answered the
     // question it exists to ask (skills#62).
@@ -123,6 +135,7 @@ export function resolveSession(root, givenUrl, givenId, transcript, { write = fa
     );
   }
 
+  const dir = ledgerDir(root);
   const known = fs.existsSync(dir)
     ? fs.readdirSync(dir).filter((name) => name.endsWith(".url")).sort()
     : [];
@@ -135,8 +148,8 @@ export function resolveSession(root, givenUrl, givenId, transcript, { write = fa
   if (transcript) {
     process.stderr.write(
       "ledger: no session URL known; identifying this conversation by its " +
-        "transcript filename, which is local to this machine. Pass " +
-        "--session-url once to fix the identity in the store.\n",
+        "transcript filename, which is local to this machine. An append " +
+        "with --session-url records the identity in the store.\n",
     );
     return [path.basename(transcript, ".jsonl"), null, false];
   }

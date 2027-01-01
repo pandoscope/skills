@@ -77,3 +77,20 @@ export function sealDigest(extra = {}) {
     ...extra,
   };
 }
+
+/**
+ * Every entry under `root` with its bytes, `.git` and empty directories
+ * included, so two snapshots are equal only when nothing changed.
+ *
+ * @param {string} root the directory to read
+ * @returns {Record<string, string>} each path below `root` to its content
+ *   in base64, or to "directory"
+ */
+export function snapshot(root) {
+  const entries = {};
+  for (const entry of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
+    const full = path.join(entry.parentPath, entry.name);
+    entries[path.relative(root, full)] = entry.isDirectory() ? "directory" : fs.readFileSync(full, "base64");
+  }
+  return entries;
+}
