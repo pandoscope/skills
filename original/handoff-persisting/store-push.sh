@@ -2,6 +2,14 @@
 # The push of the store's clone to its origin, with its retries
 # (skills#522). Sourced by store.sh, whose handoff_store_redact it uses.
 
+# DECISION:SCOPE — The ticket leaves the limit and the steps open. The
+# pauses of one push add up to at most 32 seconds. The first pause is
+# 250 to 499 ms and the range doubles each time, so seven pushes always
+# fit under the limit. The random part keeps writers that lost the same
+# race from meeting again.
+HANDOFF_PUSH_PAUSE_LIMIT_MS=32000
+HANDOFF_PUSH_FIRST_PAUSE_MS=250
+
 # Whether another session's push overtook a push that failed.
 #   $1  git's output of the failed push, in the C locale
 # Returns 0 when git rejected the push as not a fast-forward, or when
@@ -26,10 +34,13 @@ handoff_store_overtaken() {
 #   $2  the branch
 # Returns 0 once origin holds HEAD; 1, with git's error on stderr, when
 # the push failed for a reason that handoff_store_overtaken does not
-# name, or was overtaken three times.
+# name, or when the next pause would take the sum of the pauses past
+# HANDOFF_PUSH_PAUSE_LIMIT_MS.
 handoff_store_send() {
-    local root=$1 branch=$2 attempt out pulled
-    for attempt in 1 2 3; do
+    local root=$1 branch=$2 attempt=0 out pulled
+    local range=$HANDOFF_PUSH_FIRST_PAUSE_MS pause paused=0
+    while true; do
+        attempt=$((attempt + 1))
         # Other sessions push to the same store: fetch and rebase first,
         # as the ticket says (review of skills#274, round two, D5), and
         # again after a rejection. The rebase commits, so it needs the
@@ -45,6 +56,11 @@ handoff_store_send() {
             return 0
         fi
         handoff_store_overtaken "$out" || break
+        pause=$((range + RANDOM % range))
+        [ $((paused + pause)) -le "$HANDOFF_PUSH_PAUSE_LIMIT_MS" ] || break
+        sleep "$(printf '%d.%03d' $((pause / 1000)) $((pause % 1000)))"
+        paused=$((paused + pause))
+        range=$((range * 2))
     done
     [ -z "$pulled" ] || out="$out; $pulled"
     echo "handoff-persisting: push from $root to $branch failed on attempt $attempt:" \
