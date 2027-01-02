@@ -50,7 +50,7 @@ if (args[0] === "render") {
 } else if (args[0] === "state") {
   const anchor = (session) => ({ anchor: { session } });
   console.log(JSON.stringify([
-    { thread: "fix-auth", state: "opened", events: [{ ev: "opened", title: "Fix auth", ticket: "o/r#1", ...anchor("session_01Test") }] },
+    { thread: "fix-auth", state: "opened", ticket: "o/r#1", events: [{ ev: "opened", title: "Fix auth", ticket: "o/r#1", ...anchor("session_01Test") }] },
     { thread: "other-work", state: "progress", events: [{ ev: "opened", title: "Other", ...anchor("session_01Other") }] },
     { thread: "done-thing", state: "completed", events: [{ ev: "opened", title: "Done", ...anchor("session_01Test") }] },
   ]));
@@ -192,6 +192,24 @@ thread_state() { node "$LEDGER" state 2> /dev/null | jq -r --arg t "$1" '.[] | s
   [ "${#lines[@]}" -eq 3 ]
   [[ "$output" == *"- fix-auth: opened"* ]]
   [[ "$output" != *"elsewhere"* ]]
+}
+
+@test "run 1's view shows the ticket a thread was promoted to" {
+  real_ledger
+  node "$LEDGER" append --ev opened --thread talk --title talk --conversation-only > /dev/null 2>&1
+  node "$LEDGER" append --ev promoted --thread talk --ticket o/r#9 > /dev/null 2>&1
+  run "$SKILL/ledger.sh" view
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"- talk: opened — talk (o/r#9)"* ]]
+}
+
+@test "run 1's view shows the ticket a reopened thread has now" {
+  real_ledger
+  node "$LEDGER" append --ev completed --thread readme > /dev/null 2>&1
+  node "$LEDGER" append --ev reopened --thread readme --title readme --ticket o/r#8 > /dev/null 2>&1
+  run "$SKILL/ledger.sh" view
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"- readme: reopened — readme (o/r#8)"* ]]
 }
 
 @test "a dropped item without a reason writes no event and is named" {
