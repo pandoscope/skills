@@ -74,7 +74,9 @@ export interface DecisionQuestion {
   question: string;
   /**
    * Session-local facts informing the recommendation, written BEFORE the
-   * ruling (input side of the replay-ready record).
+   * ruling (input side of the replay-ready record). Markdown: the page
+   * renders headings, bold, web and mail links, lists, quote blocks, code
+   * and line breaks, and shows anything else as written.
    */
   context?: string;
   /**
