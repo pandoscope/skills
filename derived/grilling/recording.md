@@ -122,8 +122,11 @@ Going on takes one of two forms.
 the session is not finished when the PR opens, but when it merges.
 
 A store clone without a ref of its default branch cannot tell which records are unmerged.
+Neither can a clone that holds a branch git cannot compare with the default branch,
+as a shallow clone without their merge base does.
 `mode` then reports recording as blocked, and `check.sh` fails, with the override or without it.
-Fetch the default branch as the error says, then run the command again.
+Fetch the default branch or the missing history as the error says,
+then run the command again.
 
 ## Artifact embedding
 

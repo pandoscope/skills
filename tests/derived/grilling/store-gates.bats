@@ -817,3 +817,72 @@ NEW_END="the session marks its pull request ready, and the merge bot merges it o
   [[ "$output" == *"clear the backlog (the earlier session marks its pull request ready, and the merge bot merges it once the store's checks pass)"* ]]
   [[ "$output" != *"review"* ]]
 }
+
+# pandoscope/skills#519: a clone of depth 1 with all branches holds each
+# branch's tip alone, so once the default branch has moved, git finds no
+# merge base of a session branch and the store's base ref.
+# $1: the depth of the clone, which the session then reads.
+clone_of_moved_store() {
+  record_on_branch session/1 '{"id": "x"}'
+  git -C "$STORE" commit -q --allow-empty -m later
+  git clone -q --depth "$1" --no-single-branch "file://$STORE" "$TEST_DIR/clone"
+  export DECISION_MEMORY_ROOT="$TEST_DIR/clone"
+}
+
+@test "a shallow clone that holds the merge base names the branch's record as before" {
+  clone_of_moved_store 2
+  run "$RESOLVE" unmerged
+  [ "$status" -eq 0 ]
+  [ "$output" = "decisions/20260815T000000Z-x.json" ]
+}
+
+@test "unmerged fails on a branch without a merge base, naming the branch and the fix" {
+  clone_of_moved_store 1
+  run "$RESOLVE" unmerged
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no merge base"* ]]
+  [[ "$output" == *"refs/remotes/origin/session/1"* ]]
+  [[ "$output" == *"Fetch the missing history: git -C $TEST_DIR/clone fetch --unshallow origin"* ]]
+}
+
+@test "the fetch that the error names gives unmerged its answer back" {
+  clone_of_moved_store 1
+  run "$RESOLVE" unmerged
+  fix=$(sed -n 's/^ *Fetch the missing history: //p' <<<"$output")
+  [ -n "$fix" ]
+  bash -c "$fix"
+  run "$RESOLVE" unmerged
+  [ "$status" -eq 0 ]
+  [ "$output" = "decisions/20260815T000000Z-x.json" ]
+}
+
+@test "mode on a branch without a merge base reports recording blocked, override or not" {
+  clone_of_moved_store 1
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"refs/remotes/origin/session/1"* ]]
+  [[ "$output" == *"store mode: repo, recording blocked"* ]]
+  [[ "$output" != *"nothing blocks recording"* ]]
+  run "$RESOLVE" mode --override "$OVERRIDE"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"recording blocked"* ]]
+}
+
+@test "check.sh fails on a branch without a merge base, override or not" {
+  mksession machine-over-model concrete-case
+  clone_of_moved_store 1
+  run "$SKILL/check.sh" "$TEST_DIR/s.json"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"refs/remotes/origin/session/1"* ]]
+  [[ "$output" != *"residue"* ]]
+  run "$SKILL/check.sh" "$TEST_DIR/s.json" --override "$OVERRIDE"
+  [ "$status" -eq 1 ]
+}
+
+@test "mode on a branch without a merge base does not blame the base ref, which verifies" {
+  clone_of_moved_store 1
+  run "$RESOLVE" mode
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"recorded: nothing reaches the store until the unmerged records can be read"* ]]
+  [[ "$output" != *"base ref verifies"* ]]
+}
