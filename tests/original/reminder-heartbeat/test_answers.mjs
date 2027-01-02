@@ -6,11 +6,11 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 
 import { parseYaml, readAnswers } from "../../../original/thread-ledger/answers.mjs";
+import { makeTempDir } from "./temp_dirs.mjs";
 
 const SPAWNED = `detected:
   spawned: true
@@ -113,7 +113,7 @@ describe("parseYaml", () => {
 });
 
 describe("readAnswers", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "answers-"));
+  const dir = makeTempDir("answers-");
 
   it("reads nothing when no file is named", () => {
     assert.equal(readAnswers({}), null);
